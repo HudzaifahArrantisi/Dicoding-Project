@@ -1,8 +1,9 @@
 import { Elysia, t } from "elysia";
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "../../db/client";
 import { assistantChatEvents, assistantConversationMemory } from "../../db/schema";
 import { getAuthUser } from "../../plugins/auth";
+import { enforceStrictChatRole, isStrictAdminUser, isStrictMitraUser, isValidSessionUuid } from "./security";
 import { answerMitraQuestion, type MitraTour } from "./knowledge";
 import { composeMitraReply, resolveMitraIntent, type AssistantIntent } from "./compose";
 import { loadMitraContext } from "./context";
@@ -70,13 +71,8 @@ function queueCompaction(key: string, partnerId: string, userId: string, session
   void work.finally(() => { if (compactions.get(key) === work) compactions.delete(key); });
 }
 
-function isMitra(user: Awaited<ReturnType<typeof getAuthUser>>): user is NonNullable<typeof user> & { role: "mitra"; partnerId: string } {
-  return Boolean(user?.role === "mitra" && user.partnerId);
-}
-
-function isAdmin(user: Awaited<ReturnType<typeof getAuthUser>>): user is NonNullable<typeof user> & { role: "admin" } {
-  return Boolean(user?.role === "admin");
-}
+const isMitra = isStrictMitraUser;
+const isAdmin = isStrictAdminUser;
 
 function queueAdminCompaction(key: string, userId: string, sessionId: string, turns: ReturnType<typeof getSession>): void {
   if (!turns.length) return;
@@ -84,12 +80,21 @@ function queueAdminCompaction(key: string, userId: string, sessionId: string, tu
   const work = previous.then(async () => {
     await db.transaction(async (tx) => {
       const [stored] = await tx.select({ summary: assistantConversationMemory.summary }).from(assistantConversationMemory)
-        .where(and(eq(assistantConversationMemory.user_id, userId), eq(assistantConversationMemory.session_id, sessionId))).limit(1);
+        .where(and(
+          isNull(assistantConversationMemory.partner_id),
+          eq(assistantConversationMemory.user_id, userId),
+          eq(assistantConversationMemory.session_id, sessionId),
+        )).limit(1);
       const summary = await summarizeSession(turns, stored?.summary ?? "");
       await tx.insert(assistantConversationMemory).values({ user_id: userId, session_id: sessionId, summary, partner_id: null })
         .onConflictDoUpdate({ target: [assistantConversationMemory.user_id, assistantConversationMemory.session_id], set: { summary, updated_at: new Date() } });
       await tx.update(assistantChatEvents).set({ model_results: sql`jsonb_set(${assistantChatEvents.model_results}, '{session_active}', 'false'::jsonb)` })
-        .where(and(eq(assistantChatEvents.user_id, userId), inArray(assistantChatEvents.id, turns.map((turn) => turn.id)), sql`${assistantChatEvents.model_results}->>'session_id' = ${sessionId}`));
+        .where(and(
+          isNull(assistantChatEvents.partner_id),
+          eq(assistantChatEvents.user_id, userId),
+          inArray(assistantChatEvents.id, turns.map((turn) => turn.id)),
+          sql`${assistantChatEvents.model_results}->>'session_id' = ${sessionId}`,
+        ));
     });
   }).catch((error) => {
     endSession(key);
@@ -114,6 +119,7 @@ async function activeAdminTurns(userId: string, sessionId: string, waitForCompac
     created_at: assistantChatEvents.created_at,
   }).from(assistantChatEvents)
     .where(and(
+      isNull(assistantChatEvents.partner_id),
       eq(assistantChatEvents.user_id, userId),
       sql`${assistantChatEvents.model_results}->>'session_id' = ${sessionId}`,
     ))
@@ -168,7 +174,21 @@ async function activeTurns(partnerId: string, userId: string, sessionId: string,
   return getSession(key);
 }
 
-export const assistantModule = new Elysia({ prefix: "/assistant" }).get(
+export const assistantModule = new Elysia({ prefix: "/assistant" })
+  .onBeforeHandle(async ({ request, headers, set }) => {
+    const pathname = new URL(request.url).pathname;
+    const isAdminRoute = pathname.includes("/assistant/admin/");
+    const isMitraRoute = pathname.includes("/assistant/mitra/");
+    if (!isAdminRoute && !isMitraRoute) return;
+    const expectedRole = isAdminRoute ? "admin" : "mitra";
+    const user = await getAuthUser(headers);
+    const check = enforceStrictChatRole(headers, user, expectedRole);
+    if (!check.ok) {
+      set.status = check.status;
+      return { error: check.error };
+    }
+  })
+  .get(
   "/mitra/sessions",
   async ({ headers, set }) => {
     const user = await getAuthUser(headers);
@@ -434,28 +454,39 @@ export const assistantModule = new Elysia({ prefix: "/assistant" }).get(
       releaseInFlightChatLock(user.userId);
     }
   },
-  { body: t.Object({ message: t.String({ minLength: 1, maxLength: 500 }), session_id: t.String({ format: "uuid" }) }) },
+  { body: t.Object({ message: t.String({ minLength: 1, maxLength: 500 }), session_id: t.String({ format: "uuid" }) }, { additionalProperties: false }) },
 ).patch(
   "/mitra/chat/:id/feedback",
   async ({ headers, params, body, set }) => {
     const user = await getAuthUser(headers);
     if (!user) { set.status = 401; return { error: "Unauthorized" }; }
     if (!isMitra(user)) { set.status = 403; return { error: "Akses hanya untuk mitra" }; }
+    const headerSession = headers["x-session-id"];
+    if (headerSession !== undefined && !isValidSessionUuid(headerSession)) {
+      set.status = 422; return { error: "UUID sesi tidak valid" };
+    }
     const [updated] = await db.update(assistantChatEvents).set({ feedback: body.rating })
       .where(and(eq(assistantChatEvents.id, params.id), eq(assistantChatEvents.partner_id, user.partnerId), eq(assistantChatEvents.user_id, user.userId)))
       .returning({ id: assistantChatEvents.id });
     if (!updated) { set.status = 404; return { error: "Percakapan tidak ditemukan" }; }
-    rateSessionTurn(sessionKey(user.partnerId, user.userId, headers["x-session-id"] ?? user.userId), params.id, body.rating);
+    rateSessionTurn(sessionKey(user.partnerId, user.userId, headerSession ?? user.userId), params.id, body.rating);
     return { status: "ok" };
   },
-  { params: t.Object({ id: t.String({ format: "uuid" }) }), body: t.Object({ rating: t.Union([t.Literal(1), t.Literal(-1)]) }) },
+  {
+    params: t.Object({ id: t.String({ format: "uuid" }) }),
+    body: t.Object({ rating: t.Union([t.Literal(1), t.Literal(-1)]) }, { additionalProperties: false }),
+  },
 ).post(
   "/mitra/end",
   async ({ headers, body, set }) => {
     const user = await getAuthUser(headers);
     if (!user) { set.status = 401; return { error: "Unauthorized" }; }
     if (!isMitra(user)) { set.status = 403; return { error: "Akses hanya untuk mitra" }; }
-    const sessionId = body.session_id ?? headers["x-session-id"] ?? user.userId;
+    const headerSession = headers["x-session-id"];
+    if (headerSession !== undefined && !isValidSessionUuid(headerSession)) {
+      set.status = 422; return { error: "UUID sesi tidak valid" };
+    }
+    const sessionId = body.session_id ?? headerSession ?? user.userId;
     const key = sessionKey(user.partnerId, user.userId, sessionId);
     await activeTurns(user.partnerId, user.userId, sessionId);
     const turns = await db.select({ id: assistantChatEvents.id, message: assistantChatEvents.message,
@@ -508,7 +539,7 @@ export const assistantModule = new Elysia({ prefix: "/assistant" }).get(
     endSession(key);
     return { status: "ok", remembered: Boolean(summary), session_id: sessionId };
   },
-  { body: t.Object({ session_id: t.Optional(t.String({ format: "uuid" })) }) },
+  { body: t.Object({ session_id: t.Optional(t.String({ format: "uuid" })) }, { additionalProperties: false }) },
 ).post(
   "/mitra/sessions/:sessionId/reopen",
   async ({ headers, params, set }) => {
@@ -589,7 +620,7 @@ export const assistantModule = new Elysia({ prefix: "/assistant" }).get(
           MAX(created_at) AS last_at, COUNT(*)::int AS message_count,
           BOOL_OR(COALESCE((model_results->>'session_closed')::boolean, false)) AS is_closed
         FROM assistant_chat_events
-        WHERE user_id = ${user.userId}::uuid
+        WHERE partner_id IS NULL AND user_id = ${user.userId}::uuid
           AND model_results->>'session_id' IS NOT NULL
         GROUP BY model_results->>'session_id'
       )
@@ -598,8 +629,8 @@ export const assistantModule = new Elysia({ prefix: "/assistant" }).get(
         COALESCE(g.message_count, 0)::int AS message_count,
         m.summary, COALESCE(g.is_closed, true) AS is_closed
       FROM grouped g FULL OUTER JOIN assistant_conversation_memory m
-        ON m.session_id::text = g.session_id AND m.user_id = ${user.userId}::uuid
-      WHERE (g.session_id IS NOT NULL OR m.user_id = ${user.userId}::uuid)
+        ON m.session_id::text = g.session_id AND m.partner_id IS NULL AND m.user_id = ${user.userId}::uuid
+      WHERE (g.session_id IS NOT NULL OR (m.partner_id IS NULL AND m.user_id = ${user.userId}::uuid))
       ORDER BY last_at DESC
     `);
     return { data: Array.from(rows) };
@@ -624,13 +655,18 @@ export const assistantModule = new Elysia({ prefix: "/assistant" }).get(
       created_at: assistantChatEvents.created_at,
     }).from(assistantChatEvents)
       .where(and(
+        isNull(assistantChatEvents.partner_id),
         eq(assistantChatEvents.user_id, user.userId),
         sql`${assistantChatEvents.model_results}->>'session_id' = ${sessionId}`,
       ))
       .orderBy(assistantChatEvents.created_at);
     const [memory, quota] = await Promise.all([
       db.select({ summary: assistantConversationMemory.summary }).from(assistantConversationMemory)
-        .where(and(eq(assistantConversationMemory.user_id, user.userId), eq(assistantConversationMemory.session_id, sessionId))).limit(1).then((rows) => rows[0]),
+        .where(and(
+          isNull(assistantConversationMemory.partner_id),
+          eq(assistantConversationMemory.user_id, user.userId),
+          eq(assistantConversationMemory.session_id, sessionId),
+        )).limit(1).then((rows) => rows[0]),
       getUserChatQuota(user.userId, "admin"),
     ]);
     return {
@@ -691,6 +727,7 @@ export const assistantModule = new Elysia({ prefix: "/assistant" }).get(
 
     const [closedSession] = await db.select({ id: assistantChatEvents.id }).from(assistantChatEvents)
       .where(and(
+        isNull(assistantChatEvents.partner_id),
         eq(assistantChatEvents.user_id, user.userId),
         sql`${assistantChatEvents.model_results}->>'session_id' = ${sessionId}`,
         sql`${assistantChatEvents.model_results}->>'session_closed' = 'true'`,
@@ -701,7 +738,11 @@ export const assistantModule = new Elysia({ prefix: "/assistant" }).get(
     const turns = await activeAdminTurns(user.userId, sessionId);
 
     const [memory] = await db.select({ summary: assistantConversationMemory.summary }).from(assistantConversationMemory)
-      .where(and(eq(assistantConversationMemory.user_id, user.userId), eq(assistantConversationMemory.session_id, sessionId))).limit(1);
+      .where(and(
+        isNull(assistantConversationMemory.partner_id),
+        eq(assistantConversationMemory.user_id, user.userId),
+        eq(assistantConversationMemory.session_id, sessionId),
+      )).limit(1);
 
     // 1. Data Realtime Database (resolusi konteks multi-mitra & follow-up memakai daftar mitra aktif dari DB)
     const [context, companyData] = await Promise.all([
@@ -833,28 +874,39 @@ export const assistantModule = new Elysia({ prefix: "/assistant" }).get(
       releaseInFlightChatLock(user.userId);
     }
   },
-  { body: t.Object({ message: t.String({ minLength: 1, maxLength: 500 }), session_id: t.String({ format: "uuid" }) }) },
+  { body: t.Object({ message: t.String({ minLength: 1, maxLength: 500 }), session_id: t.String({ format: "uuid" }) }, { additionalProperties: false }) },
 ).patch(
   "/admin/chat/:id/feedback",
   async ({ headers, params, body, set }) => {
     const user = await getAuthUser(headers);
     if (!user) { set.status = 401; return { error: "Unauthorized" }; }
     if (!isAdmin(user)) { set.status = 403; return { error: "Akses hanya untuk admin" }; }
+    const headerSession = headers["x-session-id"];
+    if (headerSession !== undefined && !isValidSessionUuid(headerSession)) {
+      set.status = 422; return { error: "UUID sesi tidak valid" };
+    }
     const [updated] = await db.update(assistantChatEvents).set({ feedback: body.rating })
-      .where(and(eq(assistantChatEvents.id, params.id), eq(assistantChatEvents.user_id, user.userId)))
+      .where(and(isNull(assistantChatEvents.partner_id), eq(assistantChatEvents.id, params.id), eq(assistantChatEvents.user_id, user.userId)))
       .returning({ id: assistantChatEvents.id });
     if (!updated) { set.status = 404; return { error: "Percakapan tidak ditemukan" }; }
-    rateSessionTurn(sessionKey("admin", user.userId, headers["x-session-id"] ?? user.userId), params.id, body.rating);
+    rateSessionTurn(sessionKey("admin", user.userId, headerSession ?? user.userId), params.id, body.rating);
     return { status: "ok" };
   },
-  { params: t.Object({ id: t.String({ format: "uuid" }) }), body: t.Object({ rating: t.Union([t.Literal(1), t.Literal(-1)]) }) },
+  {
+    params: t.Object({ id: t.String({ format: "uuid" }) }),
+    body: t.Object({ rating: t.Union([t.Literal(1), t.Literal(-1)]) }, { additionalProperties: false }),
+  },
 ).post(
   "/admin/end",
   async ({ headers, body, set }) => {
     const user = await getAuthUser(headers);
     if (!user) { set.status = 401; return { error: "Unauthorized" }; }
     if (!isAdmin(user)) { set.status = 403; return { error: "Akses hanya untuk admin" }; }
-    const sessionId = body.session_id ?? headers["x-session-id"] ?? user.userId;
+    const headerSession = headers["x-session-id"];
+    if (headerSession !== undefined && !isValidSessionUuid(headerSession)) {
+      set.status = 422; return { error: "UUID sesi tidak valid" };
+    }
+    const sessionId = body.session_id ?? headerSession ?? user.userId;
     const key = sessionKey("admin", user.userId, sessionId);
     await activeAdminTurns(user.userId, sessionId);
     const turns = await db.select({
@@ -866,7 +918,7 @@ export const assistantModule = new Elysia({ prefix: "/assistant" }).get(
       feedback: assistantChatEvents.feedback,
       created_at: assistantChatEvents.created_at,
     }).from(assistantChatEvents)
-      .where(and(eq(assistantChatEvents.user_id, user.userId),
+      .where(and(isNull(assistantChatEvents.partner_id), eq(assistantChatEvents.user_id, user.userId),
         sql`${assistantChatEvents.model_results}->>'session_id' = ${sessionId}`))
       .orderBy(assistantChatEvents.created_at);
     if (!turns.length) return { status: "ok", remembered: false, session_id: sessionId };
@@ -874,7 +926,7 @@ export const assistantModule = new Elysia({ prefix: "/assistant" }).get(
       return { status: "ok", remembered: true, session_id: sessionId };
     }
     const [previous] = await db.select({ summary: assistantConversationMemory.summary }).from(assistantConversationMemory)
-      .where(and(eq(assistantConversationMemory.user_id, user.userId), eq(assistantConversationMemory.session_id, sessionId))).limit(1);
+      .where(and(isNull(assistantConversationMemory.partner_id), eq(assistantConversationMemory.user_id, user.userId), eq(assistantConversationMemory.session_id, sessionId))).limit(1);
     const transcript = turns.map((turn) => `Admin: ${turn.message}\nAsisten: ${turn.reply}`).join("\n\n");
     let llmSummary: string | null = null;
     try {
@@ -901,13 +953,13 @@ export const assistantModule = new Elysia({ prefix: "/assistant" }).get(
       }
       await tx.update(assistantChatEvents).set({
         model_results: sql`jsonb_set(jsonb_set(${assistantChatEvents.model_results}, '{session_active}', 'false'::jsonb), '{session_closed}', 'true'::jsonb)`,
-      }).where(and(eq(assistantChatEvents.user_id, user.userId),
+      }).where(and(isNull(assistantChatEvents.partner_id), eq(assistantChatEvents.user_id, user.userId),
         sql`${assistantChatEvents.model_results}->>'session_id' = ${sessionId}`));
     });
     endSession(key);
     return { status: "ok", remembered: Boolean(summary), session_id: sessionId };
   },
-  { body: t.Object({ session_id: t.Optional(t.String({ format: "uuid" })) }) },
+  { body: t.Object({ session_id: t.Optional(t.String({ format: "uuid" })) }, { additionalProperties: false }) },
 ).post(
   "/admin/sessions/:sessionId/reopen",
   async ({ headers, params, set }) => {
@@ -918,17 +970,17 @@ export const assistantModule = new Elysia({ prefix: "/assistant" }).get(
     await compactions.get(key);
     const reopened = await db.transaction(async (tx) => {
       const recent = await tx.select({ id: assistantChatEvents.id }).from(assistantChatEvents)
-        .where(and(eq(assistantChatEvents.user_id, user.userId),
+        .where(and(isNull(assistantChatEvents.partner_id), eq(assistantChatEvents.user_id, user.userId),
           sql`${assistantChatEvents.model_results}->>'session_id' = ${params.sessionId}`))
         .orderBy(desc(assistantChatEvents.created_at)).limit(4);
       if (!recent.length) return false;
       await tx.update(assistantChatEvents)
         .set({ model_results: sql`jsonb_set(jsonb_set(${assistantChatEvents.model_results}, '{session_closed}', 'false'::jsonb), '{session_active}', 'false'::jsonb)` })
-        .where(and(eq(assistantChatEvents.user_id, user.userId),
+        .where(and(isNull(assistantChatEvents.partner_id), eq(assistantChatEvents.user_id, user.userId),
           sql`${assistantChatEvents.model_results}->>'session_id' = ${params.sessionId}`));
       await tx.update(assistantChatEvents)
         .set({ model_results: sql`jsonb_set(${assistantChatEvents.model_results}, '{session_active}', 'true'::jsonb)` })
-        .where(and(eq(assistantChatEvents.user_id, user.userId),
+        .where(and(isNull(assistantChatEvents.partner_id), eq(assistantChatEvents.user_id, user.userId),
           inArray(assistantChatEvents.id, recent.map((item) => item.id))));
       return true;
     });
@@ -947,11 +999,11 @@ export const assistantModule = new Elysia({ prefix: "/assistant" }).get(
     await compactions.get(key);
     const removed = await db.transaction(async (tx) => {
       const events = await tx.delete(assistantChatEvents)
-        .where(and(eq(assistantChatEvents.user_id, user.userId),
+        .where(and(isNull(assistantChatEvents.partner_id), eq(assistantChatEvents.user_id, user.userId),
           sql`${assistantChatEvents.model_results}->>'session_id' = ${params.sessionId}`))
         .returning({ id: assistantChatEvents.id });
       const memory = await tx.delete(assistantConversationMemory)
-        .where(and(eq(assistantConversationMemory.user_id, user.userId),
+        .where(and(isNull(assistantConversationMemory.partner_id), eq(assistantConversationMemory.user_id, user.userId),
           eq(assistantConversationMemory.session_id, params.sessionId)))
         .returning({ session_id: assistantConversationMemory.session_id });
       return events.length > 0 || memory.length > 0;
@@ -968,8 +1020,8 @@ export const assistantModule = new Elysia({ prefix: "/assistant" }).get(
     if (!user) { set.status = 401; return { error: "Unauthorized" }; }
     if (!isAdmin(user)) { set.status = 403; return { error: "Akses hanya untuk admin" }; }
     for (const key of [...compactions.keys()]) if (key.startsWith(`admin:${user.userId}:`)) await compactions.get(key);
-    await db.delete(assistantChatEvents).where(eq(assistantChatEvents.user_id, user.userId));
-    await db.delete(assistantConversationMemory).where(eq(assistantConversationMemory.user_id, user.userId));
+    await db.delete(assistantChatEvents).where(and(isNull(assistantChatEvents.partner_id), eq(assistantChatEvents.user_id, user.userId)));
+    await db.delete(assistantConversationMemory).where(and(isNull(assistantConversationMemory.partner_id), eq(assistantConversationMemory.user_id, user.userId)));
     clearUserSessions("admin", user.userId);
     return { status: "ok" };
   },
