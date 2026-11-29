@@ -163,3 +163,27 @@ test("checkLlmHealth melaporkan status aktif saat endpoint /models merespons 200
   expect(pingStatus.endpoint_host).toBe("local-health");
   expect(calledUrls).toEqual(["http://local-health/v1/models", "http://local-health/v1/chat/completions"]);
 });
+
+test("checkLlmHealth dengan testModel=true langsung menguji model lewat /chat/completions", async () => {
+  process.env.LLM_ENABLED = "true";
+  process.env.LLM_API_KEY = "test-key";
+  process.env.LLM_MODEL = "cmd";
+  process.env.LLM_BASE_URL = "http://localhost:20128/v1";
+  process.env.LLM_TUNNEL_URL = "https://tunnel-test/v1";
+
+  const calledUrls: string[] = [];
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    calledUrls.push(String(input));
+    const body = JSON.parse(String(init?.body)) as { model: string; max_tokens: number; stream: boolean };
+    expect(body.model).toBe("cmd");
+    expect(body.max_tokens).toBe(1);
+    expect(body.stream).toBe(false);
+    return new Response(JSON.stringify({ choices: [{ message: { content: "pong" } }] }), { status: 200 });
+  }) as typeof fetch;
+
+  const status = await checkLlmHealth(true, true);
+  expect(status.active).toBe(true);
+  expect(status.model_name).toBe("cmd");
+  expect(status.endpoint_host).toBe("localhost:20128");
+  expect(calledUrls).toEqual(["http://localhost:20128/v1/chat/completions"]);
+});

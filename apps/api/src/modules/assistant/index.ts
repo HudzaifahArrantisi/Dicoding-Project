@@ -267,7 +267,7 @@ export const assistantModule = new Elysia({ prefix: "/assistant" })
     if (!user) { set.status = 401; return { error: "Unauthorized" }; }
     if (!isMitra(user)) { set.status = 403; return { error: "Akses hanya untuk mitra" }; }
     const force = query?.refresh === "1" || query?.refresh === "true";
-    const aiStatus = await checkLlmHealth(force);
+    const aiStatus = await checkLlmHealth(force, force);
     return { ai_status: aiStatus };
   },
 ).post(
@@ -706,7 +706,7 @@ export const assistantModule = new Elysia({ prefix: "/assistant" })
     if (!user) { set.status = 401; return { error: "Unauthorized" }; }
     if (!isAdmin(user)) { set.status = 403; return { error: "Akses hanya untuk admin" }; }
     const force = query?.refresh === "1" || query?.refresh === "true";
-    const aiStatus = await checkLlmHealth(force);
+    const aiStatus = await checkLlmHealth(force, force);
     return { ai_status: aiStatus };
   },
 ).post(
