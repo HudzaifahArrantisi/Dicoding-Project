@@ -149,4 +149,17 @@ test("checkLlmHealth melaporkan status aktif saat endpoint /models merespons 200
   const errStatus = await checkLlmHealth(true);
   expect(errStatus.active).toBe(false);
   expect(errStatus.llm_status).toBe("error");
+
+  // Fallback test koneksi nyata ke /chat/completions saat /models mengembalikan 404
+  const calledUrls: string[] = [];
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input);
+    calledUrls.push(url);
+    if (url.endsWith("/models")) return new Response("Not Found", { status: 404 });
+    return new Response(JSON.stringify({ choices: [{ message: { content: "pong" } }] }), { status: 200 });
+  }) as unknown as typeof fetch;
+  const pingStatus = await checkLlmHealth(true);
+  expect(pingStatus.active).toBe(true);
+  expect(pingStatus.endpoint_host).toBe("local-health");
+  expect(calledUrls).toEqual(["http://local-health/v1/models", "http://local-health/v1/chat/completions"]);
 });

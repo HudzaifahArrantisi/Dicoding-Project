@@ -5,6 +5,8 @@ export interface AssistantAiStatus {
   active: boolean;
   llm_status: LlmCallStatus;
   model_name: string;
+  latency_ms: number | null;
+  endpoint_host: string | null;
   checked_at: string;
   message: string;
 }
@@ -23,29 +25,48 @@ export function getConfiguredLlmModelName(): string {
   return (process.env.LLM_MODEL || "opn").trim() || "opn";
 }
 
-function buildAiStatus(status: LlmCallStatus): AssistantAiStatus {
+function extractEndpointHost(endpoint?: string | null): string | null {
+  if (!endpoint) return null;
+  try {
+    return new URL(endpoint).host;
+  } catch {
+    return null;
+  }
+}
+
+function buildAiStatus(
+  status: LlmCallStatus,
+  options?: { latencyMs?: number | null; endpointHost?: string | null; detail?: string },
+): AssistantAiStatus {
   const modelName = getConfiguredLlmModelName();
   const active = status === "ok";
-  const message = active
-    ? `Model ${modelName} aktif dan siap menjawab.`
+  const latencyMs = options?.latencyMs ?? null;
+  const endpointHost = options?.endpointHost ?? extractEndpointHost(configuredEndpoints()[0]);
+  const message = options?.detail ?? (active
+    ? `Model ${modelName} aktif${latencyMs !== null ? ` (${latencyMs} ms)` : ""}.`
     : status === "timeout"
-      ? `Model ${modelName} sedang mengalami timeout koneksi.`
+      ? `Koneksi tunnel model ${modelName} timeout.`
       : status === "disabled"
         ? `Model ${modelName} belum diaktifkan pada server.`
-        : `Model ${modelName} sedang mengalami gangguan koneksi.`;
+        : `Koneksi tunnel model ${modelName} sedang terganggu.`);
   return {
     active,
     llm_status: status,
     model_name: modelName,
+    latency_ms: latencyMs,
+    endpoint_host: endpointHost,
     checked_at: new Date().toISOString(),
     message,
   };
 }
 
-function recordLlmStatus(status: LlmCallStatus): void {
+function recordLlmStatus(
+  status: LlmCallStatus,
+  options?: { latencyMs?: number | null; endpointHost?: string | null; detail?: string },
+): void {
   lastLlmStatus = status;
   lastHealthSnapshot = {
-    status: buildAiStatus(status),
+    status: buildAiStatus(status, options),
     expiresAt: Date.now() + (status === "ok" ? 30_000 : 12_000),
   };
 }
@@ -53,6 +74,106 @@ function recordLlmStatus(status: LlmCallStatus): void {
 export function getCurrentAiStatusSnapshot(): AssistantAiStatus {
   if (lastHealthSnapshot) return lastHealthSnapshot.status;
   return buildAiStatus(lastLlmStatus);
+}
+
+async function probeEndpoint(endpoint: string, modelName: string, apiKey: string): Promise<{
+  ok: boolean;
+  status: LlmCallStatus;
+  latencyMs: number;
+  detail?: string;
+}> {
+  const startedAt = Date.now();
+  const tryModels = async () => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5_000);
+    try {
+      const response = await fetch(`${endpoint}/models`, {
+        method: "GET",
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          Accept: "application/json",
+        },
+        signal: controller.signal,
+      });
+      return { response, error: null as Error | null };
+    } catch (error) {
+      return { response: null as Response | null, error: error instanceof Error ? error : new Error("Error") };
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
+  const modelsProbe = await tryModels();
+  if (modelsProbe.response?.ok) {
+    const latencyMs = Date.now() - startedAt;
+    return { ok: true, status: "ok", latencyMs };
+  }
+
+  // Beberapa proxy 9Router/tunnel tidak mengekspos GET /models (404/405/501) atau perlu uji chat completion ringan.
+  const shouldTestCompletion =
+    modelsProbe.response && [404, 405, 501].includes(modelsProbe.response.status);
+
+  if (shouldTestCompletion) {
+    const completionStarted = Date.now();
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8_000);
+    try {
+      const response = await fetch(`${endpoint}/chat/completions`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify({
+          model: modelName,
+          messages: [{ role: "user", content: "ping" }],
+          max_tokens: 1,
+          temperature: 0,
+          stream: false,
+        }),
+        signal: controller.signal,
+      });
+      const latencyMs = Date.now() - completionStarted;
+      if (response.ok) {
+        return { ok: true, status: "ok", latencyMs };
+      }
+      return {
+        ok: false,
+        status: "error",
+        latencyMs,
+        detail: `Tunnel 9Router merespons HTTP ${response.status}.`,
+      };
+    } catch (error) {
+      const latencyMs = Date.now() - completionStarted;
+      const isTimeout = error instanceof Error && error.name === "AbortError";
+      return {
+        ok: false,
+        status: isTimeout ? "timeout" : "error",
+        latencyMs,
+        detail: isTimeout ? "Tes koneksi tunnel 9Router timeout." : "Tes koneksi tunnel 9Router gagal terhubung.",
+      };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  const latencyMs = Date.now() - startedAt;
+  if (modelsProbe.response) {
+    return {
+      ok: false,
+      status: "error",
+      latencyMs,
+      detail: `Tunnel 9Router merespons HTTP ${modelsProbe.response.status}.`,
+    };
+  }
+  const isTimeout = modelsProbe.error?.name === "AbortError";
+  return {
+    ok: false,
+    status: isTimeout ? "timeout" : "error",
+    latencyMs,
+    detail: isTimeout ? "Koneksi tunnel 9Router timeout." : "Gagal terhubung ke tunnel 9Router.",
+  };
 }
 
 export async function checkLlmHealth(force = false): Promise<AssistantAiStatus> {
@@ -69,32 +190,33 @@ export async function checkLlmHealth(force = false): Promise<AssistantAiStatus> 
     return lastHealthSnapshot!.status;
   }
 
-  let latestFailure: LlmCallStatus = "error";
+  const modelName = getConfiguredLlmModelName();
+  let latestFailure: { status: LlmCallStatus; latencyMs: number; endpointHost: string | null; detail?: string } = {
+    status: "error",
+    latencyMs: 0,
+    endpointHost: extractEndpointHost(endpoints[0]),
+  };
+
   for (const endpoint of endpoints) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 4_000);
-    try {
-      const response = await fetch(`${endpoint}/models`, {
-        method: "GET",
-        headers: {
-          Authorization: `Bearer ${process.env.LLM_API_KEY}`,
-          Accept: "application/json",
-        },
-        signal: controller.signal,
-      });
-      if (response.ok) {
-        recordLlmStatus("ok");
-        return lastHealthSnapshot!.status;
-      }
-      latestFailure = "error";
-    } catch (error) {
-      latestFailure = error instanceof Error && error.name === "AbortError" ? "timeout" : "error";
-    } finally {
-      clearTimeout(timer);
+    const endpointHost = extractEndpointHost(endpoint);
+    const probe = await probeEndpoint(endpoint, modelName, process.env.LLM_API_KEY);
+    if (probe.ok) {
+      recordLlmStatus("ok", { latencyMs: probe.latencyMs, endpointHost });
+      return lastHealthSnapshot!.status;
     }
+    latestFailure = {
+      status: probe.status,
+      latencyMs: probe.latencyMs,
+      endpointHost,
+      detail: probe.detail,
+    };
   }
 
-  recordLlmStatus(latestFailure);
+  recordLlmStatus(latestFailure.status, {
+    latencyMs: latestFailure.latencyMs,
+    endpointHost: latestFailure.endpointHost,
+    detail: latestFailure.detail,
+  });
   return lastHealthSnapshot!.status;
 }
 
@@ -187,8 +309,12 @@ export async function generateLlmReply({ systemPrompt, userMessage, timeoutMs }:
       const timeoutPromise = new Promise<never>((_, reject) => {
         timer = setTimeout(() => { controller.abort(); reject(new Error("LLM timeout")); }, attemptTimeout);
       });
+      const attemptStartedAt = Date.now();
       const content = await Promise.race([request, timeoutPromise]);
-      recordLlmStatus("ok");
+      recordLlmStatus("ok", {
+        latencyMs: Date.now() - attemptStartedAt,
+        endpointHost: extractEndpointHost(endpoint),
+      });
       return content;
     } catch (error) {
       console.warn(`[ASSISTANT] LLM endpoint ${index + 1} gagal:`, error instanceof Error ? error.message : "Error");

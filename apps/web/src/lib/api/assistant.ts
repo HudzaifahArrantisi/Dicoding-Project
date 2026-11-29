@@ -32,6 +32,8 @@ export interface AssistantAiStatus {
   active: boolean
   llm_status: 'ok' | 'timeout' | 'error' | 'disabled'
   model_name: string
+  latency_ms?: number | null
+  endpoint_host?: string | null
   checked_at: string
   message: string
 }

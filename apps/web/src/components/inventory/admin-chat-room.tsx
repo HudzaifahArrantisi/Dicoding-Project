@@ -1,17 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { Dialog } from 'radix-ui'
 import {
-  AlertTriangle,
   ArrowUp,
-  Building2,
   CheckCircle2,
-  FileDown,
   History,
   Inbox,
   Loader2,
   Menu,
   MessageSquare,
-  PackageCheck,
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
@@ -40,29 +36,25 @@ import { AssistantMessageText } from '@/components/inventory/mitra-ai-assistant'
 
 type Message = { id: string; author: 'admin' | 'assistant'; text: string; time?: string }
 
-const ADMIN_SUGGESTION_CARDS = [
+const ADMIN_SUGGESTIONS = [
   {
-    icon: Building2,
-    title: 'Ready Stock Gudang Pusat',
-    desc: 'Pantau ketersediaan fisik 4 produk resmi di gudang pusat Daisuki',
+    title: 'Ready stock gudang pusat',
+    desc: 'Cek sisa fisik 4 produk resmi di gudang pusat',
     prompt: 'Berapa jumlah ready stock 4 produk di gudang pusat saat ini?',
   },
   {
-    icon: AlertTriangle,
-    title: 'Cabang Kritis & Belum Lapor',
-    desc: 'Daftar cabang mitra dengan stok ≤ 20% atau belum update > 24 jam',
+    title: 'Cabang kritis dan belum lapor',
+    desc: 'Lihat mitra dengan stok kritis atau laporan lewat 24 jam',
     prompt: 'Tolong tampilkan daftar cabang mitra yang stoknya kritis atau belum lapor/update stok fisik hari ini.',
   },
   {
-    icon: PackageCheck,
-    title: 'Pesanan Menunggu Approval',
-    desc: 'Cek antrean pesanan restock yang butuh persetujuan admin pusat',
+    title: 'Pesanan menunggu persetujuan',
+    desc: 'Pantau antrean restock yang perlu disetujui admin',
     prompt: 'Berapa pesanan restock yang sedang berstatus menunggu persetujuan admin?',
   },
   {
-    icon: FileDown,
-    title: 'Rekap Jaringan & Ekspor PDF',
-    desc: 'Kompilasi kondisi inventaris semua cabang ke dokumen PDF resmi',
+    title: 'Rekap jaringan ke PDF',
+    desc: 'Susun ringkasan inventaris seluruh cabang siap unduh',
     prompt: 'Buatkan rangkuman status kesehatan inventaris seluruh jaringan cabang dan jadikan file PDF.',
   },
 ]
@@ -613,7 +605,7 @@ export function AdminChatRoom({
             <AiStatusBadge
               status={aiStatus}
               checking={checkingAi}
-              onRefresh={() => void refreshAiStatus(true)}
+              onTestConnection={() => void refreshAiStatus(true)}
             />
             {closed ? (
               <button
@@ -669,44 +661,34 @@ export function AdminChatRoom({
             </div>
           ) : null}
 
-          {/* State Sesi Kosong / Onboarding Admin */}
+          {/* State Sesi Kosong Admin (Minimalis 1 Kolom Tanpa Grid Kartu) */}
           {!loading && messages.length === 0 && !closed ? (
-            <div className="mx-auto max-w-xl py-4 sm:py-10">
-              <div className="text-center">
-                <div className="mx-auto mb-3 size-12 overflow-hidden rounded-xl border border-line bg-surface shadow-xs">
-                  <img src="/icons/logo.jpg" alt="Daisuki" className="size-full object-cover" />
-                </div>
-                <h3 className="font-display text-lg font-bold text-ink-950 sm:text-xl">
-                  Pusat Analisis Inventaris Admin
-                </h3>
-                <p className="mx-auto mt-1 max-w-md text-xs text-muted sm:text-sm">
-                  Pilih analisis operasional di bawah atau ajukan pertanyaan langsung mengenai kondisi jaringan cabang dan gudang pusat.
+            <div className="mx-auto max-w-2xl py-6 sm:py-12">
+              <div className="mb-6">
+                <h2 className="font-display text-lg font-bold text-ink-950 sm:text-xl">
+                  Pusat Analisis Admin
+                </h2>
+                <p className="mt-1 text-xs text-muted sm:text-sm">
+                  Tanyakan kondisi gudang pusat, stok cabang, log harian, atau pilih salah satu pertanyaan cepat berikut.
                 </p>
               </div>
 
-              {/* 4 Kartu Rekomendasi Prompt Admin */}
-              <div className="mt-6 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                {ADMIN_SUGGESTION_CARDS.map((card, idx) => {
-                  const Icon = card.icon
-                  return (
-                    <button
-                      key={idx}
-                      type="button"
-                      onClick={() => void send(card.prompt)}
-                      className="group flex min-h-24 flex-col items-start rounded-lg border border-line bg-surface shadow-xs p-4 text-left transition-colors hover:border-ink-700 hover:bg-paper focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900"
-                    >
-                      <div className="mb-2 flex size-7 items-center justify-center rounded-lg border border-line bg-surface shadow-xs text-ink-700 transition-colors group-hover:border-ink-300 group-hover:text-ink-950">
-                        <Icon className="size-3.5" />
-                      </div>
-                      <span className="font-display text-sm font-semibold text-ink-950">
-                        {card.title}
-                      </span>
-                      <span className="mt-1 text-xs leading-relaxed text-ink-700">
-                        {card.desc}
-                      </span>
-                    </button>
-                  )
-                })}
+              <div className="divide-y divide-line border-y border-line">
+                {ADMIN_SUGGESTIONS.map((item) => (
+                  <button
+                    key={item.title}
+                    type="button"
+                    onClick={() => void send(item.prompt)}
+                    className="flex min-h-11 w-full flex-col items-start justify-between gap-0.5 py-3 text-left transition-colors hover:bg-paper sm:flex-row sm:items-center sm:gap-4 sm:px-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900"
+                  >
+                    <span className="font-display text-sm font-semibold text-ink-950">
+                      {item.title}
+                    </span>
+                    <span className="text-xs text-muted">
+                      {item.desc}
+                    </span>
+                  </button>
+                ))}
               </div>
             </div>
           ) : null}

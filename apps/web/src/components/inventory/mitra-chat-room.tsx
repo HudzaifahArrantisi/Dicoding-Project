@@ -2,22 +2,18 @@ import { useEffect, useRef, useState } from 'react'
 import { Dialog } from 'radix-ui'
 import {
   ArrowUp,
-  BarChart2,
   CheckCircle2,
-  FileDown,
   History,
   Inbox,
   Loader2,
   Menu,
   MessageSquare,
-  Package,
   PanelLeftClose,
   PanelLeftOpen,
   PlayCircle,
   Plus,
   RefreshCw,
   Trash2,
-  Truck,
   X,
 } from 'lucide-react'
 import {
@@ -52,29 +48,25 @@ const TOUR_OPTIONS: { id: MitraTour; label: string }[] = [
   { id: 'profile', label: 'Profil toko' },
 ]
 
-const MITRA_SUGGESTION_CARDS = [
+const MITRA_SUGGESTIONS = [
   {
-    icon: Package,
-    title: 'Cek Stok Toko Saya',
-    desc: 'Periksa sisa stok 4 produk dan buffer pengaman di cabang Anda',
+    title: 'Cek stok toko saya',
+    desc: 'Lihat sisa stok 4 produk dan buffer pengaman cabang',
     prompt: 'Berapa sisa stok fisik 4 produk di toko saya saat ini?',
   },
   {
-    icon: FileDown,
-    title: 'Rekap Penjualan & PDF',
-    desc: 'Hitung omset 7 hari terakhir dan unduh dokumen laporan resmi',
+    title: 'Rekap penjualan dan PDF',
+    desc: 'Hitung omzet 7 hari terakhir dan unduh laporan',
     prompt: 'Tolong buatkan rangkuman penjualan dan omset toko saya 7 hari terakhir, dan jadikan file PDF siap unduh.',
   },
   {
-    icon: BarChart2,
-    title: 'Grafik Komposisi Stok',
-    desc: 'Visualisasikan proporsi stok produk toko dalam diagram',
+    title: 'Grafik komposisi stok',
+    desc: 'Tampilkan perbandingan sisa stok produk toko',
     prompt: 'Tampilkan grafik visual perbandingan sisa stok produk di toko saya saat ini.',
   },
   {
-    icon: Truck,
-    title: 'Status Pesanan & Kiriman',
-    desc: 'Lacak pesanan yang sedang diproses atau dalam pengiriman',
+    title: 'Status pesanan dan kiriman',
+    desc: 'Lacak pesanan restock yang sedang diproses atau dikirim',
     prompt: 'Bagaimana status pesanan restock dan pengiriman barang untuk toko saya?',
   },
 ]
@@ -669,7 +661,7 @@ export function MitraChatRoom({
             <AiStatusBadge
               status={aiStatus}
               checking={checkingAi}
-              onRefresh={() => void refreshAiStatus(true)}
+              onTestConnection={() => void refreshAiStatus(true)}
             />
             {closed ? (
               <button
@@ -743,44 +735,34 @@ export function MitraChatRoom({
             </div>
           ) : null}
 
-          {/* State Sesi Kosong / Onboarding */}
+          {/* State Sesi Kosong Mitra (Minimalis 1 Kolom Tanpa Grid Kartu) */}
           {!loading && messages.length === 0 && !closed ? (
-            <div className="mx-auto max-w-xl py-4 sm:py-10">
-              <div className="text-center">
-                <div className="mx-auto mb-3 size-12 overflow-hidden rounded-xl border border-line bg-surface shadow-xs">
-                  <img src="/icons/logo.jpg" alt="Daisuki" className="size-full object-cover" />
-                </div>
-                <h3 className="font-display text-lg font-bold text-ink-950 sm:text-xl">
+            <div className="mx-auto max-w-2xl py-6 sm:py-12">
+              <div className="mb-6">
+                <h2 className="font-display text-lg font-bold text-ink-950 sm:text-xl">
                   Asisten Inventaris Toko
-                </h3>
-                <p className="mx-auto mt-1 max-w-md text-xs text-muted sm:text-sm">
-                  Pilih instruksi cepat di bawah atau ajukan pertanyaan seputar ketersediaan stok fisik dan pesanan cabang.
+                </h2>
+                <p className="mt-1 text-xs text-muted sm:text-sm">
+                  Tanyakan sisa stok toko, status pesanan restock, atau pilih salah satu pertanyaan cepat berikut.
                 </p>
               </div>
 
-              {/* 4 Kartu Saran Interaktif */}
-              <div className="mt-6 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                {MITRA_SUGGESTION_CARDS.map((card, idx) => {
-                  const Icon = card.icon
-                  return (
-                    <button
-                      key={idx}
-                      type="button"
-                      onClick={() => void send(card.prompt)}
-                      className="group flex min-h-24 flex-col items-start rounded-lg border border-line bg-surface shadow-xs p-4 text-left transition-colors hover:border-ink-700 hover:bg-paper focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900"
-                    >
-                      <div className="mb-2 flex size-7 items-center justify-center rounded-lg border border-line bg-surface shadow-xs text-ink-700 transition-colors group-hover:border-ink-300 group-hover:text-ink-950">
-                        <Icon className="size-3.5" />
-                      </div>
-                      <span className="font-display text-sm font-semibold text-ink-950">
-                        {card.title}
-                      </span>
-                      <span className="mt-1 text-xs leading-relaxed text-ink-700">
-                        {card.desc}
-                      </span>
-                    </button>
-                  )
-                })}
+              <div className="divide-y divide-line border-y border-line">
+                {MITRA_SUGGESTIONS.map((item) => (
+                  <button
+                    key={item.title}
+                    type="button"
+                    onClick={() => void send(item.prompt)}
+                    className="flex min-h-11 w-full flex-col items-start justify-between gap-0.5 py-3 text-left transition-colors hover:bg-paper sm:flex-row sm:items-center sm:gap-4 sm:px-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900"
+                  >
+                    <span className="font-display text-sm font-semibold text-ink-950">
+                      {item.title}
+                    </span>
+                    <span className="text-xs text-muted">
+                      {item.desc}
+                    </span>
+                  </button>
+                ))}
               </div>
             </div>
           ) : null}
