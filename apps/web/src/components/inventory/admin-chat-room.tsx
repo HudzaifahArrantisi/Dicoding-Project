@@ -88,6 +88,8 @@ export function AdminChatRoom({
   const [checkingAi, setCheckingAi] = useState(true)
   const feedRef = useRef<HTMLDivElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
+  const sessionCacheRef = useRef(new Map<string, { messages: Message[]; summary: string | null }>())
+  const sessionsLoadedRef = useRef(false)
 
   const active = sessions.find((item) => item.session_id === sessionId)
   const closed = active?.is_closed ?? false
@@ -122,7 +124,7 @@ export function AdminChatRoom({
       if (document.visibilityState === 'visible') {
         void refreshAiStatus(false)
       }
-    }, 30_000)
+    }, 60_000)
     const onVisible = () => {
       if (document.visibilityState === 'visible') {
         void refreshAiStatus(false)
@@ -169,38 +171,52 @@ export function AdminChatRoom({
 
   useEffect(() => {
     let cancelled = false
-    setLoading(true)
-    setMessages([])
-    setSummary(null)
+    const cached = sessionCacheRef.current.get(sessionId)
+    if (cached) {
+      setMessages(cached.messages)
+      setSummary(cached.summary)
+      setLoading(false)
+    } else {
+      setLoading(true)
+      setMessages([])
+      setSummary(null)
+    }
     setError('')
     feedRef.current?.scrollTo({ top: 0 })
 
-    void Promise.all([getAdminChatSessions(), getAdminChatSession(sessionId)])
+    const sessionsPromise = sessionsLoadedRef.current
+      ? Promise.resolve<MitraChatSession[] | null>(null)
+      : getAdminChatSessions().then((list) => {
+          sessionsLoadedRef.current = true
+          return list
+        })
+
+    void Promise.all([sessionsPromise, getAdminChatSession(sessionId)])
       .then(([list, history]) => {
         if (cancelled) return
-        setSessions(list)
-        setMessages(
-          history.data.flatMap((item: MitraChatHistoryItem) => [
-            {
-              id: `${item.id}-user`,
-              author: 'admin' as const,
-              text: item.message,
-              time: new Date(item.created_at).toLocaleTimeString('id-ID', {
-                hour: '2-digit',
-                minute: '2-digit',
-              }),
-            },
-            {
-              id: item.id,
-              author: 'assistant' as const,
-              text: item.reply,
-              time: new Date(item.created_at).toLocaleTimeString('id-ID', {
-                hour: '2-digit',
-                minute: '2-digit',
-              }),
-            },
-          ]),
-        )
+        if (list) setSessions(list)
+        const nextMessages: Message[] = history.data.flatMap((item: MitraChatHistoryItem) => [
+          {
+            id: `${item.id}-user`,
+            author: 'admin' as const,
+            text: item.message,
+            time: new Date(item.created_at).toLocaleTimeString('id-ID', {
+              hour: '2-digit',
+              minute: '2-digit',
+            }),
+          },
+          {
+            id: item.id,
+            author: 'assistant' as const,
+            text: item.reply,
+            time: new Date(item.created_at).toLocaleTimeString('id-ID', {
+              hour: '2-digit',
+              minute: '2-digit',
+            }),
+          },
+        ])
+        sessionCacheRef.current.set(sessionId, { messages: nextMessages, summary: history.summary })
+        setMessages(nextMessages)
         setSummary(history.summary)
         if (history.quota) {
           setQuota(history.quota)
@@ -209,7 +225,7 @@ export function AdminChatRoom({
         }
       })
       .catch((reason) => {
-        if (!cancelled) {
+        if (!cancelled && !cached) {
           setError(reason instanceof Error ? reason.message : 'Riwayat chat belum dapat dimuat.')
         }
       })
@@ -249,16 +265,33 @@ export function AdminChatRoom({
       if (result.aiStatus) {
         setAiStatus(result.aiStatus)
       }
-      setMessages((current) => [
-        ...current,
-        {
-          id: result.interactionId,
-          author: 'assistant',
-          text: result.reply,
-          time: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
-        },
-      ])
-      await refreshSessions()
+      setMessages((current) => {
+        const next: Message[] = [
+          ...current,
+          {
+            id: result.interactionId,
+            author: 'assistant',
+            text: result.reply,
+            time: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
+          },
+        ]
+        sessionCacheRef.current.set(sessionId, { messages: next, summary })
+        return next
+      })
+      const hasSessionInList = sessions.some((item) => item.session_id === sessionId)
+      if (hasSessionInList) {
+        const nowIso = new Date().toISOString()
+        setSessions((current) => {
+          const updated = current.map((item) =>
+            item.session_id === sessionId
+              ? { ...item, last_at: nowIso, message_count: item.message_count + 1, title: item.title ?? message }
+              : item,
+          )
+          return updated.sort((a, b) => b.last_at.localeCompare(a.last_at))
+        })
+      } else {
+        void refreshSessions()
+      }
     } catch (reason) {
       setMessages((current) => current.filter((item) => item.id !== optimisticId))
       if (reason instanceof AssistantQuotaError && reason.quota) {
@@ -554,13 +587,13 @@ export function AdminChatRoom({
       {/* Main Admin Conversation Feed */}
       <div className="flex min-w-0 flex-1 flex-col bg-surface">
         {/* Header Ruang Chat */}
-        <header className="flex flex-col gap-2 border-b border-line px-3 py-3 sm:min-h-16 sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:py-0">
-          <div className="flex min-w-0 items-center gap-3">
+        <header className="flex min-h-14 items-center justify-between gap-2 border-b border-line px-3 py-2 sm:px-6">
+          <div className="flex min-w-0 items-center gap-2.5">
             <button
               type="button"
               onClick={() => setSidebarOpen(true)}
               aria-label="Buka riwayat chat"
-              className="grid size-11 shrink-0 place-items-center rounded-lg border border-line text-ink-700 hover:bg-paper focus-visible:outline-2 focus-visible:outline-ink-900 lg:hidden"
+              className="grid size-11 shrink-0 place-items-center rounded-lg text-ink-700 hover:bg-paper focus-visible:outline-2 focus-visible:outline-ink-900 lg:hidden"
             >
               <Menu className="size-5" />
             </button>
@@ -569,70 +602,56 @@ export function AdminChatRoom({
                 type="button"
                 onClick={() => setDesktopSidebarOpen(true)}
                 aria-label="Buka riwayat chat"
-                className="hidden size-10 shrink-0 place-items-center rounded-lg border border-line text-ink-700 hover:bg-paper lg:grid"
+                className="hidden size-10 shrink-0 place-items-center rounded-lg text-ink-700 hover:bg-paper lg:grid"
               >
                 <PanelLeftOpen className="size-4" />
               </button>
             ) : null}
 
-            <div className="relative size-10 shrink-0">
-              <img
-                src="/icons/logo.jpg"
-                alt="Logo Daisuki"
-                className="size-10 rounded-full border border-line object-cover"
-              />
-              <span
-                className={`absolute bottom-0 right-0 size-2.5 rounded-full ring-2 ring-white ${
-                  closed ? 'bg-zinc-400' : 'bg-emerald-500'
-                }`}
-              />
-            </div>
-
             <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <h1 className="truncate font-display text-sm font-bold text-ink-950 sm:text-base">
-                  Pusat Analisis Admin
-                </h1>
-              </div>
+              <h1 className="truncate font-display text-sm font-bold text-ink-950 sm:text-base">
+                Pusat Analisis Admin
+              </h1>
               <p className="truncate text-[11px] text-muted">
-                {closed ? 'Sesi percakapan diarsipkan' : 'Aktif • Gudang pusat & seluruh jaringan cabang'}
+                {closed ? 'Sesi diarsipkan' : 'Gudang pusat dan seluruh cabang'}
               </p>
             </div>
           </div>
 
-          {/* Action Header */}
-          <div className="flex flex-wrap items-center justify-end gap-2">
+          {/* Action Header (1 Baris Ringkas) */}
+          <div className="flex shrink-0 items-center gap-1">
             <AiStatusBadge
               status={aiStatus}
               checking={checkingAi}
               onTestConnection={() => void refreshAiStatus(true)}
             />
+            <span className="h-4 w-px bg-line" aria-hidden="true" />
             {closed ? (
               <button
                 type="button"
                 onClick={() => active && void toggleSession(active)}
                 disabled={busy || Boolean(togglingSessionId)}
-                className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-line bg-paper px-3 text-xs font-semibold text-ink-800 hover:bg-surface active:scale-95 transition-colors focus-visible:outline-2 focus-visible:outline-ink-900"
+                className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold text-ink-800 hover:bg-paper transition-colors focus-visible:outline-2 focus-visible:outline-ink-900"
               >
                 <RefreshCw className="size-3.5" />
-                <span>Buka Kembali</span>
+                <span className="whitespace-nowrap">Buka</span>
               </button>
             ) : (
               <button
                 type="button"
                 onClick={() => void closeSession()}
                 disabled={busy || ending || closed || messages.length === 0}
-                className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-line px-3 text-xs font-semibold text-ink-700 hover:bg-paper hover:text-ink-950 disabled:opacity-40 transition-colors focus-visible:outline-2 focus-visible:outline-ink-900"
+                className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold text-ink-700 hover:bg-paper hover:text-ink-950 disabled:opacity-40 transition-colors focus-visible:outline-2 focus-visible:outline-ink-900"
               >
                 {ending ? (
                   <>
                     <Loader2 className="size-3.5 animate-spin" />
-                    <span>Meringkas...</span>
+                    <span className="whitespace-nowrap">Meringkas...</span>
                   </>
                 ) : (
                   <>
-                    <CheckCircle2 className="size-3.5 text-zinc-500" />
-                    <span>Selesaikan Sesi</span>
+                    <CheckCircle2 className="size-3.5 text-ink-500" />
+                    <span className="whitespace-nowrap">Selesaikan Sesi</span>
                   </>
                 )}
               </button>

@@ -76,16 +76,70 @@ export function getCurrentAiStatusSnapshot(): AssistantAiStatus {
   return buildAiStatus(lastLlmStatus);
 }
 
-async function probeEndpoint(endpoint: string, modelName: string, apiKey: string): Promise<{
+async function probeChatCompletion(endpoint: string, modelName: string, apiKey: string): Promise<{
   ok: boolean;
   status: LlmCallStatus;
   latencyMs: number;
   detail?: string;
 }> {
   const startedAt = Date.now();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15_000);
+  try {
+    const response = await fetch(`${endpoint}/chat/completions`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify({
+        model: modelName,
+        messages: [{ role: "user", content: "ping" }],
+        max_tokens: 1,
+        temperature: 0,
+        stream: false,
+      }),
+      signal: controller.signal,
+    });
+    const latencyMs = Date.now() - startedAt;
+    if (response.ok) {
+      return { ok: true, status: "ok", latencyMs };
+    }
+    return {
+      ok: false,
+      status: "error",
+      latencyMs,
+      detail: `Model ${modelName} merespons HTTP ${response.status}.`,
+    };
+  } catch (error) {
+    const latencyMs = Date.now() - startedAt;
+    const isTimeout = error instanceof Error && error.name === "AbortError";
+    return {
+      ok: false,
+      status: isTimeout ? "timeout" : "error",
+      latencyMs,
+      detail: isTimeout ? "Tes koneksi model 9Router timeout." : "Tes koneksi model 9Router gagal terhubung.",
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function probeEndpoint(endpoint: string, modelName: string, apiKey: string, testModel = false): Promise<{
+  ok: boolean;
+  status: LlmCallStatus;
+  latencyMs: number;
+  detail?: string;
+}> {
+  if (testModel) {
+    return probeChatCompletion(endpoint, modelName, apiKey);
+  }
+
+  const startedAt = Date.now();
   const tryModels = async () => {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 5_000);
+    const timer = setTimeout(() => controller.abort(), 10_000);
     try {
       const response = await fetch(`${endpoint}/models`, {
         method: "GET",
@@ -114,48 +168,7 @@ async function probeEndpoint(endpoint: string, modelName: string, apiKey: string
     modelsProbe.response && [404, 405, 501].includes(modelsProbe.response.status);
 
   if (shouldTestCompletion) {
-    const completionStarted = Date.now();
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 8_000);
-    try {
-      const response = await fetch(`${endpoint}/chat/completions`, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${apiKey}`,
-          "Content-Type": "application/json",
-          Accept: "application/json",
-        },
-        body: JSON.stringify({
-          model: modelName,
-          messages: [{ role: "user", content: "ping" }],
-          max_tokens: 1,
-          temperature: 0,
-          stream: false,
-        }),
-        signal: controller.signal,
-      });
-      const latencyMs = Date.now() - completionStarted;
-      if (response.ok) {
-        return { ok: true, status: "ok", latencyMs };
-      }
-      return {
-        ok: false,
-        status: "error",
-        latencyMs,
-        detail: `Tunnel 9Router merespons HTTP ${response.status}.`,
-      };
-    } catch (error) {
-      const latencyMs = Date.now() - completionStarted;
-      const isTimeout = error instanceof Error && error.name === "AbortError";
-      return {
-        ok: false,
-        status: isTimeout ? "timeout" : "error",
-        latencyMs,
-        detail: isTimeout ? "Tes koneksi tunnel 9Router timeout." : "Tes koneksi tunnel 9Router gagal terhubung.",
-      };
-    } finally {
-      clearTimeout(timer);
-    }
+    return probeChatCompletion(endpoint, modelName, apiKey);
   }
 
   const latencyMs = Date.now() - startedAt;
@@ -176,7 +189,7 @@ async function probeEndpoint(endpoint: string, modelName: string, apiKey: string
   };
 }
 
-export async function checkLlmHealth(force = false): Promise<AssistantAiStatus> {
+export async function checkLlmHealth(force = false, testModel = false): Promise<AssistantAiStatus> {
   if (!force && lastHealthSnapshot && Date.now() < lastHealthSnapshot.expiresAt) {
     return lastHealthSnapshot.status;
   }
@@ -199,7 +212,7 @@ export async function checkLlmHealth(force = false): Promise<AssistantAiStatus> 
 
   for (const endpoint of endpoints) {
     const endpointHost = extractEndpointHost(endpoint);
-    const probe = await probeEndpoint(endpoint, modelName, process.env.LLM_API_KEY);
+    const probe = await probeEndpoint(endpoint, modelName, process.env.LLM_API_KEY, testModel);
     if (probe.ok) {
       recordLlmStatus("ok", { latencyMs: probe.latencyMs, endpointHost });
       return lastHealthSnapshot!.status;

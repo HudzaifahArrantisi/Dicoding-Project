@@ -125,7 +125,33 @@ export interface AdminContext {
   live_sales?: AdminLiveSalesSummary;
 }
 
-export async function loadAdminContext(): Promise<AdminContext> {
+const ADMIN_CONTEXT_CACHE_TTL_MS = 15_000;
+let cachedAdminContext: { value: AdminContext; expiresAt: number } | null = null;
+let inflightAdminContext: Promise<AdminContext> | null = null;
+
+export async function loadAdminContext(forceRefresh = false): Promise<AdminContext> {
+  const now = Date.now();
+  if (!forceRefresh && cachedAdminContext && now < cachedAdminContext.expiresAt) {
+    return cachedAdminContext.value;
+  }
+  if (!forceRefresh && inflightAdminContext) {
+    return inflightAdminContext;
+  }
+
+  const work = fetchAdminContextFresh()
+    .then((value) => {
+      cachedAdminContext = { value, expiresAt: Date.now() + ADMIN_CONTEXT_CACHE_TTL_MS };
+      return value;
+    })
+    .finally(() => {
+      if (inflightAdminContext === work) inflightAdminContext = null;
+    });
+
+  inflightAdminContext = work;
+  return work;
+}
+
+async function fetchAdminContextFresh(): Promise<AdminContext> {
   return retryTransientRead(async () => {
     const nowWib = new Date(Date.now() + 7 * 60 * 60 * 1000);
     const year = nowWib.getUTCFullYear();

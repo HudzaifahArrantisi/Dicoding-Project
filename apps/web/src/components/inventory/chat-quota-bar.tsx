@@ -79,33 +79,32 @@ export function ChatQuotaBar({
     <div
       role="region"
       aria-label={`Status kuota chat ${accountLabel}`}
-      className={`border-b border-line bg-paper/80 ${
-        compact ? 'px-3.5 py-2' : 'px-3 py-2 sm:px-6 sm:py-2.5'
+      className={`border-b border-line/70 ${
+        compact ? 'px-3.5 py-1.5' : 'px-3 py-1.5 sm:px-6'
       }`}
     >
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs">
-        <div className="flex min-w-0 items-center gap-2">
-          <span className="truncate font-medium text-ink-900">
-            Kuota {accountLabel}:{' '}
-            <strong className="font-display font-bold tabular-nums text-ink-950">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px]">
+        <div className="flex min-w-0 items-center gap-2 text-muted">
+          <span className="truncate">
+            Kuota {accountLabel}{' '}
+            <strong className="font-semibold tabular-nums text-ink-900">
               {used}/{limit}
-            </strong>{' '}
-            pesan
+            </strong>
           </span>
-          <span className="hidden text-muted sm:inline">•</span>
-          <span className="hidden tabular-nums text-ink-700 sm:inline">
-            Sisa {remaining} pesan
+          <span className="hidden sm:inline">·</span>
+          <span className="hidden tabular-nums sm:inline">
+            Sisa {remaining}
           </span>
         </div>
 
-        <div className="flex items-center gap-1.5 text-[11px] font-medium tabular-nums text-ink-700">
-          <Clock className="size-3.5 shrink-0 text-ink-500" aria-hidden="true" />
+        <div className="flex items-center gap-1.5 text-[11px] tabular-nums text-muted">
+          <Clock className="size-3 shrink-0" aria-hidden="true" />
           {remainingWindowSeconds > 0 && countdownLabel ? (
             <span>
-              {isExhausted ? 'Buka kembali dalam ' : `Cooldown ${quota.window_hours}j: `}
+              {isExhausted ? 'Buka dalam ' : `Reset ${quota.window_hours}j: `}
               <strong
-                className={`font-display font-bold tabular-nums ${
-                  isExhausted ? 'text-crit-fg' : 'text-ink-950'
+                className={`font-semibold tabular-nums ${
+                  isExhausted ? 'text-crit-fg' : 'text-ink-900'
                 }`}
               >
                 {countdownLabel}
@@ -124,7 +123,7 @@ export function ChatQuotaBar({
         aria-valuemax={limit}
         aria-valuenow={used}
         aria-valuetext={`${used} dari ${limit} pesan terpakai dalam ${quota.window_hours} jam`}
-        className="mt-1.5 h-2 w-full overflow-hidden rounded-full border border-line/80 bg-surface"
+        className="mt-1 h-1 w-full overflow-hidden rounded-full bg-paper"
       >
         <div
           className={`h-full rounded-full transition-[width,background-color] duration-300 ease-out ${fillClass}`}
