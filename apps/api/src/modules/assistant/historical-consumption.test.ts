@@ -148,6 +148,25 @@ describe("historical consumption", () => {
     expect(followUp).toContain("2026-11-28");
   });
 
+  it("tidak menempelkan tanggal atau jam mitra lama saat admin ganti topik ke mitra baru", () => {
+    const knownPartners = [
+      "Restoran Cakrawala Sidoarjo",
+      "Minimarket Cendana Jakarta Barat",
+      "Warung Maju Jaya Surabaya",
+    ];
+    const prev = "Berapa perubahan stok Restoran Cakrawala Sidoarjo tanggal 28 November 2026 jam 16.59 WIB?";
+    const switchTopic = "Bagaimana status stok dan estimasi omzet Warung Maju Jaya Surabaya?";
+    const resolved = resolveAdminFollowUpMessage(switchTopic, [prev], knownPartners);
+    expect(resolved).toBe(switchTopic);
+    expect(resolved).not.toContain("2026-11-28");
+    expect(resolved).not.toContain("16.59");
+    expect(resolved).not.toContain("Restoran Cakrawala Sidoarjo");
+
+    const typoSwitch = "stok cendana jakarta barat sekarang berapa?";
+    expect(extractPartnerFromMessage(typoSwitch, knownPartners)).toBe("Minimarket Cendana Jakarta Barat");
+    expect(resolveAdminFollowUpMessage(typoSwitch, [prev], knownPartners)).toBe(typoSwitch);
+  });
+
   it("tidak mencegat pertanyaan omzet atau rentang tanggal dengan balasan log harian tunggal", () => {
     const day = {
       day: "2026-11-28",

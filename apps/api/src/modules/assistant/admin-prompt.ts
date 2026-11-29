@@ -81,15 +81,23 @@ export function buildAdminRagPrompt(options: BuildAdminPromptOptions): string {
         .filter((item) => item.sim >= 0.72)
         .sort((a, b) => b.sim - a.sim)
         .slice(0, 6)
-        .map(({ partner, total_stock, total_sold_7d }) => ({
-          partner_name: partner.partner_name,
-          partner_type: partner.partner_type,
-          city: partner.city,
-          province: partner.province,
-          total_current_stock: total_stock,
-          total_sold_7d,
-          stocks: partner.stocks,
-        }))
+        .map(({ partner, total_stock, total_sold_7d }) => {
+          const stocksWithRevenue = partner.stocks.map((s) => ({
+            ...s,
+            revenue_7d: s.sold_7d * (retailPriceForProduct(s.product_name) ?? 0),
+          }));
+          const estimated_revenue_7d = stocksWithRevenue.reduce((sum, s) => sum + s.revenue_7d, 0);
+          return {
+            partner_name: partner.partner_name,
+            partner_type: partner.partner_type,
+            city: partner.city,
+            province: partner.province,
+            total_current_stock: total_stock,
+            total_sold_7d,
+            estimated_revenue_7d,
+            stocks: stocksWithRevenue,
+          };
+        })
     : [];
 
   const regionalRealtimeSummary = Array.from(
@@ -110,6 +118,7 @@ Tugas Anda adalah mendampingi Admin Daisuki Pusat dalam memantau, menganalisis, 
 
 PEDOMAN UTAMA:
 1. Peran & Kewenangan: Anda berbicara dengan Admin Pusat. Anda memiliki izin dan akses data penuh atas SELURUH jaringan kemitraan Daisuki (hotel, kafe, restoran, minimarket), stok gudang pusat, antrean pesanan, dan analisis wilayah. Anda TIDAK terikat oleh batasan tenant-isolation milik mitra.
+   - Pergantian Topik & Multi-Mitra: Admin bebas berpindah dari satu mitra ke mitra lain atau ke topik baru kapan saja dalam sesi chat yang sama. SELALU prioritaskan maksud pertanyaan terbaru Admin dan data mitra yang disebut pada pertanyaan terbaru (\`mitra_realtime_sesuai_pertanyaan\`, \`FAKTA_KONSUMSI_HARIAN\`, \`DOKUMEN_PENGETAHUAN_MAINBRAIN\`). Jika pertanyaan terbaru menyebut mitra atau topik berbeda dari \`MEMORI_PERCAKAPAN_ADMIN\`, abaikan mitra sebelumnya dan jawab penuh untuk mitra/topik terbaru tersebut. Gunakan \`MEMORI_PERCAKAPAN_ADMIN\` HANYA bila pertanyaan terbaru memang merujuk balik ke percakapan sebelumnya (misalnya "mitra tadi", "bandingkan dengan sebelumnya", "kalau jam lain bagaimana").
 2. Sumber Kebenaran Data Real-Time:
    - Gunakan FAKTA_DATABASE_REALTIME di bawah sebagai sumber mutlak untuk angka stok gudang pusat, kesehatan cabang, daftar cabang kritis, pesanan pending (menunggu persetujuan), kiriman aktif, penjualan/omzet terkini, dan log mutasi terbaru.
    - WAJIB gunakan \`FAKTA_DATABASE_REALTIME.penjualan_dan_omzet_realtime_live\` (bukan \`snapshot_analisis_terbit_terakhir\`) untuk semua angka penjualan, unit terjual, estimasi omzet, produk terlaris, serta saat mengisi \`tool:pdf_export\` atau \`tool:chart\`:

@@ -703,11 +703,16 @@ export const assistantModule = new Elysia({ prefix: "/assistant" }).get(
     const [memory] = await db.select({ summary: assistantConversationMemory.summary }).from(assistantConversationMemory)
       .where(and(eq(assistantConversationMemory.user_id, user.userId), eq(assistantConversationMemory.session_id, sessionId))).limit(1);
 
-    // 1. Data Realtime Database (resolusi konteks follow-up dari percakapan sebelumnya)
-    const effectiveMessage = resolveAdminFollowUpMessage(message, turns.map((t) => t.message));
-    const exactLogRequest = parseExactLogRequest(effectiveMessage);
-    const [context, historicalDays, exactLogs] = await Promise.all([
-      loadAdminContext(), exactLogRequest ? Promise.resolve([]) : loadHistoricalConsumption(effectiveMessage),
+    // 1. Data Realtime Database (resolusi konteks multi-mitra & follow-up memakai daftar mitra aktif dari DB)
+    const [context, companyData] = await Promise.all([
+      loadAdminContext(),
+      loadCompanyProfileAndSop(),
+    ]);
+    const knownPartners = context.partners_overview.map((p) => p.partner_name);
+    const effectiveMessage = resolveAdminFollowUpMessage(message, turns.map((t) => t.message), knownPartners);
+    const exactLogRequest = parseExactLogRequest(effectiveMessage, new Date(), knownPartners);
+    const [historicalDays, exactLogs] = await Promise.all([
+      exactLogRequest ? Promise.resolve([]) : loadHistoricalConsumption(effectiveMessage),
       exactLogRequest ? loadExactStockLogs(exactLogRequest) : Promise.resolve(null),
     ]);
 
@@ -718,10 +723,7 @@ export const assistantModule = new Elysia({ prefix: "/assistant" }).get(
       model.analysis_documents = [...archived, ...(model.analysis_documents ?? [])].slice(0, 8);
     }
     const binaryReady = model.retrieval_ready === true || model.raw_retrieval_ready === true || !!model.analysis_documents?.length;
-    const [markdownExcerpts, companyData] = await Promise.all([
-      binaryReady ? Promise.resolve([]) : searchAdminKnowledge(message, 5),
-      loadCompanyProfileAndSop(),
-    ]);
+    const markdownExcerpts = binaryReady ? [] : await searchAdminKnowledge(message, 5);
     const rawExcerpts = (model.raw_documents ?? []).map((doc) => ({
       source: doc.source,
       version: "daisuki.pkl",
@@ -761,16 +763,22 @@ export const assistantModule = new Elysia({ prefix: "/assistant" }).get(
     let llmReply: string | null = null;
     let grounded = false;
 
+    const adminRecentContext = turns
+      .slice(-4)
+      .map((turn) => `Admin: ${turn.message}\nAsisten: ${turn.reply}`)
+      .join("\n")
+      .slice(-3000);
+
     const systemPrompt = buildAdminRagPrompt({
       context,
       model,
       knowledgeExcerpts,
       historicalDays,
       companyData,
-      userMessage: message,
+      userMessage: effectiveMessage,
       memory: {
         summary: memory?.summary ?? "",
-        recent: buildConversationContext(turns),
+        recent: adminRecentContext,
       },
     });
 
