@@ -1,6 +1,14 @@
 import { describe, expect, it } from "bun:test";
-import { exactStockLogReply, historicalComparisonReply, historicalTopReply,
-  parseExactLogRequest, requestedHistoricalDays } from "./historical-consumption";
+import {
+  exactStockLogReply,
+  extractPartnerFromMessage,
+  historicalComparisonReply,
+  historicalPartnerDayReply,
+  historicalTopReply,
+  parseExactLogRequest,
+  requestedHistoricalDays,
+  resolveAdminFollowUpMessage,
+} from "./historical-consumption";
 import { searchWorkerAnalysisRetrieval, type WorkerRetrieval } from "./worker-classifier";
 import { selectArchivedDocuments } from "./archived-analysis";
 
@@ -115,5 +123,43 @@ describe("historical consumption", () => {
     expect(own.map((doc) => doc.excerpt).join(" ")).not.toContain("B");
     const admin = selectArchivedDocuments(artifacts, "2026-11-20", "2026-11-16 sampai 2026-11-22");
     expect(admin[0].excerpt).toContain("50 pcs");
+  });
+
+  it("tidak mewarisi mitra sebelumnya saat admin beralih ke mitra lain tanpa kata 'mitra'", () => {
+    const prev = "Berapa estimasi omzet mitra Restoran Cakrawala Sidoarjo pada periode 23 sampai 28 November 2026?";
+    const next = "Berapa perubahan stok barang dengan minus pada Minimarket Cendana Jakarta Barat tanggal 28 November 2026 jam 16.59 WIB?";
+    expect(extractPartnerFromMessage(prev)).toBe("Restoran Cakrawala Sidoarjo");
+    expect(extractPartnerFromMessage(next)).toBe("Minimarket Cendana Jakarta Barat");
+
+    const resolved = resolveAdminFollowUpMessage(next, [prev]);
+    expect(resolved).toBe(next);
+    expect(resolved).not.toContain("Restoran Cakrawala Sidoarjo");
+
+    const parsed = parseExactLogRequest(resolved, new Date("2026-11-29T09:00:00Z"));
+    expect(parsed).toEqual({
+      partnerName: "Minimarket Cendana Jakarta Barat",
+      day: "2026-11-28",
+      hour: 16,
+      minute: 59,
+    });
+
+    const followUp = resolveAdminFollowUpMessage("kalau jam 17.15 WIB gimana?", [prev, next]);
+    expect(followUp).toContain("Minimarket Cendana Jakarta Barat");
+    expect(followUp).toContain("2026-11-28");
+  });
+
+  it("tidak mencegat pertanyaan omzet atau rentang tanggal dengan balasan log harian tunggal", () => {
+    const day = {
+      day: "2026-11-28",
+      total_units: 18,
+      log_count: 4,
+      partners: [{ name: "Restoran Cakrawala Sidoarjo", units: 18, log_count: 4 }],
+    };
+    expect(
+      historicalPartnerDayReply(
+        "Berapa estimasi omzet mitra Restoran Cakrawala Sidoarjo pada periode 23 sampai 28 November 2026?",
+        [day],
+      ),
+    ).toBeNull();
   });
 });

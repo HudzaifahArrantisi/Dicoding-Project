@@ -45,24 +45,30 @@ export interface ExactLogRequest {
   meridiemSpecified?: boolean;
 }
 
+const partnerTypePattern = "minimarket|supermarket|restoran|resto|hotel|resort|kafe|cafe|kedai|warung|toko|bistro|bakery|wisma";
+
 export function extractPartnerFromMessage(message: string): string | null {
-  const partnerMatch = message.match(
-    new RegExp(
-      `\\b(?:mitra|cabang)\\s+(.+?)\\s+(?:(?:inin|ini|itu)\\s+)?(?:(?:pada|di|dari|ada)\\s+)?(?:t+a+n*g+a+[lh]+|tgl|jam|pukul|\\d{1,2}\\s+(?:${monthPattern}))\\b`,
-      "i",
-    ),
-  ) ?? message.match(/\b(?:mitra|cabang)\s+([a-zA-Z0-9 ._-]{3,60})$/i);
-  return partnerMatch?.[1]?.replace(/\s+(?:inin|ini|itu|ada|pada|di)$/i, "").trim() || null;
+  const stopBoundary = `(?:(?:inin|ini|itu)\\s+)?(?:(?:pada|di|dari|ada)\\s+)?(?:t+a+n*g+a+[lh]+|tgl|jam|pukul|periode|\\d{1,2}\\s+(?:${monthPattern})|\\d{4}-\\d{2}-\\d{2})`;
+  const partnerMatch =
+    message.match(new RegExp(`\\b(?:mitra|cabang)\\s+(.+?)\\s+${stopBoundary}\\b`, "i")) ??
+    message.match(new RegExp(`\\b((?:${partnerTypePattern})\\s+.+?)\\s+${stopBoundary}\\b`, "i")) ??
+    message.match(/\b(?:mitra|cabang)\s+([a-zA-Z0-9 ._-]{3,60})[?!.,"\s]*$/i) ??
+    message.match(new RegExp(`\\b((?:${partnerTypePattern})\\s+[a-zA-Z0-9 ._-]{2,60})[?!.,"\s]*$`, "i"));
+  return partnerMatch?.[1]
+    ?.replace(/\s+(?:inin|ini|itu|ada|pada|di|dari|periode)$/i, "")
+    .replace(/^['"]|['"]$/g, "")
+    .trim() || null;
 }
 
 export function resolveAdminFollowUpMessage(message: string, recentMessages: string[]): string {
   const hasDate = requestedHistoricalDays(message).length > 0;
-  const hasPartner = /\b(?:mitra|cabang)\s+\S+/i.test(message);
+  const extractedPartner = extractPartnerFromMessage(message);
+  const hasPartner = Boolean(extractedPartner) || /\b(?:mitra|cabang)\s+\S+/i.test(message);
   const hasTime = /\b(?:jam|pukul)\s+\d{1,2}/i.test(message);
   if (hasDate && hasPartner) return message;
   if (!hasTime && !hasDate && !hasPartner) return message;
 
-  let inheritedPartner: string | null = hasPartner ? extractPartnerFromMessage(message) : null;
+  let inheritedPartner: string | null = extractedPartner;
   let inheritedDate: string | null = hasDate ? requestedHistoricalDays(message)[0] : null;
   let inheritedTime: string | null = hasTime ? (message.match(/\b(?:dari\s+)?(?:jam|pukul)\s+[^?!.,]+/i)?.[0] ?? null) : null;
 
@@ -256,7 +262,13 @@ export function exactStockLogReply(result: ExactLogResult): string {
 }
 
 export function historicalPartnerDayReply(message: string, days: HistoricalDay[]): string | null {
-  if (days.length !== 1 || !/\b(?:mitra|cabang)\b/i.test(message) || /paling|tertinggi|terbanyak|terbesar/i.test(message)) {
+  if (
+    days.length !== 1 ||
+    !(/\b(?:mitra|cabang)\b/i.test(message) || extractPartnerFromMessage(message)) ||
+    /paling|tertinggi|terbanyak|terbesar/i.test(message) ||
+    /\b(?:omzet|omset|pendapatan|revenue|rupiah|uang)\b/i.test(message) ||
+    /\b(?:periode|rentang|\d{1,2}\s*(?:sampai|s\/d|sd|hingga|-)\s*\d{1,2})\b/i.test(message)
+  ) {
     return null;
   }
   const day = days[0];
