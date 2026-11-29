@@ -61,6 +61,11 @@ export interface AdminPartnerSummary {
   partner_type: string;
   city: string;
   province: string;
+  district?: string;
+  village?: string;
+  address?: string;
+  pic_name?: string;
+  pic_phone?: string;
   stocks: Array<{
     product_name: string;
     current_qty: number;
@@ -164,13 +169,18 @@ export async function loadAdminContext(): Promise<AdminContext> {
       .where(and(eq(products.is_active, true), inArray(products.name, OFFICIAL_PRODUCTS)))
       .orderBy(products.name),
 
-      // 2. Seluruh Mitra Aktif
+      // 2. Seluruh Mitra Aktif (termasuk profil PIC & alamat lengkap)
       db.select({
         id: partners.id,
         name: partners.name,
         type: partners.type,
         regency_name: partners.regency_name,
         province_name: partners.province_name,
+        district_name: partners.district_name,
+        village_name: partners.village_name,
+        address: partners.address,
+        pic_name: partners.pic_name,
+        pic_phone: partners.pic_phone,
       })
       .from(partners)
       .where(eq(partners.is_active, true))
@@ -365,9 +375,24 @@ export async function loadAdminContext(): Promise<AdminContext> {
       items: (itemsByOrder.get(o.id) ?? []).map((i) => ({ product_name: i.product_name, qty_approved: i.qty_approved })),
     }));
 
-    // Kelompokkan stok mitra
+    // Kelompokkan stok mitra (inisialisasi dari seluruh mitra aktif beserta profil PIC & alamat)
     const criticalBranches: AdminCriticalBranchItem[] = [];
     const partnerOverviewMap = new Map<string, AdminPartnerSummary>();
+    for (const p of partnerRows) {
+      partnerOverviewMap.set(p.id, {
+        partner_id: p.id,
+        partner_name: p.name,
+        partner_type: p.type,
+        city: p.regency_name || "-",
+        province: p.province_name || "-",
+        district: p.district_name || undefined,
+        village: p.village_name || undefined,
+        address: p.address || undefined,
+        pic_name: p.pic_name || undefined,
+        pic_phone: p.pic_phone || undefined,
+        stocks: [],
+      });
+    }
     let criticalPartnersCount = 0;
     let warningPartnersCount = 0;
     let safePartnersCount = 0;

@@ -63,3 +63,42 @@ test("fallback admin menjawab harga normal dari aturan aplikasi", () => {
   const reply = composeAdminFallbackReply("Berapa harga seblak?", context, { available: false, predictions: [] }, []);
   expect(reply.reply).toContain("Seblak Jadul Instan: Rp27.500/pcs");
 });
+
+test("prompt dan fallback admin memuat nama PIC & alamat mitra dari database realtime (termasuk typo nama mitra)", () => {
+  const withPartner: AdminContext = {
+    ...context,
+    partners_overview: [
+      {
+        partner_id: "p1",
+        partner_name: "kopken cijeruk",
+        partner_type: "kafe",
+        city: "Kota Bogor",
+        province: "Jawa Barat",
+        district: "Cijeruk",
+        village: "Cipelang",
+        address: "Jl. Raya Cijeruk No. 12, Kec. Cijeruk, Kota Bogor",
+        pic_name: "Budi Santoso",
+        pic_phone: "081234567890",
+        stocks: [],
+      },
+    ],
+  };
+  const prompt = buildAdminRagPrompt({
+    context: withPartner,
+    model: { available: false, predictions: [] },
+    knowledgeExcerpts: [],
+    userMessage: "siapa nama pic kopken jeruk",
+  });
+  expect(prompt).toContain('"pic_name":"Budi Santoso"');
+  expect(prompt).toContain('"address":"Jl. Raya Cijeruk No. 12, Kec. Cijeruk, Kota Bogor"');
+
+  const fallback = composeAdminFallbackReply(
+    "siapa nama pic kopken jeruk",
+    withPartner,
+    { available: false, predictions: [] },
+    [{ source: "cleaned_inventory_summary.csv", version: "2026-11-23 sampai 2026-11-27", title: "Analisis", excerpt: "Basreng Daun Jeruk" }],
+  );
+  expect(fallback.reply).toContain("Budi Santoso");
+  expect(fallback.reply).toContain("081234567890");
+  expect(fallback.reply).not.toContain("cleaned_inventory_summary.csv");
+});

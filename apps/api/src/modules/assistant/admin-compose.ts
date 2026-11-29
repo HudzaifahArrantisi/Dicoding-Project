@@ -179,6 +179,22 @@ export function composeAdminFallbackReply(
     };
   }
 
+  if (matchedPartners.length >= 1 && /\b(?:pic|penanggung\s*jawab|kontak|no\.?\s*hp|nomor\s*hp|hp|telepon|telp|wa|whatsapp|alamat|lokasi|domisili|kecamatan|kelurahan|desa|profil)\b/i.test(normalized)) {
+    const { partner } = matchedPartners[0];
+    const regionParts = [partner.village, partner.district, partner.city !== "-" ? partner.city : undefined, partner.province !== "-" ? partner.province : undefined].filter(Boolean);
+    const lines = [
+      `**Profil Mitra ${partner.partner_name}** (${partner.partner_type}):`,
+      `• **Nama PIC**: ${partner.pic_name || "Belum tercatat"}`,
+      `• **No. HP PIC**: ${partner.pic_phone || "Belum tercatat"}`,
+      `• **Alamat**: ${partner.address || "Belum tercatat"}`,
+    ];
+    if (regionParts.length) lines.push(`• **Wilayah**: ${regionParts.join(", ")}`);
+    return {
+      reply: lines.join("\n"),
+      quickReplies,
+    };
+  }
+
   if (matchedPartners.length === 1 && /\b(?:stok|stock|konsumsi|penjualan|terjual|sisa|kondisi)\b/i.test(normalized)) {
     const { partner, totalStock, totalSold7d } = matchedPartners[0];
     const items = partner.stocks.map((s) => `- ${s.product_name}: sisa **${s.current_qty} pcs** (${s.status}, terjual 7 hari: ${s.sold_7d} pcs)`).join("\n");

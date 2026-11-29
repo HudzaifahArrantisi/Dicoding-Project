@@ -90,6 +90,11 @@ export function buildAdminRagPrompt(options: BuildAdminPromptOptions): string {
           return {
             partner_name: partner.partner_name,
             partner_type: partner.partner_type,
+            pic_name: partner.pic_name ?? "-",
+            pic_phone: partner.pic_phone ?? "-",
+            address: partner.address ?? "-",
+            village: partner.village ?? "-",
+            district: partner.district ?? "-",
             city: partner.city,
             province: partner.province,
             total_current_stock: total_stock,
