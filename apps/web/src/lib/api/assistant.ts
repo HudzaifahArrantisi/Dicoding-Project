@@ -28,6 +28,14 @@ export class AssistantQuotaError extends Error {
   }
 }
 
+export interface AssistantAiStatus {
+  active: boolean
+  llm_status: 'ok' | 'timeout' | 'error' | 'disabled'
+  model_name: string
+  checked_at: string
+  message: string
+}
+
 export interface MitraAssistantReply {
   reply: string
   source: 'llm' | 'fallback'
@@ -39,6 +47,7 @@ export interface MitraAssistantReply {
   session_id?: string
   visualization?: MitraStockVisualization | null
   quota?: AssistantQuotaStatus
+  aiStatus?: AssistantAiStatus
 }
 
 export interface MitraStockVisualization {
@@ -85,6 +94,13 @@ export async function getMitraChatSession(
 export async function getMitraChatQuota(): Promise<AssistantQuotaStatus> {
   const response = await apiClient.get<{ quota: AssistantQuotaStatus }>('/assistant/mitra/quota')
   return response.quota
+}
+
+export async function getMitraAiStatus(refresh = false): Promise<AssistantAiStatus> {
+  const response = await apiClient.get<{ ai_status: AssistantAiStatus }>(
+    refresh ? '/assistant/mitra/status?refresh=1' : '/assistant/mitra/status',
+  )
+  return response.ai_status
 }
 
 export function deleteMitraChatSession(sessionId: string): Promise<{ status: string }> {
@@ -166,6 +182,13 @@ export async function getAdminChatSession(
 export async function getAdminChatQuota(): Promise<AssistantQuotaStatus> {
   const response = await apiClient.get<{ quota: AssistantQuotaStatus }>('/assistant/admin/quota')
   return response.quota
+}
+
+export async function getAdminAiStatus(refresh = false): Promise<AssistantAiStatus> {
+  const response = await apiClient.get<{ ai_status: AssistantAiStatus }>(
+    refresh ? '/assistant/admin/status?refresh=1' : '/assistant/admin/status',
+  )
+  return response.ai_status
 }
 
 export function deleteAdminChatSession(sessionId: string): Promise<{ status: string }> {

@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { generateLlmReply } from "./llm-client";
+import { checkLlmHealth, generateLlmReply } from "./llm-client";
 
 const originalFetch = globalThis.fetch;
 const original = Object.fromEntries(
@@ -130,4 +130,23 @@ test("batas waktu ringkasan dapat lebih pendek dari batas chat biasa", async () 
   expect(await generateLlmReply({ systemPrompt: "ringkas", userMessage: "pesan", timeoutMs: 20 })).toBeNull();
   expect(aborted).toBe(true);
   expect(Date.now() - startedAt).toBeLessThan(1_000);
+});
+
+test("checkLlmHealth melaporkan status aktif saat endpoint /models merespons 200 dan gangguan saat gagal", async () => {
+  process.env.LLM_ENABLED = "true";
+  process.env.LLM_API_KEY = "test-key";
+  process.env.LLM_MODEL = "opn";
+  process.env.LLM_BASE_URL = "http://local-health/v1";
+  process.env.LLM_TUNNEL_URL = "";
+
+  globalThis.fetch = (async () => new Response(JSON.stringify({ data: [] }), { status: 200 })) as unknown as typeof fetch;
+  const okStatus = await checkLlmHealth(true);
+  expect(okStatus.active).toBe(true);
+  expect(okStatus.llm_status).toBe("ok");
+  expect(okStatus.model_name).toBe("opn");
+
+  globalThis.fetch = (async () => { throw new Error("ECONNREFUSED"); }) as unknown as typeof fetch;
+  const errStatus = await checkLlmHealth(true);
+  expect(errStatus.active).toBe(false);
+  expect(errStatus.llm_status).toBe("error");
 });

@@ -24,14 +24,17 @@ import {
   AssistantQuotaError,
   deleteAdminChatSession,
   endAdminAssistantSession,
+  getAdminAiStatus,
   getAdminChatQuota,
   getAdminChatSession,
   getAdminChatSessions,
   reopenAdminChatSession,
+  type AssistantAiStatus,
   type AssistantQuotaStatus,
   type MitraChatHistoryItem,
   type MitraChatSession,
 } from '@/lib/api/assistant'
+import { AiStatusBadge } from '@/components/inventory/ai-status-badge'
 import { ChatQuotaBar } from '@/components/inventory/chat-quota-bar'
 import { AssistantMessageText } from '@/components/inventory/mitra-ai-assistant'
 
@@ -89,6 +92,8 @@ export function AdminChatRoom({
   const [togglingSessionId, setTogglingSessionId] = useState<string | null>(null)
   const [sessionActionError, setSessionActionError] = useState('')
   const [quota, setQuota] = useState<AssistantQuotaStatus | null>(null)
+  const [aiStatus, setAiStatus] = useState<AssistantAiStatus | null>(null)
+  const [checkingAi, setCheckingAi] = useState(true)
   const feedRef = useRef<HTMLDivElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
 
@@ -100,6 +105,43 @@ export function AdminChatRoom({
       quota.reset_at &&
       new Date(quota.reset_at).getTime() > Date.now(),
   )
+
+  async function refreshAiStatus(force = false) {
+    setCheckingAi(true)
+    try {
+      const latest = await getAdminAiStatus(force)
+      setAiStatus(latest)
+    } catch {
+      setAiStatus((prev) => ({
+        active: false,
+        llm_status: 'error',
+        model_name: prev?.model_name ?? 'AI',
+        checked_at: new Date().toISOString(),
+        message: 'Gagal memeriksa koneksi ke server AI.',
+      }))
+    } finally {
+      setCheckingAi(false)
+    }
+  }
+
+  useEffect(() => {
+    void refreshAiStatus(false)
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void refreshAiStatus(false)
+      }
+    }, 30_000)
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        void refreshAiStatus(false)
+      }
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      window.clearInterval(interval)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [])
 
   async function refreshQuota() {
     try {
@@ -211,6 +253,9 @@ export function AdminChatRoom({
       const result = await askAdminAssistant(message, sessionId)
       if (result.quota) {
         setQuota(result.quota)
+      }
+      if (result.aiStatus) {
+        setAiStatus(result.aiStatus)
       }
       setMessages((current) => [
         ...current,
@@ -564,7 +609,12 @@ export function AdminChatRoom({
           </div>
 
           {/* Action Header */}
-          <div className="flex items-center justify-end gap-2">
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <AiStatusBadge
+              status={aiStatus}
+              checking={checkingAi}
+              onRefresh={() => void refreshAiStatus(true)}
+            />
             {closed ? (
               <button
                 type="button"

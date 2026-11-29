@@ -20,7 +20,7 @@ import { exactStockLogReply, historicalComparisonReply, historicalPartnerDayRepl
 import { loadPartnerDailyFacts, loadPublishedAnalysisArchive } from "./archived-analysis";
 import { approvedModelContextReply, composeKnowledgeReply, knowledgeIntent, loadCompanyKnowledge, selectPublicRagMemory } from "./company-knowledge";
 import { isAssistantIdentityQuestion } from "./identity";
-import { generateLlmReply, getLastLlmStatus } from "./llm-client";
+import { AI_UNAVAILABLE_REPLY, checkLlmHealth, generateLlmReply, getCurrentAiStatusSnapshot, getLastLlmStatus } from "./llm-client";
 import { rewriteMitraQuery } from "./query-rewrite";
 import { buildMitraRagPrompt, isGroundedLlmReply } from "./rag-prompt";
 import { isCrossTenantQuestion, shouldRefuseMitraMessage, TENANT_SCOPE_REPLY } from "./guardrails";
@@ -260,6 +260,16 @@ export const assistantModule = new Elysia({ prefix: "/assistant" })
     const quota = await getUserChatQuota(user.userId, "mitra");
     return { quota };
   },
+).get(
+  "/mitra/status",
+  async ({ headers, query, set }) => {
+    const user = await getAuthUser(headers);
+    if (!user) { set.status = 401; return { error: "Unauthorized" }; }
+    if (!isMitra(user)) { set.status = 403; return { error: "Akses hanya untuk mitra" }; }
+    const force = query?.refresh === "1" || query?.refresh === "true";
+    const aiStatus = await checkLlmHealth(force);
+    return { ai_status: aiStatus };
+  },
 ).post(
   "/mitra/chat",
   async ({ body, headers, set }) => {
@@ -336,7 +346,6 @@ export const assistantModule = new Elysia({ prefix: "/assistant" })
     const wantsWeeklySummary = /\b(?:merangkum|rangkuman|rangkum|ringkasan|ringkas|rekap|analisis)\b/i.test(standaloneQuery) && /\b(?:seminggu|sepekan|mingguan|minggu|7\s*hari)\b/i.test(standaloneQuery);
     const approvedContextReply = approvedModelContextReply(standaloneQuery, knowledge?.documents ?? []);
     const hasDocumentMatch = Boolean(approvedContextReply || (!intent && !knowledgeTopic && knowledge?.documents?.length));
-    const hasLocalTopic = Boolean(priceReply || wantsWeeklySummary || (knowledgeTopic && knowledge) || intent || hasDocumentMatch);
     const ruleRefusalReply = crossTenant
       ? TENANT_SCOPE_REPLY
       : "Maaf, permintaan tersebut tidak dapat diproses karena melanggar aturan keamanan sistem Daisuki AI (akses instruksi internal atau konfigurasi sistem tidak diizinkan).";
@@ -409,19 +418,16 @@ export const assistantModule = new Elysia({ prefix: "/assistant" })
       }
     }
     const llmStatus = getLastLlmStatus();
-    const unavailableReply = visualization
-      ? chartFallback.reply
-      : hasLocalTopic
-      ? `Jawaban AI generatif belum tersedia. Berikut data dari sistem cabang Anda:\n\n${fallback.reply}`
-      : "Maaf, jawaban AI generatif belum tersedia saat ini. Coba lagi nanti.";
+    const isDeterministicMitra = Boolean(priceReply || approvedContextReply || visualization);
+    const llmUnavailable = !refused && !isDeterministicMitra && (!grounded || !llmReply);
     const response = refused
       ? fallback
-      : grounded && llmReply
-        ? { ...fallback, reply: llmReply }
-        : llmStatus === "timeout" || llmStatus === "error"
-          ? { ...chartFallback, reply: unavailableReply }
-          : chartFallback;
-    const source = grounded ? "llm" : "fallback";
+      : isDeterministicMitra
+        ? chartFallback
+        : grounded && llmReply
+          ? { ...fallback, reply: llmReply }
+          : { ...chartFallback, reply: AI_UNAVAILABLE_REPLY, quickReplies: [] };
+    const source = grounded && !llmUnavailable ? "llm" : "fallback";
     const ranked = [...model.predictions].sort((a, b) => {
       const weight = { urgent_restock: 0, regular_order: 1, normal: 2 };
       return weight[a.label] - weight[b.label];
@@ -434,7 +440,7 @@ export const assistantModule = new Elysia({ prefix: "/assistant" })
       intent,
       model_label: ranked[0]?.label ?? null,
       model_confidence: ranked[0] ? String(ranked[0].confidence) : null,
-      model_results: { intent: classified, stocks: model.predictions, visualization, response_source: source, session_active: true, session_id: sessionId,
+      model_results: { intent: classified, stocks: model.predictions, visualization, response_source: source, llm_status: llmStatus, session_active: true, session_id: sessionId,
         model_available: understanding.available, binary_retrieval: understanding.retrieval_ready ?? false,
         public_memory: publicMemory.memory,
         knowledge_sources: knowledge?.documents.map((doc) => ({ source: doc.source, version: doc.version })) ?? [] },
@@ -443,7 +449,8 @@ export const assistantModule = new Elysia({ prefix: "/assistant" })
     queueCompaction(key, user.partnerId, user.userId, sessionId, evicted);
     releaseInFlightChatLock(user.userId);
     const quota = await getUserChatQuota(user.userId, "mitra");
-    const payload = { ...response, visualization, interactionId: saved.id, session_id: sessionId, modelAvailable: model.available, source, quota };
+    const aiStatus = getCurrentAiStatusSnapshot();
+    const payload = { ...response, visualization, interactionId: saved.id, session_id: sessionId, modelAvailable: model.available, source, quota, aiStatus };
     if (headers.accept?.includes("text/event-stream")) {
       return new Response(`data: ${JSON.stringify(payload)}\n\n`, {
         headers: { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache" },
@@ -692,6 +699,16 @@ export const assistantModule = new Elysia({ prefix: "/assistant" })
     const quota = await getUserChatQuota(user.userId, "admin");
     return { quota };
   },
+).get(
+  "/admin/status",
+  async ({ headers, query, set }) => {
+    const user = await getAuthUser(headers);
+    if (!user) { set.status = 401; return { error: "Unauthorized" }; }
+    if (!isAdmin(user)) { set.status = 403; return { error: "Akses hanya untuk admin" }; }
+    const force = query?.refresh === "1" || query?.refresh === "true";
+    const aiStatus = await checkLlmHealth(force);
+    return { ai_status: aiStatus };
+  },
 ).post(
   "/admin/chat",
   async ({ body, headers, set }) => {
@@ -823,7 +840,8 @@ export const assistantModule = new Elysia({ prefix: "/assistant" })
       },
     });
 
-    if (!approvedAdminContextReply && !priceReply && !exactHistoricalReply) {
+    const isDeterministicAdmin = Boolean(approvedAdminContextReply || priceReply || exactHistoricalReply);
+    if (!isDeterministicAdmin) {
       try {
         llmReply = await generateLlmReply({
           systemPrompt,
@@ -835,9 +853,15 @@ export const assistantModule = new Elysia({ prefix: "/assistant" })
       }
     }
 
-    const response = exactHistoricalReply ? { ...fallback, reply: exactHistoricalReply }
-      : grounded && llmReply ? { ...fallback, reply: llmReply } : fallback;
-    const source = grounded && !exactHistoricalReply ? "llm" : "fallback";
+    const llmStatus = getLastLlmStatus();
+    const response = exactHistoricalReply
+      ? { ...fallback, reply: exactHistoricalReply }
+      : approvedAdminContextReply || priceReply
+        ? fallback
+        : grounded && llmReply
+          ? { ...fallback, reply: llmReply }
+          : { ...fallback, reply: AI_UNAVAILABLE_REPLY, quickReplies: [] };
+    const source = grounded && !isDeterministicAdmin ? "llm" : "fallback";
 
     // Simpan interaksi ke database (partner_id = null untuk admin)
     const [saved] = await db.insert(assistantChatEvents).values({
@@ -851,6 +875,7 @@ export const assistantModule = new Elysia({ prefix: "/assistant" })
       model_results: {
         intent: model.intent,
         response_source: source,
+        llm_status: llmStatus,
         session_active: true,
         session_id: sessionId,
         model_available: model.available,
@@ -862,8 +887,9 @@ export const assistantModule = new Elysia({ prefix: "/assistant" })
     queueAdminCompaction(key, user.userId, sessionId, evicted);
     releaseInFlightChatLock(user.userId);
     const quota = await getUserChatQuota(user.userId, "admin");
+    const aiStatus = getCurrentAiStatusSnapshot();
 
-    const payload = { ...response, interactionId: saved.id, session_id: sessionId, modelAvailable: model.available, source, quota };
+    const payload = { ...response, interactionId: saved.id, session_id: sessionId, modelAvailable: model.available, source, quota, aiStatus };
     if (headers.accept?.includes("text/event-stream")) {
       return new Response(`data: ${JSON.stringify(payload)}\n\n`, {
         headers: { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache" },

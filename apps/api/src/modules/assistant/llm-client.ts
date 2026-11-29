@@ -1,10 +1,101 @@
 type LlmRequest = { systemPrompt: string; userMessage: string; timeoutMs?: number };
 export type LlmCallStatus = "ok" | "timeout" | "error" | "disabled";
 
+export interface AssistantAiStatus {
+  active: boolean;
+  llm_status: LlmCallStatus;
+  model_name: string;
+  checked_at: string;
+  message: string;
+}
+
+export const AI_UNAVAILABLE_REPLY =
+  "Maaf, layanan AI sedang mengalami gangguan koneksi. Silakan tunggu hingga status model kembali aktif lalu kirim ulang pertanyaan Anda.";
+
 let lastLlmStatus: LlmCallStatus = "disabled";
+let lastHealthSnapshot: { status: AssistantAiStatus; expiresAt: number } | null = null;
 
 export function getLastLlmStatus(): LlmCallStatus {
   return lastLlmStatus;
+}
+
+export function getConfiguredLlmModelName(): string {
+  return (process.env.LLM_MODEL || "opn").trim() || "opn";
+}
+
+function buildAiStatus(status: LlmCallStatus): AssistantAiStatus {
+  const modelName = getConfiguredLlmModelName();
+  const active = status === "ok";
+  const message = active
+    ? `Model ${modelName} aktif dan siap menjawab.`
+    : status === "timeout"
+      ? `Model ${modelName} sedang mengalami timeout koneksi.`
+      : status === "disabled"
+        ? `Model ${modelName} belum diaktifkan pada server.`
+        : `Model ${modelName} sedang mengalami gangguan koneksi.`;
+  return {
+    active,
+    llm_status: status,
+    model_name: modelName,
+    checked_at: new Date().toISOString(),
+    message,
+  };
+}
+
+function recordLlmStatus(status: LlmCallStatus): void {
+  lastLlmStatus = status;
+  lastHealthSnapshot = {
+    status: buildAiStatus(status),
+    expiresAt: Date.now() + (status === "ok" ? 30_000 : 12_000),
+  };
+}
+
+export function getCurrentAiStatusSnapshot(): AssistantAiStatus {
+  if (lastHealthSnapshot) return lastHealthSnapshot.status;
+  return buildAiStatus(lastLlmStatus);
+}
+
+export async function checkLlmHealth(force = false): Promise<AssistantAiStatus> {
+  if (!force && lastHealthSnapshot && Date.now() < lastHealthSnapshot.expiresAt) {
+    return lastHealthSnapshot.status;
+  }
+  if (process.env.LLM_ENABLED !== "true" || !process.env.LLM_API_KEY) {
+    recordLlmStatus("disabled");
+    return lastHealthSnapshot!.status;
+  }
+  const endpoints = configuredEndpoints();
+  if (!endpoints.length) {
+    recordLlmStatus("disabled");
+    return lastHealthSnapshot!.status;
+  }
+
+  let latestFailure: LlmCallStatus = "error";
+  for (const endpoint of endpoints) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 4_000);
+    try {
+      const response = await fetch(`${endpoint}/models`, {
+        method: "GET",
+        headers: {
+          Authorization: `Bearer ${process.env.LLM_API_KEY}`,
+          Accept: "application/json",
+        },
+        signal: controller.signal,
+      });
+      if (response.ok) {
+        recordLlmStatus("ok");
+        return lastHealthSnapshot!.status;
+      }
+      latestFailure = "error";
+    } catch (error) {
+      latestFailure = error instanceof Error && error.name === "AbortError" ? "timeout" : "error";
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  recordLlmStatus(latestFailure);
+  return lastHealthSnapshot!.status;
 }
 
 function readReply(raw: string): string | null {
@@ -45,7 +136,7 @@ function configuredEndpoints(): string[] {
 
 export async function generateLlmReply({ systemPrompt, userMessage, timeoutMs }: LlmRequest): Promise<string | null> {
   if (process.env.LLM_ENABLED !== "true" || !process.env.LLM_API_KEY) {
-    lastLlmStatus = "disabled";
+    recordLlmStatus("disabled");
     return null;
   }
   const configuredTimeout = Math.min(120_000, Math.max(1, Number(process.env.LLM_TIMEOUT_MS) || 35_000));
@@ -54,14 +145,14 @@ export async function generateLlmReply({ systemPrompt, userMessage, timeoutMs }:
   const deadline = Date.now() + timeout;
   const endpoints = configuredEndpoints();
   if (!endpoints.length) {
-    lastLlmStatus = "disabled";
+    recordLlmStatus("disabled");
     return null;
   }
 
   for (const [index, endpoint] of endpoints.entries()) {
     const remaining = deadline - Date.now();
     if (remaining <= 0) {
-      lastLlmStatus = "timeout";
+      recordLlmStatus("timeout");
       break;
     }
     const localTimeout = Math.max(1, Number(process.env.LLM_LOCAL_TIMEOUT_MS) || 15_000);
@@ -97,15 +188,15 @@ export async function generateLlmReply({ systemPrompt, userMessage, timeoutMs }:
         timer = setTimeout(() => { controller.abort(); reject(new Error("LLM timeout")); }, attemptTimeout);
       });
       const content = await Promise.race([request, timeoutPromise]);
-      lastLlmStatus = "ok";
+      recordLlmStatus("ok");
       return content;
     } catch (error) {
       console.warn(`[ASSISTANT] LLM endpoint ${index + 1} gagal:`, error instanceof Error ? error.message : "Error");
       if (error instanceof Error && error.message === "LLM timeout") {
-        lastLlmStatus = "timeout";
+        recordLlmStatus("timeout");
         continue;
       }
-      lastLlmStatus = "error";
+      recordLlmStatus("error");
     } finally {
       if (timer) clearTimeout(timer);
     }
