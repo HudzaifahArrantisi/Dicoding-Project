@@ -3,11 +3,19 @@ interface Env {
   GRAPH_LOCAL_API?: string;
 }
 
+function logGraphHttp(method: string, pathname: string, status: number, started: number) {
+  const isAsset = pathname !== "/" && pathname !== "/health" && /\.[a-z0-9]+$/i.test(pathname);
+  if (isAsset && status < 400) return;
+  const duration = (performance.now() - started).toFixed(1);
+  console.log(`[HTTP] ${method.padEnd(6)} ${pathname} ${status} (${duration}ms)`);
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
+    const started = performance.now();
     const url = new URL(request.url);
     if (url.pathname === "/health") {
-      return Response.json(
+      const res = Response.json(
         {
           ok: true,
           service: "daisuki-graph",
@@ -20,6 +28,8 @@ export default {
           },
         },
       );
+      if (env.GRAPH_LOCAL_API === "true") logGraphHttp(request.method, url.pathname, res.status, started);
+      return res;
     }
     const response = await env.ASSETS.fetch(request);
     if (env.GRAPH_LOCAL_API !== "true") return response;
@@ -36,6 +46,8 @@ export default {
         ),
       );
     }
-    return new Response(response.body, { status: response.status, headers });
+    const out = new Response(response.body, { status: response.status, headers });
+    logGraphHttp(request.method, url.pathname, out.status, started);
+    return out;
   },
 };

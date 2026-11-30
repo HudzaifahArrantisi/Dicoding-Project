@@ -1,8 +1,37 @@
-import { defineConfig } from 'vite'
+import { defineConfig, type Plugin } from 'vite'
 import { tanstackStart } from '@tanstack/react-start/plugin/vite'
 import viteReact from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { cloudflare } from '@cloudflare/vite-plugin'
+
+function webHttpRequestLogger(): Plugin {
+  return {
+    name: 'daisuki-web-http-logger',
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const rawUrl = req.url ?? '/'
+        const path = rawUrl.split('?')[0] || '/'
+        const isAssetOrInternal =
+          path.startsWith('/@') ||
+          path.startsWith('/__') ||
+          path.startsWith('/node_modules') ||
+          path.startsWith('/src/') ||
+          path.startsWith('/api/') ||
+          /\.(?:js|mjs|ts|tsx|css|map|png|jpg|jpeg|svg|ico|woff2?|json)$/i.test(path)
+
+        const started = performance.now()
+        res.on('finish', () => {
+          const status = res.statusCode || 200
+          if (isAssetOrInternal && status < 400) return
+          const duration = (performance.now() - started).toFixed(1)
+          const method = (req.method ?? 'GET').padEnd(6)
+          console.log(`[HTTP] ${method} ${path} ${status} (${duration}ms)`)
+        })
+        next()
+      })
+    },
+  }
+}
 
 const apiProxy = {
   '/api': {
@@ -36,6 +65,7 @@ const config = defineConfig({
     proxy: apiProxy,
   },
   plugins: [
+    webHttpRequestLogger(),
     cloudflare({ viteEnvironment: { name: 'ssr' } }),
     tailwindcss(),
     tanstackStart(),

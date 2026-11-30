@@ -124,10 +124,12 @@ const routes = new Elysia({ aot: false })
 
     const statusColor =
       status >= 500
-        ? `\x1b[31m${status}\x1b[0m`
+        ? `\x1b[48;2;220;38;38m\x1b[97;1m ${status} \x1b[0m`
         : status >= 400
-          ? `\x1b[33m${status}\x1b[0m`
-          : `\x1b[32m${status}\x1b[0m`;
+          ? `\x1b[48;2;217;119;6m\x1b[97;1m ${status} \x1b[0m`
+          : status >= 300
+            ? `\x1b[48;2;2;132;199m\x1b[97;1m ${status} \x1b[0m`
+            : `\x1b[48;2;22;163;74m\x1b[97;1m ${status} \x1b[0m`;
 
     console.log(
       `[HTTP] ${method.padEnd(6)} ${url.pathname} ${statusColor} (${duration}ms)`,
