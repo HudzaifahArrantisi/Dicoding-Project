@@ -1,8 +1,15 @@
+import { RETAIL_PRICE_OTHER, RETAIL_PRICE_SEBLAK } from "@daisuki/shared";
 import { sql } from "../../db/client";
 import { partnerNameSimilarity } from "./worker-classifier";
 
 const months = ["januari", "februari", "maret", "april", "mei", "juni", "juli", "agustus", "september", "oktober", "november", "desember"];
 const monthPattern = "januari|jan|februari|feb|maret|mar|april|apr|mei|juni|jun|juli|jul|agustus|agu|september|sep|oktober|okt|november|nov|desember|des";
+const wibYmdFormatter = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Asia/Jakarta",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
 
 export function requestedHistoricalDays(message: string, now = new Date()): string[] {
   const found = new Set<string>();
@@ -18,6 +25,12 @@ export function requestedHistoricalDays(message: string, now = new Date()): stri
   for (const match of message.toLowerCase().matchAll(new RegExp(`\\b(\\d{1,2})\\s+(${monthPattern})(?:\\s+(\\d{4}))?\\b`, "g"))) {
     const monthIndex = months.findIndex((month) => month.startsWith(match[2]));
     found.add(`${match[3] ?? wibYear}-${String(monthIndex + 1).padStart(2, "0")}-${match[1].padStart(2, "0")}`);
+  }
+  if (/\b(?:hari\s+ini|hr\s+ini|today)\b/i.test(message) || (/\bsekarang\b/i.test(message) && /\b(?:log|logs|omset|omzet|penjualan|keluar|masuk|mutasi)\b/i.test(message))) {
+    found.add(wibYmdFormatter.format(now));
+  }
+  if (/\b(?:kemarin|kemaren|yesterday)\b/i.test(message)) {
+    found.add(wibYmdFormatter.format(new Date(now.getTime() - 86_400_000)));
   }
   return [...found].filter((day) => !Number.isNaN(Date.parse(`${day}T00:00:00Z`))).slice(0, 2);
 }
@@ -296,7 +309,7 @@ export function historicalPartnerDayReply(message: string, days: HistoricalDay[]
     days.length !== 1 ||
     !(/\b(?:mitra|cabang)\b/i.test(message) || extractPartnerFromMessage(message)) ||
     /paling|tertinggi|terbanyak|terbesar/i.test(message) ||
-    /\b(?:omzet|omset|pendapatan|revenue|rupiah|uang)\b/i.test(message) ||
+    /\b(?:omzet|omset|pendapatan|revenue|rupiah|uang|sekarang|hari\s+ini|hr\s+ini|masuk|restock)\b/i.test(message) ||
     /\b(?:periode|rentang|\d{1,2}\s*(?:sampai|s\/d|sd|hingga|-)\s*\d{1,2})\b/i.test(message)
   ) {
     return null;
@@ -314,7 +327,15 @@ export interface HistoricalDay {
   day: string;
   total_units: number;
   log_count: number;
-  partners: Array<{ name: string; units: number; log_count: number }>;
+  partners: Array<{
+    name: string;
+    units: number;
+    log_count: number;
+    omzet_rp?: number;
+    restock_units?: number;
+    restock_log_count?: number;
+    total_log_count?: number;
+  }>;
 }
 
 export async function loadHistoricalConsumption(message: string): Promise<HistoricalDay[]> {
@@ -323,21 +344,47 @@ export async function loadHistoricalConsumption(message: string): Promise<Histor
     const start = new Date(`${day}T00:00:00+07:00`);
     const startIso = start.toISOString();
     const endIso = new Date(start.getTime() + 86_400_000).toISOString();
-    const rows = await sql<{ name: string; units: number; log_count: number }[]>`
+    const rows = await sql<{
+      name: string;
+      units: number;
+      log_count: number;
+      omzet_rp: string;
+      restock_units: number;
+      restock_log_count: number;
+      total_log_count: number;
+    }[]>`
       SELECT pa.name,
-        SUM(GREATEST(sl.qty_before - sl.qty_after, 0))::int AS units,
-        COUNT(*)::int AS log_count
+        COALESCE(SUM(GREATEST(sl.qty_before - sl.qty_after, 0)) FILTER (WHERE sl.source = 'manual_update'), 0)::int AS units,
+        COUNT(*) FILTER (WHERE sl.source = 'manual_update')::int AS log_count,
+        COALESCE(SUM(GREATEST(sl.qty_before - sl.qty_after, 0) *
+          CASE WHEN pr.sku = 'DSK-SB-001' THEN ${RETAIL_PRICE_SEBLAK}::bigint ELSE ${RETAIL_PRICE_OTHER}::bigint END)
+          FILTER (WHERE sl.source = 'manual_update' AND sl.qty_before > sl.qty_after), 0)::text AS omzet_rp,
+        COALESCE(SUM(GREATEST(sl.qty_after - sl.qty_before, 0)) FILTER (WHERE sl.source = 'order_received'), 0)::int AS restock_units,
+        COUNT(*) FILTER (WHERE sl.source = 'order_received')::int AS restock_log_count,
+        COUNT(*)::int AS total_log_count
       FROM stock_logs sl
       JOIN partners pa ON pa.id = sl.partner_id
       JOIN products pr ON pr.id = sl.product_id
-      WHERE sl.source = 'manual_update' AND sl.created_at >= ${startIso}::timestamptz AND sl.created_at < ${endIso}::timestamptz
+      WHERE sl.created_at >= ${startIso}::timestamptz AND sl.created_at < ${endIso}::timestamptz
         AND pr.name IN ('Seblak Jadul Instan', 'Basreng Daun Jeruk', 'Makaroni Daun Jeruk', 'Keripik Pisang Rasa Coklat')
       GROUP BY pa.id, pa.name
-      ORDER BY units DESC, pa.name
+      ORDER BY units DESC, total_log_count DESC, pa.name
     `;
-    const partners = [...rows];
-    return { day, total_units: partners.reduce((sum, row) => sum + row.units, 0),
-      log_count: partners.reduce((sum, row) => sum + row.log_count, 0), partners };
+    const partners = [...rows].map((r) => ({
+      name: String(r.name),
+      units: Number(r.units),
+      log_count: Number(r.log_count),
+      omzet_rp: Number(r.omzet_rp),
+      restock_units: Number(r.restock_units),
+      restock_log_count: Number(r.restock_log_count),
+      total_log_count: Number(r.total_log_count),
+    }));
+    return {
+      day,
+      total_units: partners.reduce((sum, row) => sum + row.units, 0),
+      log_count: partners.reduce((sum, row) => sum + row.log_count, 0),
+      partners,
+    };
   }));
 }
 

@@ -8,9 +8,10 @@ import { answerMitraQuestion, type MitraTour } from "./knowledge";
 import { composeMitraReply, resolveMitraIntent, type AssistantIntent } from "./compose";
 import { loadMitraContext } from "./context";
 import { isOfficialProduct } from "./official-products";
-import { loadAdminContext } from "./admin-context";
+import { loadAdminContext, loadPartnerRecentLogs } from "./admin-context";
 import { searchAdminKnowledge, loadCompanyProfileAndSop } from "./admin-knowledge";
 import { buildAdminRagPrompt } from "./admin-prompt";
+import { partnerNameSimilarity } from "./worker-classifier";
 import { isStaleCatalogExcerpt, retailPriceReply } from "./retail-price-reply";
 import { composeAdminFallbackReply } from "./admin-compose";
 import { understandAdminMessage, understandMitraMessage, predictMitraStocks, type ModelResult } from "./model";
@@ -768,10 +769,17 @@ export const assistantModule = new Elysia({ prefix: "/assistant" })
     ]);
     const knownPartners = context.partners_overview.map((p) => p.partner_name);
     const effectiveMessage = resolveAdminFollowUpMessage(message, turns.map((t) => t.message), knownPartners);
+    const matchedPartnerIds = context.partners_overview
+      .map((p) => ({ id: p.partner_id, sim: partnerNameSimilarity(effectiveMessage, p.partner_name) }))
+      .filter((item) => item.sim >= 0.72)
+      .sort((a, b) => b.sim - a.sim)
+      .slice(0, 6)
+      .map((item) => item.id);
     const exactLogRequest = parseExactLogRequest(effectiveMessage, new Date(), knownPartners);
-    const [historicalDays, exactLogs] = await Promise.all([
+    const [historicalDays, exactLogs, partnerRecentLogs] = await Promise.all([
       exactLogRequest ? Promise.resolve([]) : loadHistoricalConsumption(effectiveMessage),
       exactLogRequest ? loadExactStockLogs(exactLogRequest) : Promise.resolve(null),
+      loadPartnerRecentLogs(matchedPartnerIds, 25),
     ]);
 
     // 2. Machine Learning model daisuki.pkl
@@ -832,6 +840,7 @@ export const assistantModule = new Elysia({ prefix: "/assistant" })
       model,
       knowledgeExcerpts,
       historicalDays,
+      partnerRecentLogs,
       companyData,
       userMessage: effectiveMessage,
       memory: {

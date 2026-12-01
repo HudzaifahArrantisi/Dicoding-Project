@@ -102,3 +102,84 @@ test("prompt dan fallback admin memuat nama PIC & alamat mitra dari database rea
   expect(fallback.reply).toContain("081234567890");
   expect(fallback.reply).not.toContain("cleaned_inventory_summary.csv");
 });
+
+test("prompt admin menyertakan omset hari ini, jumlah log, dan log terbaru mitra cocok meski ada typo nama mitra", () => {
+  const withTodayPartner: AdminContext = {
+    ...context,
+    partners_overview: [
+      {
+        partner_id: "p-kopken",
+        partner_name: "kopken cijeruk",
+        partner_type: "kafe",
+        city: "Kota Bogor",
+        province: "Jawa Barat",
+        today_date_wib: "2026-12-01",
+        sold_today: 149,
+        revenue_today: 3_892_500,
+        restock_today: 241,
+        logs_today: 7,
+        total_logs_all_time: 116,
+        stocks: [
+          {
+            product_name: "Seblak Jadul Instan",
+            current_qty: 100,
+            par_level: 40,
+            status: "aman",
+            sold_7d: 69,
+            logs_7d: 2,
+            sold_today: 67,
+            revenue_today: 1_842_500,
+            restock_today: 50,
+            logs_today: 2,
+          },
+        ],
+      },
+    ],
+  };
+
+  const prompt = buildAdminRagPrompt({
+    context: withTodayPartner,
+    model: { available: false, predictions: [] },
+    knowledgeExcerpts: [],
+    historicalDays: [
+      {
+        day: "2026-12-01",
+        total_units: 149,
+        log_count: 3,
+        partners: [
+          {
+            name: "kopken cijeruk",
+            units: 149,
+            log_count: 3,
+            omzet_rp: 3_892_500,
+            restock_units: 241,
+            restock_log_count: 4,
+            total_log_count: 7,
+          },
+        ],
+      },
+    ],
+    partnerRecentLogs: [
+      {
+        partner_id: "p-kopken",
+        partner_name: "kopken cijeruk",
+        product_name: "Seblak Jadul Instan",
+        qty_before: 117,
+        qty_after: 50,
+        delta: -67,
+        source: "manual_update",
+        day_wib: "2026-12-01",
+        time_wib: "19:49:38",
+      },
+    ],
+    userMessage: "berapa total omset kopken cijeru pada hari ini??",
+  });
+
+  expect(prompt).toContain('"sold_today":149');
+  expect(prompt).toContain('"estimated_revenue_today":3892500');
+  expect(prompt).toContain('"restock_today":241');
+  expect(prompt).toContain('"logs_today":7');
+  expect(prompt).toContain('"total_logs_all_time":116');
+  expect(prompt).toContain('"time_wib":"2026-12-01 19:49:38 WIB"');
+  expect(prompt).toContain('"matched_partners":[{"name":"kopken cijeruk"');
+});

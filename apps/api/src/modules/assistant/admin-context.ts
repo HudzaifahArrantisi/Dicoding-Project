@@ -66,6 +66,12 @@ export interface AdminPartnerSummary {
   address?: string;
   pic_name?: string;
   pic_phone?: string;
+  today_date_wib?: string;
+  sold_today?: number;
+  revenue_today?: number;
+  restock_today?: number;
+  logs_today?: number;
+  total_logs_all_time?: number;
   stocks: Array<{
     product_name: string;
     current_qty: number;
@@ -73,7 +79,23 @@ export interface AdminPartnerSummary {
     status: "aman" | "waspada" | "kritis";
     sold_7d: number;
     logs_7d?: number;
+    sold_today?: number;
+    revenue_today?: number;
+    restock_today?: number;
+    logs_today?: number;
   }>;
+}
+
+export interface PartnerDetailedLog {
+  partner_id: string;
+  partner_name: string;
+  product_name: string;
+  qty_before: number;
+  qty_after: number;
+  delta: number;
+  source: string;
+  day_wib: string;
+  time_wib: string;
 }
 
 export interface AdminLiveProductSales {
@@ -125,9 +147,70 @@ export interface AdminContext {
   live_sales?: AdminLiveSalesSummary;
 }
 
-const ADMIN_CONTEXT_CACHE_TTL_MS = 15_000;
+const ADMIN_CONTEXT_CACHE_TTL_MS = 5_000;
 let cachedAdminContext: { value: AdminContext; expiresAt: number } | null = null;
 let inflightAdminContext: Promise<AdminContext> | null = null;
+
+export function invalidateAdminContextCache(): void {
+  cachedAdminContext = null;
+}
+
+export async function loadPartnerRecentLogs(partnerIds: string[], limit = 20): Promise<PartnerDetailedLog[]> {
+  if (!partnerIds.length) return [];
+  const rows = await retryTransientRead(() =>
+    db.execute<{
+      partner_id: string;
+      partner_name: string;
+      product_name: string;
+      qty_before: number;
+      qty_after: number;
+      source: string;
+      day_wib: string;
+      time_wib: string;
+    }>(sql`
+      SELECT
+        sl.partner_id::text,
+        pa.name AS partner_name,
+        pr.name AS product_name,
+        sl.qty_before::int,
+        sl.qty_after::int,
+        sl.source::text,
+        to_char(sl.created_at AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD') AS day_wib,
+        to_char(sl.created_at AT TIME ZONE 'Asia/Jakarta', 'HH24:MI:SS') AS time_wib
+      FROM stock_logs sl
+      JOIN partners pa ON pa.id = sl.partner_id
+      JOIN products pr ON pr.id = sl.product_id
+      WHERE sl.partner_id = ANY(${sql.raw(`ARRAY[${partnerIds.map((id) => `'${id.replace(/[^0-9a-f-]/gi, "")}'::uuid`).join(",")}]`)})
+        AND pr.name IN ('Seblak Jadul Instan', 'Basreng Daun Jeruk', 'Makaroni Daun Jeruk', 'Keripik Pisang Rasa Coklat')
+      ORDER BY sl.created_at DESC, sl.id DESC
+      LIMIT ${Math.max(1, Math.min(50, limit))}
+    `),
+  );
+  return (rows as unknown as Array<{
+    partner_id: string;
+    partner_name: string;
+    product_name: string;
+    qty_before: number | string;
+    qty_after: number | string;
+    source: string;
+    day_wib: string;
+    time_wib: string;
+  }>).map((r) => {
+    const before = Number(r.qty_before);
+    const after = Number(r.qty_after);
+    return {
+      partner_id: String(r.partner_id),
+      partner_name: String(r.partner_name),
+      product_name: String(r.product_name),
+      qty_before: before,
+      qty_after: after,
+      delta: after - before,
+      source: String(r.source),
+      day_wib: String(r.day_wib),
+      time_wib: String(r.time_wib),
+    };
+  });
+}
 
 export async function loadAdminContext(forceRefresh = false): Promise<AdminContext> {
   const now = Date.now();
@@ -167,6 +250,7 @@ async function fetchAdminContextFresh(): Promise<AdminContext> {
     const weekEndDay = currentWeekNumber === 1 ? 7 : currentWeekNumber === 2 ? 14 : currentWeekNumber === 3 ? 21 : lastDay;
     const weekStartDate = `${monthStr}-${String(weekStartDay).padStart(2, "0")}`;
     const weekEndDate = `${monthStr}-${String(weekEndDay).padStart(2, "0")}`;
+    const todayStartIso = `${todayDateWib}T00:00:00+07:00`;
     const weekStartIso = `${weekStartDate}T00:00:00+07:00`;
     const nextMonthStartIso = `${nextYear}-${String(nextMonthNumber).padStart(2, "0")}-01T00:00:00+07:00`;
     const monthLabel = new Intl.DateTimeFormat("id-ID", { month: "long", year: "numeric", timeZone: "UTC" })
@@ -182,6 +266,7 @@ async function fetchAdminContextFresh(): Promise<AdminContext> {
       weeklyFacts,
       liveProductSalesRows,
       liveWeekPartnerRows,
+      partnerTotalLogsRows,
     ] = await Promise.all([
       // 1. Gudang Pusat
       db.select({
@@ -212,7 +297,7 @@ async function fetchAdminContextFresh(): Promise<AdminContext> {
       .where(eq(partners.is_active, true))
       .orderBy(partners.name),
 
-      // 3. Stok Mitra Seluruh Cabang + Konsumsi 7 Hari
+      // 3. Stok Mitra Seluruh Cabang + Konsumsi 7 Hari & Hari Ini WIB
       db.execute(sql<{
         partner_id: string;
         partner_name: string;
@@ -226,20 +311,28 @@ async function fetchAdminContextFresh(): Promise<AdminContext> {
         updated_at: Date;
         sold_7d: number;
         logs_7d: number;
+        sold_today: number;
+        restock_today: number;
+        logs_today: number;
       }>`
         WITH sales AS (
           SELECT partner_id, product_id,
-            COALESCE(SUM(qty_before - qty_after) FILTER (WHERE created_at >= NOW() - INTERVAL '7 days'), 0)::int AS sold_7d,
-            COUNT(*) FILTER (WHERE created_at >= NOW() - INTERVAL '7 days')::int AS logs_7d
+            COALESCE(SUM(qty_before - qty_after) FILTER (WHERE source = 'manual_update' AND qty_before > qty_after AND created_at >= NOW() - INTERVAL '7 days'), 0)::int AS sold_7d,
+            COUNT(*) FILTER (WHERE source = 'manual_update' AND qty_before > qty_after AND created_at >= NOW() - INTERVAL '7 days')::int AS logs_7d,
+            COALESCE(SUM(qty_before - qty_after) FILTER (WHERE source = 'manual_update' AND qty_before > qty_after AND created_at >= ${todayStartIso}::timestamptz), 0)::int AS sold_today,
+            COALESCE(SUM(qty_after - qty_before) FILTER (WHERE source = 'order_received' AND qty_after > qty_before AND created_at >= ${todayStartIso}::timestamptz), 0)::int AS restock_today,
+            COUNT(*) FILTER (WHERE created_at >= ${todayStartIso}::timestamptz)::int AS logs_today
           FROM stock_logs
-          WHERE source = 'manual_update' AND qty_before > qty_after AND created_at >= NOW() - INTERVAL '7 days'
+          WHERE created_at >= NOW() - INTERVAL '7 days'
           GROUP BY partner_id, product_id
         )
         SELECT 
           ps.partner_id::text, pa.name AS partner_name, pa.type::text AS partner_type,
           COALESCE(pa.regency_name, '-')::text AS city, COALESCE(pa.province_name, '-')::text AS province,
           ps.product_id::text, pr.name AS product_name, ps.current_qty::int, ps.par_level::int,
-          ps.updated_at, COALESCE(s.sold_7d, 0)::int AS sold_7d, COALESCE(s.logs_7d, 0)::int AS logs_7d
+          ps.updated_at, COALESCE(s.sold_7d, 0)::int AS sold_7d, COALESCE(s.logs_7d, 0)::int AS logs_7d,
+          COALESCE(s.sold_today, 0)::int AS sold_today, COALESCE(s.restock_today, 0)::int AS restock_today,
+          COALESCE(s.logs_today, 0)::int AS logs_today
         FROM partner_stocks ps
         JOIN partners pa ON pa.id = ps.partner_id AND pa.is_active = true
         JOIN products pr ON pr.id = ps.product_id AND pr.is_active = true
@@ -290,7 +383,7 @@ async function fetchAdminContextFresh(): Promise<AdminContext> {
       .innerJoin(products, eq(stockLogs.product_id, products.id))
       .where(inArray(products.name, OFFICIAL_PRODUCTS))
       .orderBy(desc(stockLogs.created_at))
-      .limit(20),
+      .limit(40),
 
       // 7. Fakta Analisis Mingguan (snapshot run terbit)
       loadWeeklyFacts(),
@@ -347,6 +440,15 @@ async function fetchAdminContextFresh(): Promise<AdminContext> {
           AND sl.created_at < ${nextMonthStartIso}::timestamptz
           AND pr.sku IN ('DSK-SB-001', 'DSK-BR-002', 'DSK-MK-003', 'DSK-KP-004')
       `),
+
+      // 10. Total Jumlah Log Sepanjang Waktu per Mitra
+      db.execute<{ partner_id: string; total_logs: number }>(sql`
+        SELECT sl.partner_id::text, COUNT(*)::int AS total_logs
+        FROM stock_logs sl
+        JOIN products pr ON pr.id = sl.product_id
+        WHERE pr.sku IN ('DSK-SB-001', 'DSK-BR-002', 'DSK-MK-003', 'DSK-KP-004')
+        GROUP BY sl.partner_id
+      `),
     ]);
 
     // Ambil item pesanan untuk pending dan shipments
@@ -363,7 +465,15 @@ async function fetchAdminContextFresh(): Promise<AdminContext> {
       updated_at: Date | string;
       sold_7d: number | string;
       logs_7d?: number | string;
+      sold_today?: number | string;
+      restock_today?: number | string;
+      logs_today?: number | string;
     }>);
+
+    const totalLogsByPartner = new Map<string, number>();
+    for (const row of partnerTotalLogsRows as unknown as Array<{ partner_id: string; total_logs: number | string }>) {
+      totalLogsByPartner.set(String(row.partner_id), Number(row.total_logs));
+    }
 
     const orderIds = [...pendingOrderRows.map((o) => o.id), ...shipmentOrderRows.map((o) => o.id)];
     const items = orderIds.length ? await db.select({
@@ -416,6 +526,12 @@ async function fetchAdminContextFresh(): Promise<AdminContext> {
         address: p.address || undefined,
         pic_name: p.pic_name || undefined,
         pic_phone: p.pic_phone || undefined,
+        today_date_wib: todayDateWib,
+        sold_today: 0,
+        revenue_today: 0,
+        restock_today: 0,
+        logs_today: 0,
+        total_logs_all_time: totalLogsByPartner.get(p.id) ?? 0,
         stocks: [],
       });
     }
@@ -465,17 +581,36 @@ async function fetchAdminContextFresh(): Promise<AdminContext> {
           partner_type: String(row.partner_type),
           city: String(row.city),
           province: String(row.province),
+          today_date_wib: todayDateWib,
+          sold_today: 0,
+          revenue_today: 0,
+          restock_today: 0,
+          logs_today: 0,
+          total_logs_all_time: totalLogsByPartner.get(String(row.partner_id)) ?? 0,
           stocks: [],
         };
         partnerOverviewMap.set(row.partner_id, summary);
       }
+      const productName = String(row.product_name);
+      const soldToday = Number(row.sold_today ?? 0);
+      const restockToday = Number(row.restock_today ?? 0);
+      const logsToday = Number(row.logs_today ?? 0);
+      const revenueToday = soldToday * (retailPriceForProduct(productName) ?? RETAIL_PRICE_OTHER);
+      summary.sold_today = (summary.sold_today ?? 0) + soldToday;
+      summary.revenue_today = (summary.revenue_today ?? 0) + revenueToday;
+      summary.restock_today = (summary.restock_today ?? 0) + restockToday;
+      summary.logs_today = (summary.logs_today ?? 0) + logsToday;
       summary.stocks.push({
-        product_name: String(row.product_name),
+        product_name: productName,
         current_qty: Number(row.current_qty),
         par_level: Number(row.par_level),
         status,
         sold_7d: Number(row.sold_7d),
         logs_7d: Number(row.logs_7d ?? 0),
+        sold_today: soldToday,
+        revenue_today: revenueToday,
+        restock_today: restockToday,
+        logs_today: logsToday,
       });
     }
 

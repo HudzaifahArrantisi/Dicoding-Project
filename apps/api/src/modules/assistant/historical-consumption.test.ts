@@ -181,4 +181,12 @@ describe("historical consumption", () => {
       ),
     ).toBeNull();
   });
+
+  it("mengenali kata hari ini, kemarin, dan sekarang untuk log/omset sesuai tanggal WIB", () => {
+    const now = new Date("2026-12-01T13:40:00Z"); // 20:40 WIB
+    expect(requestedHistoricalDays("berapa total omset kopken cijeru pada hari ini??", now)).toEqual(["2026-12-01"]);
+    expect(requestedHistoricalDays("berapa log stok kopken cijeruk sekarang", now)).toEqual(["2026-12-01"]);
+    expect(requestedHistoricalDays("log kopken cijeruk kemarin bagaimana?", now)).toEqual(["2026-11-30"]);
+    expect(requestedHistoricalDays("stok kopken cijeruk sekarang berapa?", now)).toEqual([]);
+  });
 });

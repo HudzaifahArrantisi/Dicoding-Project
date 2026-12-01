@@ -1,22 +1,48 @@
-import type { AdminContext } from "./admin-context";
+import type { AdminContext, PartnerDetailedLog } from "./admin-context";
 import type { AdminIndexedExcerpt } from "./admin-knowledge";
 import type { ModelResult } from "./model";
 import { OFFICIAL_RETAIL_PRICES, retailPriceForProduct } from "@daisuki/shared";
 import type { HistoricalDay } from "./historical-consumption";
 import { partnerNameSimilarity } from "./worker-classifier";
 
+const wibDateTimeFormatter = new Intl.DateTimeFormat("sv-SE", {
+  timeZone: "Asia/Jakarta",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hour12: false,
+});
+
+function formatWibIso(iso: string): string {
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? iso : `${wibDateTimeFormatter.format(date)} WIB`;
+}
+
 export interface BuildAdminPromptOptions {
   context: AdminContext;
   model: ModelResult;
   knowledgeExcerpts: AdminIndexedExcerpt[];
   historicalDays?: HistoricalDay[];
+  partnerRecentLogs?: PartnerDetailedLog[];
   companyData?: { company_profile?: unknown; sop_procedures?: unknown; business_rules?: unknown } | null;
   memory?: { summary: string; recent: string };
   userMessage?: string;
 }
 
 export function buildAdminRagPrompt(options: BuildAdminPromptOptions): string {
-  const { context, model, knowledgeExcerpts, historicalDays, companyData, memory, userMessage = "" } = options;
+  const {
+    context,
+    model,
+    knowledgeExcerpts,
+    historicalDays,
+    partnerRecentLogs = [],
+    companyData,
+    memory,
+    userMessage = "",
+  } = options;
 
   const warehouseFacts = context.warehouse.map((w) => ({
     product_name: w.name,
@@ -53,12 +79,12 @@ export function buildAdminRagPrompt(options: BuildAdminPromptOptions): string {
     items: s.items,
   }));
 
-  const recentLogsList = context.recent_logs.slice(0, 10).map((l) => ({
+  const recentLogsList = context.recent_logs.slice(0, 15).map((l) => ({
     partner: l.partner_name,
     product: l.product_name,
     change: `${l.qty_before} -> ${l.qty_after}`,
     source: l.source,
-    time: l.created_at,
+    time_wib: formatWibIso(l.created_at),
   }));
 
   const weeklyFacts = context.weekly_facts ? {
@@ -87,6 +113,25 @@ export function buildAdminRagPrompt(options: BuildAdminPromptOptions): string {
             revenue_7d: s.sold_7d * (retailPriceForProduct(s.product_name) ?? 0),
           }));
           const estimated_revenue_7d = stocksWithRevenue.reduce((sum, s) => sum + s.revenue_7d, 0);
+          const specificLogs = partnerRecentLogs.filter((l) => l.partner_id === partner.partner_id);
+          const logsForPartner = specificLogs.length
+            ? specificLogs.slice(0, 15).map((l) => ({
+                product: l.product_name,
+                change: `${l.qty_before} -> ${l.qty_after}`,
+                delta: l.delta,
+                source: l.source,
+                time_wib: `${l.day_wib} ${l.time_wib} WIB`,
+              }))
+            : context.recent_logs
+                .filter((l) => l.partner_name === partner.partner_name)
+                .slice(0, 15)
+                .map((l) => ({
+                  product: l.product_name,
+                  change: `${l.qty_before} -> ${l.qty_after}`,
+                  delta: l.qty_after - l.qty_before,
+                  source: l.source,
+                  time_wib: formatWibIso(l.created_at),
+                }));
           return {
             partner_name: partner.partner_name,
             partner_type: partner.partner_type,
@@ -97,10 +142,17 @@ export function buildAdminRagPrompt(options: BuildAdminPromptOptions): string {
             district: partner.district ?? "-",
             city: partner.city,
             province: partner.province,
+            today_date_wib: partner.today_date_wib ?? context.live_sales?.today_date_wib,
+            sold_today: partner.sold_today ?? 0,
+            estimated_revenue_today: partner.revenue_today ?? 0,
+            restock_today: partner.restock_today ?? 0,
+            logs_today: partner.logs_today ?? 0,
+            total_logs_all_time: partner.total_logs_all_time ?? null,
             total_current_stock: total_stock,
             total_sold_7d,
             estimated_revenue_7d,
             stocks: stocksWithRevenue,
+            recent_logs: logsForPartner,
           };
         })
     : [];
@@ -128,7 +180,8 @@ PEDOMAN UTAMA:
    - Gunakan FAKTA_DATABASE_REALTIME di bawah sebagai sumber mutlak untuk angka stok gudang pusat, kesehatan cabang, daftar cabang kritis, pesanan pending (menunggu persetujuan), kiriman aktif, penjualan/omzet terkini, dan log mutasi terbaru.
    - WAJIB gunakan \`FAKTA_DATABASE_REALTIME.penjualan_dan_omzet_realtime_live\` (bukan \`snapshot_analisis_terbit_terakhir\`) untuk semua angka penjualan, unit terjual, estimasi omzet, produk terlaris, serta saat mengisi \`tool:pdf_export\` atau \`tool:chart\`:
      * Untuk laporan jaringan, rekap minggu ini, atau ekspor PDF/rangkuman jaringan cabang (seperti "Buatkan rangkuman status kesehatan inventaris seluruh jaringan cabang dan jadikan file PDF"), gunakan data \`current_week_units\`, \`current_week_revenue\`, \`current_week_label\`, serta \`sold_current_week\` dan \`revenue_current_week\` per produk di \`penjualan_dan_omzet_realtime_live.products\` (sinkron dengan Riwayat Penjualan Mingguan di halaman Stok cabang).
-     * Jika admin secara khusus menanyakan "7 hari terakhir" (rolling 7x24 jam), gunakan \`rolling_7d_units\`, \`rolling_7d_revenue\`, \`sold_7d\`, dan \`revenue_7d\`. Jika menanyakan "hari ini", gunakan \`today_units\`, \`today_revenue\`, \`sold_today\`, dan \`revenue_today\`.
+     * Jika admin secara khusus menanyakan "7 hari terakhir" (rolling 7x24 jam), gunakan \`rolling_7d_units\`, \`rolling_7d_revenue\`, \`sold_7d\`, dan \`revenue_7d\`. Jika menanyakan "hari ini" untuk seluruh jaringan, gunakan \`today_units\`, \`today_revenue\`, \`sold_today\`, dan \`revenue_today\`.
+     * Jika admin menanyakan omzet, penjualan, log stok, stok keluar/masuk, atau restock **untuk mitra tertentu** pada hari ini / sekarang / terbaru, WAJIB baca \`mitra_realtime_sesuai_pertanyaan\` (\`sold_today\`, \`estimated_revenue_today\`, \`restock_today\`, \`logs_today\`, \`total_logs_all_time\`, \`recent_logs\`, serta rincian per produk di \`stocks\`) dan \`FAKTA_KONSUMSI_HARIAN.matched_partners\`. Jangan pernah menjawab "belum tercatat" jika \`logs_today > 0\`, \`sold_today > 0\`, atau ada entri pada \`recent_logs\` / \`FAKTA_KONSUMSI_HARIAN\` untuk mitra tersebut.
    - Harga normal/eceran resmi per pcs ada di FAKTA_DATABASE_REALTIME.harga_normal_per_pcs. Seblak Rp27.500; Basreng, Makaroni, dan Keripik Pisang Rp25.000. Daftar harga untuk pengguna hanya memuat nama produk dan harga normal; jangan tampilkan SKU atau kolom harga pasokan B2B. Jangan memakai dokumen lama untuk menjawab harga normal. Estimasi omzet dari log stok keluar memakai harga normal ini.
    - Jangan mengarang angka atau nomor PO yang tidak ada di fakta database.
    - Untuk tanggal historis yang ditanya, gunakan FAKTA_KONSUMSI_HARIAN bila tersedia. Jangan memakai peringkat mingguan sebagai jawaban untuk satu tanggal. Jika tidak ada fakta tanggal itu di database maupun arsip analisis, katakan angka belum tersedia.
@@ -165,8 +218,23 @@ ${JSON.stringify({
 })}
 
 FAKTA_KONSUMSI_HARIAN:
-${JSON.stringify((historicalDays ?? []).map((day) => ({ day: day.day, total_units: day.total_units, log_count: day.log_count,
-  top_partners: day.partners.slice(0, 20) })))}
+${JSON.stringify((historicalDays ?? []).map((day) => {
+  const matchedPartners = userMessage
+    ? day.partners
+        .map((row) => ({ row, sim: partnerNameSimilarity(userMessage, row.name) }))
+        .filter((item) => item.sim >= 0.72)
+        .sort((a, b) => b.sim - a.sim)
+        .slice(0, 6)
+        .map((item) => item.row)
+    : [];
+  return {
+    day: day.day,
+    total_units: day.total_units,
+    log_count: day.log_count,
+    matched_partners: matchedPartners,
+    top_partners: day.partners.slice(0, 20),
+  };
+}))}
 
 STATUS_MODEL_MACHINE_LEARNING:
 ${JSON.stringify({
