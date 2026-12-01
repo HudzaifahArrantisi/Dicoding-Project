@@ -1,12 +1,5 @@
 import { resolve } from 'node:path'
 
-declare global {
-  interface ImportMeta {
-    main: boolean
-    dir: string
-  }
-}
-
 // ANSI color codes & truecolor gradients
 const green = '\x1b[1;32m'
 const red = '\x1b[1;31m'
@@ -159,10 +152,10 @@ function terminateProcessTree(proc: Bun.Subprocess) {
 }
 
 async function pumpLines(
-  stream: ReadableStream<Uint8Array> | null | undefined,
+  stream: ReadableStream<Uint8Array> | number | null | undefined,
   onLine: (line: string) => void,
 ) {
-  if (!stream) return
+  if (!stream || typeof stream === 'number') return
   const reader = stream.getReader()
   const decoder = new TextDecoder()
   let buffer = ''
@@ -221,8 +214,9 @@ async function runDevWithStartupProgressBar() {
   const startupBuffer: BufferedLine[] = []
   const viteBannerLines: string[] = []
   const readyNoticeLines: BufferedLine[] = []
+  const startupErrorLines: BufferedLine[] = []
   let capturingViteBanner = false
-  let lastStageLabel = 'Memulai API, Graph, dan Vite...'
+  let lastStageLabel = 'Loading....'
 
   const rootDir = resolve(import.meta.dir, '..')
   const childEnv = {
@@ -343,19 +337,43 @@ async function runDevWithStartupProgressBar() {
       serviceBadge('ai', modelState),
     ].join(' ')
 
+    const hasError = Object.values(state).some((s) => s === 'error')
     if (isTty) {
       process.stdout.write('\r\x1b[2K')
     }
-    console.log(
-      `  ${green}✔${reset} [${fullBar}] ${green}${bold}100%${reset} ${badges} ${dim}| Semua layanan siap (${totalElapsed})${reset}\n`,
-    )
+    if (hasError) {
+      console.log(
+        `  ${yellow}▲${reset} [${fullBar}] ${yellow}${bold}100%${reset} ${badges} ${dim}| Ada layanan bermasalah (${totalElapsed})${reset}\n`,
+      )
+    } else {
+      console.log(
+        `  ${green}✔${reset} [${fullBar}] ${green}${bold}100%${reset} ${badges} ${dim}| Semua layanan siap (${totalElapsed})${reset}\n`,
+      )
+    }
     for (const item of readyNoticeLines) {
       printLine(item.service, item.raw, item.isStderr)
+    }
+    for (const item of startupErrorLines) {
+      printLine(item.service, item.raw, true)
     }
     for (const line of viteBannerLines) {
       console.log(`${SERVICE_PREFIX.web} ${line}`)
     }
     console.log()
+  }
+
+  function isHarmlessStartupStderr(clean: string): boolean {
+    if (!clean) return true
+    if (/^\$\s+bun\s+run\b/i.test(clean)) return true
+    if (/^warn:\s+File\s+.*is not in the project directory/i.test(clean)) return true
+    return false
+  }
+
+  function isStartupErrorLine(clean: string, isStderr: boolean): boolean {
+    if (/EADDRINUSE|Failed to start server|SyntaxError|ReferenceError|TypeError|Unhandled|ERR!|\[API\] Gagal/i.test(clean)) {
+      return true
+    }
+    return isStderr && !isHarmlessStartupStderr(clean) && /^error:/i.test(clean)
   }
 
   function updateModelStateFromLine(clean: string) {
@@ -388,12 +406,16 @@ async function runDevWithStartupProgressBar() {
       if (/Daisuki API berjalan di port/i.test(clean) || /listening on/i.test(clean)) {
         state.api = 'online'
         readyNoticeLines.push({ service, raw, isStderr })
-        if (state.web !== 'online') lastStageLabel = 'API siap · Menunggu Vite...'
+        if (state.web !== 'online') lastStageLabel = 'API Ok  · Menunggu Vite...'
       } else if (/^\[ASSISTANT MODEL\]/i.test(clean)) {
         readyNoticeLines.push({ service, raw, isStderr })
         if (modelState === 'ready' && state.web !== 'online') {
           lastStageLabel = 'Model daisuki.pkl siap · Menunggu Vite...'
         }
+      } else if (isStartupErrorLine(clean, isStderr)) {
+        state.api = 'error'
+        startupErrorLines.push({ service, raw, isStderr: true })
+        lastStageLabel = 'API gagal dimulai · Periksa log error'
       }
       return
     }

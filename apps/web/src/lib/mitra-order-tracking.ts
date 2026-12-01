@@ -74,7 +74,7 @@ export function pickDefaultOrderStatusFilter(
   }
 
   const latest = orders[0]
-  if (latest && isTrackableOrderFilter(latest.status)) {
+  if (isTrackableOrderFilter(latest.status)) {
     return latest.status
   }
 
@@ -107,12 +107,10 @@ export function detectOrderStatusTransition(
     }
 
     const firstUpdated = updatedOrders[0]
-    if (firstUpdated) {
-      return {
-        status: pickDefaultOrderStatusFilter(nextOrders),
-        orderNo: firstUpdated.order_no,
-        kind: 'updated',
-      }
+    return {
+      status: pickDefaultOrderStatusFilter(nextOrders),
+      orderNo: firstUpdated.order_no,
+      kind: 'updated',
     }
   }
 

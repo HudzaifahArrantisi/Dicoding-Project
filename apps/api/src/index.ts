@@ -12,7 +12,7 @@ import { env } from "./env";
 import { warmMitraModelWorker, stopMitraModelWorker } from "./modules/assistant/model";
 import { createScheduledAnalysisDraft, recoverInterruptedAnalysisRuns, remindPendingAnalysisRuns } from "./lib/analysis-runs";
 
-const server = app
+const apiServer = app
   .use(
     cron({
       name: "weekly-analysis-draft",
@@ -33,19 +33,53 @@ const server = app
       },
     }),
   )
-  .onStop(stopMitraModelWorker)
-  .listen({
-    port: env.PORT,
-    hostname: "0.0.0.0",
-    idleTimeout: 120,
-  });
+  .onStop(stopMitraModelWorker);
 
-console.log(
-  `[${new Date().toLocaleTimeString()}] 🚀 Daisuki API berjalan di port ${server.server?.port} (host: 0.0.0.0)`,
-);
+function isAddrInUse(error: unknown): boolean {
+  return Boolean(
+    error &&
+      typeof error === "object" &&
+      "code" in error &&
+      (error as { code?: unknown }).code === "EADDRINUSE",
+  );
+}
 
-warmMitraModelWorker();
+async function startApiServer() {
+  const maxAttempts = 6;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      const server = apiServer.listen({
+        port: env.PORT,
+        hostname: "0.0.0.0",
+        idleTimeout: 120,
+      });
+      console.log(
+        `[${new Date().toLocaleTimeString()}] 🚀 Daisuki API berjalan di port ${server.server?.port} (host: 0.0.0.0)`,
+      );
+      warmMitraModelWorker();
+      void recoverInterruptedAnalysisRuns().catch((error) => console.error("[ANALYSIS RECOVERY]", error));
+      return;
+    } catch (error) {
+      if (isAddrInUse(error) && attempt < maxAttempts) {
+        await Bun.sleep(300);
+        continue;
+      }
+      console.error(`[API] Gagal mendengarkan port ${env.PORT}:`, error);
+      stopMitraModelWorker();
+      process.exit(1);
+    }
+  }
+}
+
+const shutdown = () => {
+  stopMitraModelWorker();
+  void apiServer.stop(true).finally(() => process.exit(0));
+};
+
 process.once("exit", stopMitraModelWorker);
-void recoverInterruptedAnalysisRuns().catch((error) => console.error("[ANALYSIS RECOVERY]", error));
+process.once("SIGINT", shutdown);
+process.once("SIGTERM", shutdown);
+
+void startApiServer();
 
 export type { App } from "./app";
