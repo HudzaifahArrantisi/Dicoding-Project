@@ -21,12 +21,12 @@ import { exactStockLogReply, historicalComparisonReply, historicalPartnerDayRepl
 import { loadPartnerDailyFacts, loadPublishedAnalysisArchive } from "./archived-analysis";
 import { approvedModelContextReply, composeKnowledgeReply, knowledgeIntent, loadCompanyKnowledge, selectPublicRagMemory } from "./company-knowledge";
 import { isAssistantIdentityQuestion } from "./identity";
-import { AI_UNAVAILABLE_REPLY, checkLlmHealth, generateLlmReply, getCurrentAiStatusSnapshot, getLastLlmStatus } from "./llm-client";
+import { AI_UNAVAILABLE_REPLY, checkLlmHealth, generateLlmReply, getCurrentAiStatusSnapshot, getLastLlmStatus, getLastLlmUsage } from "./llm-client";
 import { rewriteMitraQuery } from "./query-rewrite";
 import { buildMitraRagPrompt, isGroundedLlmReply } from "./rag-prompt";
 import { isCrossTenantQuestion, shouldRefuseMitraMessage, TENANT_SCOPE_REPLY } from "./guardrails";
 import { addSessionTurn, buildConversationContext, clearUserSessions, endSession, getSession, rateSessionTurn, sessionKey, summarizeSession } from "./session-memory";
-import { acquireInFlightChatLock, checkQuotaGate, getUserChatQuota, releaseInFlightChatLock } from "./quota";
+import { acquireInFlightChatLock, checkQuotaGate, computeTurnTokenUsage, getUserChatQuota, releaseInFlightChatLock } from "./quota";
 
 const emptyModel: ModelResult = { available: false, predictions: [] };
 const compactions = new Map<string, Promise<void>>();
@@ -384,6 +384,8 @@ export const assistantModule = new Elysia({ prefix: "/assistant" })
       : fallback;
     let llmReply: string | null = null;
     let grounded = false;
+    let mitraSystemPromptChars = 0;
+    const mitraHistoryText = `${memory?.summary ?? ""}\n${buildConversationContext(turns)}`.trim();
     if (!refused && !priceReply && !approvedContextReply && !visualization) {
       const needsOperationalFacts = Boolean(
         !hasDocumentMatch && (
@@ -404,6 +406,7 @@ export const assistantModule = new Elysia({ prefix: "/assistant" })
               ? `\n\nREFERENSI_DOKUMEN:\n${JSON.stringify(knowledge.documents.slice(0, 4).map((d) => ({ source: d.source, excerpt: d.excerpt.slice(0, 1500) })))}`
               : ""
           }`;
+      mitraSystemPromptChars = systemPrompt.length;
       try {
         llmReply = await generateLlmReply({
           systemPrompt,
@@ -429,6 +432,15 @@ export const assistantModule = new Elysia({ prefix: "/assistant" })
           ? { ...fallback, reply: llmReply }
           : { ...chartFallback, reply: AI_UNAVAILABLE_REPLY, quickReplies: [] };
     const source = grounded && !llmUnavailable ? "llm" : "fallback";
+    const mitraTokenUsage = computeTurnTokenUsage({
+      systemPromptChars: mitraSystemPromptChars,
+      historyChars: mitraHistoryText.length,
+      userMessageChars: message.length,
+      replyChars: response.reply.length,
+      providerUsage: source === "llm" ? getLastLlmUsage() : null,
+      usedLlm: source === "llm",
+      sessionTurnCount: turns.length,
+    });
     const ranked = [...model.predictions].sort((a, b) => {
       const weight = { urgent_restock: 0, regular_order: 1, normal: 2 };
       return weight[a.label] - weight[b.label];
@@ -444,6 +456,7 @@ export const assistantModule = new Elysia({ prefix: "/assistant" })
       model_results: { intent: classified, stocks: model.predictions, visualization, response_source: source, llm_status: llmStatus, session_active: true, session_id: sessionId,
         model_available: understanding.available, binary_retrieval: understanding.retrieval_ready ?? false,
         public_memory: publicMemory.memory,
+        token_usage: mitraTokenUsage,
         knowledge_sources: knowledge?.documents.map((doc) => ({ source: doc.source, version: doc.version })) ?? [] },
     }).returning({ id: assistantChatEvents.id });
     const evicted = addSessionTurn(key, { id: saved.id, message, reply: response.reply, intent, source, feedback: null, created_at: new Date() });
@@ -871,6 +884,16 @@ export const assistantModule = new Elysia({ prefix: "/assistant" })
           ? { ...fallback, reply: llmReply }
           : { ...fallback, reply: AI_UNAVAILABLE_REPLY, quickReplies: [] };
     const source = grounded && !isDeterministicAdmin ? "llm" : "fallback";
+    const adminHistoryChars = (memory?.summary?.length ?? 0) + adminRecentContext.length;
+    const adminTokenUsage = computeTurnTokenUsage({
+      systemPromptChars: systemPrompt.length,
+      historyChars: adminHistoryChars,
+      userMessageChars: message.length,
+      replyChars: response.reply.length,
+      providerUsage: source === "llm" ? getLastLlmUsage() : null,
+      usedLlm: source === "llm",
+      sessionTurnCount: turns.length,
+    });
 
     // Simpan interaksi ke database (partner_id = null untuk admin)
     const [saved] = await db.insert(assistantChatEvents).values({
@@ -888,6 +911,7 @@ export const assistantModule = new Elysia({ prefix: "/assistant" })
         session_active: true,
         session_id: sessionId,
         model_available: model.available,
+        token_usage: adminTokenUsage,
         knowledge_sources: knowledgeExcerpts.map((d) => ({ source: d.source, version: d.version, title: d.title })),
       },
     }).returning({ id: assistantChatEvents.id });

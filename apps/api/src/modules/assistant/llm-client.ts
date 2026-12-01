@@ -1,6 +1,13 @@
 type LlmRequest = { systemPrompt: string; userMessage: string; timeoutMs?: number };
 export type LlmCallStatus = "ok" | "timeout" | "error" | "disabled";
 
+export interface LlmTokenUsage {
+  prompt_tokens: number;
+  completion_tokens: number;
+  total_tokens: number;
+  source: "provider" | "estimated";
+}
+
 export interface AssistantAiStatus {
   active: boolean;
   llm_status: LlmCallStatus;
@@ -15,10 +22,15 @@ export const AI_UNAVAILABLE_REPLY =
   "Maaf, layanan AI sedang mengalami gangguan koneksi. Silakan tunggu hingga status model kembali aktif lalu kirim ulang pertanyaan Anda.";
 
 let lastLlmStatus: LlmCallStatus = "disabled";
+let lastLlmUsage: LlmTokenUsage | null = null;
 let lastHealthSnapshot: { status: AssistantAiStatus; expiresAt: number } | null = null;
 
 export function getLastLlmStatus(): LlmCallStatus {
   return lastLlmStatus;
+}
+
+export function getLastLlmUsage(): LlmTokenUsage | null {
+  return lastLlmUsage;
 }
 
 export function getConfiguredLlmModelName(): string {
@@ -233,10 +245,26 @@ export async function checkLlmHealth(force = false, testModel = false): Promise<
   return lastHealthSnapshot!.status;
 }
 
-function readReply(raw: string): string | null {
+function parseUsage(raw: unknown): LlmTokenUsage | null {
+  if (!raw || typeof raw !== "object") return null;
+  const u = raw as Record<string, unknown>;
+  const prompt = Number(u.prompt_tokens ?? u.input_tokens ?? 0);
+  const completion = Number(u.completion_tokens ?? u.output_tokens ?? 0);
+  const total = Number(u.total_tokens ?? prompt + completion);
+  if (!Number.isFinite(total) || total <= 0) return null;
+  return {
+    prompt_tokens: Number.isFinite(prompt) && prompt > 0 ? Math.trunc(prompt) : 0,
+    completion_tokens: Number.isFinite(completion) && completion > 0 ? Math.trunc(completion) : 0,
+    total_tokens: Math.trunc(total),
+    source: "provider",
+  };
+}
+
+function readReply(raw: string): { content: string | null; usage: LlmTokenUsage | null } {
   if (raw.trimStart().startsWith("{")) {
     const payload = JSON.parse(raw) as {
       choices?: Array<{ message?: { content?: unknown; reasoning_content?: unknown } }>;
+      usage?: unknown;
     };
     const msg = payload.choices?.[0]?.message;
     const content = typeof msg?.content === "string" && msg.content.trim()
@@ -244,22 +272,26 @@ function readReply(raw: string): string | null {
       : typeof msg?.reasoning_content === "string"
         ? msg.reasoning_content.trim()
         : "";
-    return content || null;
+    return { content: content || null, usage: parseUsage(payload.usage) };
   }
   let content = "";
+  let usage: LlmTokenUsage | null = null;
   for (const line of raw.split(/\r?\n/)) {
     if (!line.startsWith("data: ") || line === "data: [DONE]") continue;
     try {
       const chunk = JSON.parse(line.slice(6)) as {
         choices?: Array<{ delta?: { content?: unknown }; message?: { content?: unknown } }>;
+        usage?: unknown;
       };
       const part = chunk.choices?.[0]?.delta?.content ?? chunk.choices?.[0]?.message?.content;
       if (typeof part === "string") content += part;
+      const chunkUsage = parseUsage(chunk.usage);
+      if (chunkUsage) usage = chunkUsage;
     } catch {
       // Abaikan baris komentar SSE atau chunk parsial non-JSON
     }
   }
-  return content.trim() || null;
+  return { content: content.trim() || null, usage };
 }
 
 function configuredEndpoints(): string[] {
@@ -270,13 +302,17 @@ function configuredEndpoints(): string[] {
 }
 
 export async function generateLlmReply({ systemPrompt, userMessage, timeoutMs }: LlmRequest): Promise<string | null> {
+  lastLlmUsage = null;
   if (process.env.LLM_ENABLED !== "true" || !process.env.LLM_API_KEY) {
     recordLlmStatus("disabled");
     return null;
   }
-  const configuredTimeout = Math.min(120_000, Math.max(1, Number(process.env.LLM_TIMEOUT_MS) || 35_000));
+  const configuredTimeout = Math.min(120_000, Math.max(1, Number(process.env.LLM_TIMEOUT_MS) || 90_000));
   const timeout = timeoutMs === undefined ? configuredTimeout : Math.min(configuredTimeout, Math.max(1, timeoutMs));
-  const detailedRequest = /\b(?:rincian|rincikan|rinci|detail|lengkap|semua|daftar|tabel|grafik|diagram|pdf|uraikan|langkah demi langkah)\b/i.test(userMessage);
+  const configuredMaxTokens = Number(process.env.LLM_MAX_TOKENS);
+  const optionalMaxTokens = Number.isFinite(configuredMaxTokens) && configuredMaxTokens > 0
+    ? { max_tokens: Math.trunc(configuredMaxTokens) }
+    : {};
   const deadline = Date.now() + timeout;
   const endpoints = configuredEndpoints();
   if (!endpoints.length) {
@@ -290,8 +326,8 @@ export async function generateLlmReply({ systemPrompt, userMessage, timeoutMs }:
       recordLlmStatus("timeout");
       break;
     }
-    const localTimeout = Math.max(1, Number(process.env.LLM_LOCAL_TIMEOUT_MS) || 15_000);
-    const tunnelTimeout = Math.max(1, Number(process.env.LLM_TUNNEL_TIMEOUT_MS) || 10_000);
+    const localTimeout = Math.max(1, Number(process.env.LLM_LOCAL_TIMEOUT_MS) || 60_000);
+    const tunnelTimeout = Math.max(1, Number(process.env.LLM_TUNNEL_TIMEOUT_MS) || 45_000);
     const attemptTimeout = Math.min(remaining,
       index === 0 && endpoints.length > 1 ? localTimeout : index > 0 ? tunnelTimeout : remaining);
     const controller = new AbortController();
@@ -309,26 +345,27 @@ export async function generateLlmReply({ systemPrompt, userMessage, timeoutMs }:
             model: process.env.LLM_MODEL || "opn",
             messages: [{ role: "system", content: systemPrompt }, { role: "user", content: userMessage }],
             temperature: 0.2,
-            max_tokens: detailedRequest ? 1800 : 700,
+            ...optionalMaxTokens,
             stream: true,
           }),
           signal: controller.signal,
         });
         if (!response.ok) throw new Error(`LLM HTTP ${response.status}`);
-        const content = readReply(await response.text());
-        if (!content) throw new Error("LLM response kosong");
-        return content;
+        const parsed = readReply(await response.text());
+        if (!parsed.content) throw new Error("LLM response kosong");
+        return parsed;
       })();
       const timeoutPromise = new Promise<never>((_, reject) => {
         timer = setTimeout(() => { controller.abort(); reject(new Error("LLM timeout")); }, attemptTimeout);
       });
       const attemptStartedAt = Date.now();
-      const content = await Promise.race([request, timeoutPromise]);
+      const parsed = await Promise.race([request, timeoutPromise]);
+      lastLlmUsage = parsed.usage;
       recordLlmStatus("ok", {
         latencyMs: Date.now() - attemptStartedAt,
         endpointHost: extractEndpointHost(endpoint),
       });
-      return content;
+      return parsed.content;
     } catch (error) {
       console.warn(`[ASSISTANT] LLM endpoint ${index + 1} gagal:`, error instanceof Error ? error.message : "Error");
       if (error instanceof Error && error.message === "LLM timeout") {

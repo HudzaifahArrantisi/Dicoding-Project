@@ -25,9 +25,10 @@ test("9Router mencoba local lalu tunnel dan mengirim pesan terpisah", async () =
   globalThis.fetch = (async (input, init) => {
     urls.push(String(input));
     if (urls.length === 1) throw new Error("local offline");
-    const body = JSON.parse(String(init?.body)) as { model: string; messages: Array<{ role: string; content: string }>; stream: boolean };
+    const body = JSON.parse(String(init?.body)) as { model: string; messages: Array<{ role: string; content: string }>; stream: boolean; max_tokens?: number };
     expect(body.model).toBe("opn");
     expect(body.stream).toBe(true);
+    expect(body.max_tokens).toBeUndefined();
     expect((init?.headers as Record<string, string>).Accept).toContain("text/event-stream");
     expect(body.messages).toEqual([{ role: "system", content: "fakta" }, { role: "user", content: "pesan" }]);
     return new Response('data: {"choices":[{"delta":{"content":"Jawaban "}}]}\n\ndata: {"choices":[{"delta":{"content":"dari tunnel"}}]}\n\ndata: [DONE]\n\n', { headers: { "Content-Type": "text/event-stream" } });

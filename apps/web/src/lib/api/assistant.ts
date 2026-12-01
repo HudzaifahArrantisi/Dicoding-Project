@@ -7,6 +7,10 @@ export interface AssistantQuotaStatus {
   used: number
   limit: number
   remaining: number
+  used_percent?: number
+  remaining_percent?: number
+  context_tokens?: number
+  message_count?: number
   window_hours: number
   reset_at: string | null
   retry_after_seconds: number

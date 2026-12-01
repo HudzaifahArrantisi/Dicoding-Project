@@ -66,11 +66,21 @@ export function ChatQuotaBar({
 
   const used = Math.min(quota.limit, Math.max(0, quota.used))
   const limit = Math.max(1, quota.limit)
-  const remaining = Math.max(0, limit - used)
-  const ratio = Math.min(100, Math.round((used / limit) * 100))
+  const usedPercent =
+    typeof quota.used_percent === 'number' && Number.isFinite(quota.used_percent)
+      ? Math.min(100, Math.max(0, Math.round(quota.used_percent)))
+      : used <= 0
+        ? 0
+        : used >= limit
+          ? 100
+          : Math.min(99, Math.max(1, Math.round((used / limit) * 100)))
+  const remainingPercent =
+    typeof quota.remaining_percent === 'number' && Number.isFinite(quota.remaining_percent)
+      ? Math.min(100, Math.max(0, Math.round(quota.remaining_percent)))
+      : Math.max(0, 100 - usedPercent)
 
   const level: 'ok' | 'warn' | 'crit' =
-    isExhausted || ratio >= 85 ? 'crit' : ratio >= 60 ? 'warn' : 'ok'
+    isExhausted || usedPercent >= 85 ? 'crit' : usedPercent >= 60 ? 'warn' : 'ok'
 
   const fillClass =
     level === 'crit' ? 'bg-crit' : level === 'warn' ? 'bg-warn' : 'bg-ok'
@@ -88,12 +98,13 @@ export function ChatQuotaBar({
           <span className="truncate">
             Kuota {accountLabel}{' '}
             <strong className="font-semibold tabular-nums text-ink-900">
-              {used}/{limit}
+              {usedPercent}%
             </strong>
+            <span className="tabular-nums text-muted"> / 100%</span>
           </span>
           <span className="hidden sm:inline">·</span>
           <span className="hidden tabular-nums sm:inline">
-            Sisa {remaining}
+            Sisa {remainingPercent}%
           </span>
         </div>
 
@@ -120,14 +131,14 @@ export function ChatQuotaBar({
         role="progressbar"
         aria-label={`Pemakaian kuota chat ${accountLabel}`}
         aria-valuemin={0}
-        aria-valuemax={limit}
-        aria-valuenow={used}
-        aria-valuetext={`${used} dari ${limit} pesan terpakai dalam ${quota.window_hours} jam`}
+        aria-valuemax={100}
+        aria-valuenow={usedPercent}
+        aria-valuetext={`${usedPercent}% dari 100% kuota ${quota.window_hours} jam terpakai`}
         className="mt-1 h-1 w-full overflow-hidden rounded-full bg-paper"
       >
         <div
           className={`h-full rounded-full transition-[width,background-color] duration-300 ease-out ${fillClass}`}
-          style={{ width: `${Math.max(used > 0 ? 4 : 0, ratio)}%` }}
+          style={{ width: `${usedPercent}%` }}
         />
       </div>
     </div>

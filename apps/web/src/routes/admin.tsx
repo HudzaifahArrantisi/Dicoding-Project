@@ -590,7 +590,7 @@ function DataSciencePanel({
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" aria-label="Kategori Log & Data">
         {([
-          { id: 'reference', title: 'Referensi & analisis', metric: rawReferences.isLoading ? 'Memuat...' : `${adminReferenceCount} file Admin`, Icon: Database },
+          { id: 'reference', title: 'Referensi & analisis(Upload data untuk training model)', metric: rawReferences.isLoading ? 'Memuat...' : `${adminReferenceCount} file Admin`, Icon: Database },
           { id: 'weekly', title: 'Analisis Perubahan Stok Mingguan per Mitra', metric: summaryLoading ? 'Memuat...' : `${summary?.total_logs_this_week ?? 0} log minggu ini`, Icon: BarChart3 },
           { id: 'supply', title: 'Penjualan & pasokan mitra', metric: 'Ringkasan pasokan', Icon: Truck },
           { id: 'comparison', title: 'Perbandingan penjualan', metric: 'Grafik cabang', Icon: BarChart3 },
@@ -5763,8 +5763,8 @@ function OrderPanel({
           />
         </div>
       ) : null}
-      <div className="space-y-2.5">
-        {filteredOrders.slice(0, visibleOrders).map((order, index) => {
+      <div className="space-y-2">
+        {filteredOrders.slice(0, visibleOrders).map((order) => {
           const totalRequested = order.items.reduce(
             (sum, item) => sum + item.qty_requested,
             0,
@@ -5784,6 +5784,43 @@ function OrderPanel({
                     ? 'Minimarket'
                     : order.partner_type
 
+          const usesApprovedQty =
+            order.status === 'disetujui' ||
+            order.status === 'dipacking' ||
+            order.status === 'dalam_pengiriman' ||
+            order.status === 'selesai'
+          const orderQty = usesApprovedQty ? totalApproved : totalRequested
+          const orderQtyClass =
+            order.status === 'ditolak'
+              ? 'text-crit'
+              : usesApprovedQty
+                ? 'text-ok-fg'
+                : 'text-ink-900'
+
+          const statusCue =
+            order.status === 'selesai'
+              ? order.receipt_photo_present
+                ? { label: 'Bukti ada', tone: 'ok' as const }
+                : {
+                    label: order.receipt_proof_requested_at
+                      ? 'Bukti diminta'
+                      : 'Tanpa foto',
+                    tone: 'warn' as const,
+                  }
+              : order.status === 'dipacking'
+                ? { label: 'Siap kirim', tone: 'ship' as const }
+                : order.status === 'disetujui'
+                  ? { label: 'Perlu packing', tone: 'approved' as const }
+                  : order.status === 'dalam_pengiriman'
+                    ? { label: 'Dikirim', tone: 'ship' as const }
+                    : order.status === 'ditunda'
+                      ? { label: 'Menunggu stok', tone: 'warn' as const }
+                      : order.status === 'ditolak'
+                        ? { label: 'Ditolak', tone: 'crit' as const }
+                        : order.status === 'dibatalkan'
+                          ? { label: 'Dibatalkan', tone: 'muted' as const }
+                          : { label: 'Perlu tinjau', tone: 'muted' as const }
+
           return (
             <button
               key={order.id}
@@ -5792,110 +5829,80 @@ function OrderPanel({
               }}
               type="button"
               onClick={() => setSelectedOrderId(order.id)}
-              className="group flex w-full flex-col justify-between gap-2.5 rounded-lg border border-line bg-surface shadow-xs p-3.5 shadow-2xs transition-all hover:border-ink-400 hover:shadow-xs cursor-pointer text-left sm:p-4 focus-visible:outline-2 focus-visible:outline-ink-700"
+              className="group flex w-full flex-col gap-1.5 rounded-xl border border-line bg-surface px-3.5 py-3 shadow-2xs transition-all hover:border-ink-400 hover:shadow-xs cursor-pointer text-left sm:px-4 sm:py-3.5 focus-visible:outline-2 focus-visible:outline-ink-700"
             >
-              {/* Baris 1: Nomor Urut, Nama Mitra, Tipe, No PO, Status & Tanggal */}
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line/60 pb-2.5">
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="flex size-6 shrink-0 items-center justify-center rounded bg-ink-100 font-display text-xs font-bold tabular-nums text-ink-700">
-                    {index + 1}
-                  </span>
-                  <h3 className="truncate font-display text-sm sm:text-base font-bold text-ink-900 group-hover:text-ink-700">
+              {/* Baris 1: Nama Mitra + Total Kuantitas & Panah Detail */}
+              <div className="flex w-full items-center justify-between gap-3">
+                <div className="flex min-w-0 items-baseline gap-2">
+                  <h3 className="min-w-0 truncate font-display text-sm font-bold text-ink-900 group-hover:text-ink-700 sm:text-base">
                     {order.partner_name}
                   </h3>
                   {partnerTypeLabel ? (
-                    <span className="rounded bg-paper px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-muted border border-line">
-                      {partnerTypeLabel}
+                    <span className="hidden shrink-0 text-xs font-medium text-muted sm:inline">
+                      · {partnerTypeLabel}
                     </span>
                   ) : null}
-                  <span className="hidden font-mono text-xs text-muted sm:inline">
-                    {order.order_no}
-                  </span>
                 </div>
-
-                <div className="flex items-center gap-2 shrink-0">
-                  <span className="font-mono text-[11px] text-muted sm:hidden">
-                    {order.order_no}
-                  </span>
-                  <OrderStatusBadge status={order.status} />
-                  {order.status === 'dipacking' ? (
-                    <span className="inline-flex items-center gap-1 rounded bg-order-disetujui-bg px-2 py-0.5 text-[10px] font-bold text-order-disetujui border border-order-disetujui/30">
-                      <Truck className="size-3" aria-hidden="true" />
-                      <span>Siap Kirim</span>
-                    </span>
-                  ) : null}
-                  {order.status === 'selesai' && !order.receipt_photo_present ? (
-                    <span className="rounded bg-warn-bg px-1.5 py-0.5 text-[10px] font-semibold text-warn-fg">
-                      {order.receipt_proof_requested_at ? 'Bukti diminta' : 'Tanpa foto'}
-                    </span>
-                  ) : null}
-                  {order.status === 'selesai' && order.receipt_photo_present ? (
-                    <span className="inline-flex items-center gap-1 rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 border border-emerald-200">
-                      <CheckCircle2 className="size-3 text-emerald-600" aria-hidden="true" />
-                      <span>Foto Bukti Ada</span>
-                    </span>
-                  ) : null}
-                  <span className="hidden text-xs text-muted sm:inline">
-                    {formatDetailedDateTime(order.created_at)}
-                  </span>
-                </div>
+                <span
+                  className={`inline-flex shrink-0 items-center gap-1 font-display text-sm font-bold tabular-nums sm:text-base ${orderQtyClass}`}
+                >
+                  <span>{orderQty} pcs</span>
+                  <ChevronRight
+                    className="size-4 text-muted transition-transform group-hover:translate-x-0.5 group-hover:text-ink-900"
+                    aria-hidden="true"
+                  />
+                </span>
               </div>
 
-              {/* Baris 2: Rincian Produk Singkat, Catatan Inline & Kuantitas */}
-              <div className="flex flex-col gap-2.5 text-xs sm:flex-row sm:items-center sm:justify-between">
-                {/* Rincian Produk & Catatan Mitra */}
-                <div className="min-w-0 flex-1 space-y-1.5">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="font-semibold text-ink-700 shrink-0">
-                      {order.items.length} Macam:
-                    </span>
-                    {order.items.map((item) => (
-                      <span
-                        key={item.id}
-                        className="inline-flex items-center gap-1 rounded bg-paper px-2 py-0.5 text-[11px] font-medium text-ink-800 border border-line/70"
-                      >
-                        <span className="truncate max-w-[150px] sm:max-w-none">{item.product_name}</span>
-                        <strong className="font-bold tabular-nums text-ink-900">
-                          ({item.qty_requested})
-                        </strong>
-                      </span>
-                    ))}
-                  </div>
-
-                  {order.note ? (
-                    <span className="inline-flex items-center gap-1 rounded bg-ink-50/80 px-2 py-0.5 text-[11px] text-ink-700 border border-line/50">
-                      <MessageSquare className="size-3 text-muted shrink-0" aria-hidden="true" />
-                      <span className="italic truncate max-w-[200px] sm:max-w-xs">"{order.note}"</span>
-                    </span>
+              {/* Baris 2: No PO, Ringkasan Produk, Tanggal (Desktop) & Status Ringkas */}
+              <div className="flex w-full items-center justify-between gap-3 text-[11px] sm:text-xs">
+                <span className="min-w-0 truncate text-muted tabular-nums">
+                  <span className="font-mono">{order.order_no}</span>
+                  <span> · {order.items.length} produk</span>
+                  {usesApprovedQty && totalApproved !== totalRequested ? (
+                    <span> · diminta {totalRequested}</span>
                   ) : null}
-                </div>
+                  <span className="hidden sm:inline">
+                    {' '}· {formatDetailedDateTime(order.created_at)}
+                  </span>
+                </span>
 
-                {/* Ringkasan Jumlah Diminta/Disetujui & Tanda Detail */}
-                <div className="flex items-center justify-between border-t border-line/50 pt-2 sm:border-t-0 sm:pt-0 sm:justify-end gap-3 shrink-0">
-                  <div className="flex items-baseline gap-1.5 tabular-nums text-xs">
-                    <span className="text-muted">
-                      Diminta: <strong className="font-bold text-ink-900">{totalRequested}</strong> pcs
-                    </span>
-                    {order.status !== 'diproses' && order.status !== 'ditolak' && order.status !== 'dibatalkan' ? (
-                      <span className="text-muted">
-                        · Disetujui: <strong className="font-bold text-ok-fg">{totalApproved}</strong> pcs
-                      </span>
-                    ) : null}
-                  </div>
-
-                  {order.status === 'dipacking' ? (
-                    <span className="inline-flex items-center gap-1 rounded-md bg-order-pengiriman text-white px-2.5 py-1 text-xs font-bold shadow-2xs group-hover:bg-order-pengiriman/90 transition-all">
-                      <Truck className="size-3.5" aria-hidden="true" />
-                      <span>Kirim sekarang</span>
-                      <ChevronRight className="size-3.5" aria-hidden="true" />
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-0.5 text-xs font-semibold text-ink-700 group-hover:text-ink-900 group-hover:translate-x-0.5 transition-all">
-                      <span>Detail</span>
-                      <ChevronRight className="size-4" aria-hidden="true" />
-                    </span>
-                  )}
-                </div>
+                {statusCue.tone === 'ok' ? (
+                  <span className="inline-flex shrink-0 items-center gap-1 font-medium text-emerald-700">
+                    <CheckCircle2 className="size-3.5 text-emerald-600" aria-hidden="true" />
+                    <span>{statusCue.label}</span>
+                  </span>
+                ) : (
+                  <span
+                    className={`inline-flex shrink-0 items-center gap-1.5 font-medium ${
+                      statusCue.tone === 'warn'
+                        ? 'text-warn-fg'
+                        : statusCue.tone === 'crit'
+                          ? 'text-crit'
+                          : statusCue.tone === 'ship'
+                            ? 'text-order-pengiriman'
+                            : statusCue.tone === 'approved'
+                              ? 'text-order-disetujui'
+                              : 'text-ink-700'
+                    }`}
+                  >
+                    <span
+                      className={`size-1.5 rounded-full ${
+                        statusCue.tone === 'warn'
+                          ? 'bg-warn-fg'
+                          : statusCue.tone === 'crit'
+                            ? 'bg-crit'
+                            : statusCue.tone === 'ship'
+                              ? 'bg-order-pengiriman'
+                              : statusCue.tone === 'approved'
+                                ? 'bg-order-disetujui'
+                                : 'bg-muted'
+                      }`}
+                      aria-hidden="true"
+                    />
+                    <span>{statusCue.label}</span>
+                  </span>
+                )}
               </div>
             </button>
           )
@@ -6121,33 +6128,35 @@ function ApprovalDialog({
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-50 bg-ink-900/45 backdrop-blur-xs" />
-        <Dialog.Content className="fixed left-1/2 top-1/2 z-50 max-h-[92vh] w-[calc(100%-1.5rem)] max-w-4xl xl:max-w-5xl -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-xl border border-line bg-surface shadow-xs shadow-2xl focus:outline-none">
+        <Dialog.Content className="fixed left-1/2 top-1/2 z-50 flex max-h-[90dvh] w-[calc(100%-1rem)] max-w-4xl xl:max-w-5xl -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-2xl focus:outline-none sm:w-[calc(100%-2rem)]">
           {/* Header Dialog */}
-          <div className="sticky top-0 z-10 border-b border-line bg-surface/95 px-5 py-4 backdrop-blur-md sm:px-6">
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <Dialog.Title className="font-display text-xl font-bold text-ink-900 sm:text-2xl">
+          <div className="shrink-0 border-b border-line bg-surface px-4 py-3.5 sm:px-6 sm:py-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2">
+                  <Dialog.Title className="truncate font-display text-base font-bold text-ink-900 sm:text-2xl">
                     {order.partner_name}
                   </Dialog.Title>
                   {partnerTypeLabel ? (
-                    <span className="inline-flex items-center rounded-full bg-ink-50 px-2.5 py-0.5 text-xs font-bold uppercase tracking-wider text-ink-700">
+                    <span className="hidden shrink-0 items-center rounded-full bg-ink-50 px-2.5 py-0.5 text-xs font-bold uppercase tracking-wider text-ink-700 sm:inline-flex">
                       {partnerTypeLabel}
                     </span>
                   ) : null}
                 </div>
-                <Dialog.Description className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted sm:text-sm">
-                  <span className="font-semibold text-ink-700">{order.order_no}</span>
-                  <span>•</span>
+                <Dialog.Description className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-muted sm:mt-1 sm:text-sm">
+                  <span className="font-mono font-semibold text-ink-700">{order.order_no}</span>
+                  <span>·</span>
                   <span>
-                    Diajukan{' '}
                     {new Date(order.created_at).toLocaleString('id-ID', {
                       dateStyle: 'medium',
                       timeStyle: 'short',
                     })}
                   </span>
-                  <span>•</span>
-                  <span className="font-medium text-ink-800">
+                  {partnerTypeLabel ? (
+                    <span className="sm:hidden">· {partnerTypeLabel}</span>
+                  ) : null}
+                  <span className="hidden sm:inline">·</span>
+                  <span className="hidden font-medium text-ink-800 sm:inline">
                     {order.items.length} Jenis Produk
                   </span>
                 </Dialog.Description>
@@ -6157,42 +6166,43 @@ function ApprovalDialog({
                 <button
                   type="button"
                   aria-label="Tutup detail permintaan"
-                  className="inline-flex size-10 shrink-0 items-center justify-center rounded-lg border border-line text-muted transition-colors hover:bg-ink-50 hover:text-ink-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-700"
+                  className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg border border-line text-muted transition-colors hover:bg-ink-50 hover:text-ink-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-700 sm:size-10"
                 >
-                  <X className="size-5" aria-hidden="true" />
+                  <X className="size-4.5 sm:size-5" aria-hidden="true" />
                 </button>
               </Dialog.Close>
             </div>
 
             {/* Sub-bar Status & Ringkasan Alokasi */}
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-line/70 pt-3">
+            <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-line/60 pt-2.5 sm:mt-3 sm:pt-3">
               <div className="flex flex-wrap items-center gap-2">
                 <OrderStatusBadge status={order.status} />
                 {order.status === 'dalam_pengiriman' ? (
-                  <span className="text-xs font-semibold text-order-pengiriman">
+                  <span className="hidden text-xs font-semibold text-order-pengiriman sm:inline">
                     Barang sedang dalam perjalanan ekspedisi ke cabang
                   </span>
                 ) : null}
                 {order.status === 'selesai' ? (
-                  <span className="text-xs font-semibold text-ok-fg">
+                  <span className="hidden text-xs font-semibold text-ok-fg sm:inline">
                     Pesanan selesai · Barang telah diterima mitra & stok cabang bertambah
                   </span>
                 ) : null}
               </div>
 
-              <div className="flex items-center gap-3 text-xs sm:text-sm">
+              <div className="flex items-center gap-2.5 text-xs sm:gap-3 sm:text-sm">
                 <span className="text-muted">
-                  Total Diminta:{' '}
+                  Diminta{' '}
                   <strong className="font-bold tabular-nums text-ink-900">
                     {totalRequested} pcs
                   </strong>
                 </span>
-                {editable ? (
+                {editable || order.status === 'selesai' || order.status === 'dalam_pengiriman' || order.status === 'dipacking' ? (
                   <span className="text-muted">
-                    Total Disetujui:{' '}
+                    · Disetujui{' '}
                     <strong
-                      className={`font-bold tabular-nums ${totalApproved > 0 ? 'text-ok-fg' : 'text-crit'
-                        }`}
+                      className={`font-bold tabular-nums ${
+                        totalApproved > 0 ? 'text-ok-fg' : 'text-crit'
+                      }`}
                     >
                       {totalApproved} pcs
                     </strong>
@@ -6202,7 +6212,7 @@ function ApprovalDialog({
             </div>
           </div>
 
-          <div className="space-y-5 p-5 sm:p-6">
+          <div className="flex-1 space-y-4 overflow-y-auto overscroll-contain p-4 sm:space-y-5 sm:p-6">
             {order.status === 'ditunda' ? (
               <div className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
                 <p className="font-semibold">Menunggu pasokan pabrik</p>
@@ -6212,24 +6222,14 @@ function ApprovalDialog({
             ) : null}
             {/* Banner Status Persetujuan & Informasi Kesiapan Pengiriman */}
             {order.status === 'disetujui' ? (
-              <div className="rounded-lg border border-order-disetujui/40 bg-order-disetujui-bg/60 p-4 text-sm text-ink-900">
+              <div className="rounded-lg border border-order-disetujui/30 bg-order-disetujui-bg/50 p-3.5 text-sm text-ink-900 sm:p-4">
                 <div className="flex items-center gap-2 font-bold text-order-disetujui">
-                  <CheckCircle2 className="size-4.5" />
+                  <CheckCircle2 className="size-4 shrink-0" />
                   <span>Permintaan Restock Telah Disetujui</span>
                 </div>
                 <p className="mt-1 text-xs text-ink-800 leading-relaxed">
-                  Stok pusat sudah direservasi saat pengajuan. Jika jumlah disetujui lebih kecil, selisihnya langsung kembali ke stok tersedia.
+                  Stok pusat sudah direservasi saat pengajuan. Klik <strong>Mulai packing</strong> saat gudang menyiapkan barang, lalu kirim ke mitra setelah packing selesai.
                 </p>
-                <div className="mt-2.5 flex flex-wrap gap-2 text-xs">
-                  <span className="inline-flex items-center gap-1.5 rounded bg-surface px-2.5 py-1 font-medium text-ink-800 border border-line">
-                    <span className="size-2 rounded-full bg-order-pengiriman" />
-                    <strong>Mulai packing:</strong> saat gudang menyiapkan barang
-                  </span>
-                  <span className="inline-flex items-center gap-1.5 rounded bg-surface px-2.5 py-1 font-medium text-ink-800 border border-line">
-                    <span className="size-2 rounded-full bg-muted" />
-                    <strong>Kirim ke mitra:</strong> tersedia setelah packing selesai
-                  </span>
-                </div>
               </div>
             ) : null}
 
@@ -6324,14 +6324,14 @@ function ApprovalDialog({
             ) : null}
 
             {/* Daftar Produk Permintaan Restock */}
-            <div className="space-y-3">
+            <div className="space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="font-display text-base font-bold text-ink-900">
-                  Rincian Permintaan Restock ({order.items.length} Produk)
+                <h3 className="font-display text-sm font-bold text-ink-900 sm:text-base">
+                  Rincian Produk ({order.items.length})
                 </h3>
               </div>
 
-              <div className="space-y-3">
+              <div className="divide-y divide-line/70 overflow-hidden rounded-xl border border-line bg-surface">
                 {values.map(
                   (
                     {
@@ -6354,50 +6354,52 @@ function ApprovalDialog({
                     return (
                       <div
                         key={item.id}
-                        className="rounded-xl border border-line bg-surface shadow-xs p-3.5 sm:p-4 shadow-2xs transition hover:border-ink-300"
+                        className="p-3.5 sm:p-4"
                       >
                         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
                           {/* Info Produk & Kondisi Stok */}
                           <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-2">
-                              <span className="flex size-6 shrink-0 items-center justify-center rounded bg-ink-100 font-display text-xs font-bold tabular-nums text-ink-700">
-                                {index + 1}
-                              </span>
-                              <h4 className="truncate font-display text-sm sm:text-base font-bold text-ink-900">
-                                {item.product_name}
-                              </h4>
+                            <div className="flex items-start justify-between gap-2 sm:items-center sm:justify-start">
+                              <div className="flex min-w-0 items-center gap-2">
+                                <span className="hidden size-6 shrink-0 items-center justify-center rounded bg-ink-100 font-display text-xs font-bold tabular-nums text-ink-700 sm:flex">
+                                  {index + 1}
+                                </span>
+                                <h4 className="font-display text-sm font-bold leading-snug text-ink-900 sm:truncate sm:text-base">
+                                  {item.product_name}
+                                </h4>
+                              </div>
                               {stockStatus ? (
-                                <StockStatusBadge status={stockStatus} />
+                                <span className="shrink-0">
+                                  <StockStatusBadge status={stockStatus} />
+                                </span>
                               ) : null}
                             </div>
 
-                            {/* Baris Ringkasan Fakta Stok (Sisa Cabang, Stok Pusat, Estimasi Tiba) */}
-                            <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted">
+                            {/* Ringkasan Fakta Stok */}
+                            <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted sm:text-xs">
                               <span>
-                                Sisa Cabang:{' '}
+                                Cabang:{' '}
                                 <strong className="font-semibold tabular-nums text-ink-800">
                                   {currentQty} {item.product_unit}
                                 </strong>
                               </span>
-                              <span>•</span>
                               <span>
-                                Stok Pusat:{' '}
+                                Pusat:{' '}
                                 <strong className="font-semibold tabular-nums text-ink-800">
                                   {item.central_stock.toLocaleString('id-ID')} {item.product_unit}
                                 </strong>
                                 {availableForOrder >= item.qty_requested ? (
-                                  <span className="ml-1 text-[11px] font-semibold text-ok-fg">
+                                  <span className="ml-1 font-semibold text-ok-fg">
                                     (Cukup)
                                   </span>
                                 ) : (
-                                  <span className="ml-1 text-[11px] font-semibold text-crit">
-                                    (Terbatas: sisa {availableForOrder})
+                                  <span className="ml-1 font-semibold text-crit">
+                                    (Sisa {availableForOrder})
                                   </span>
                                 )}
                               </span>
-                              <span>•</span>
                               <span>
-                                Estimasi Tiba:{' '}
+                                Estimasi tiba:{' '}
                                 <strong className="font-semibold tabular-nums text-ink-800">
                                   {projectedQty} {item.product_unit}
                                 </strong>
@@ -6423,123 +6425,132 @@ function ApprovalDialog({
                           </div>
 
                           {/* Area Keputusan: Diminta Mitra & Kontrol Persetujuan Admin */}
-                          <div className="flex items-center justify-between gap-3 border-t border-line/60 pt-2.5 sm:gap-4 lg:border-t-0 lg:pt-0 shrink-0">
-                            {/* Diminta Mitra */}
-                            <div className="text-left lg:text-right">
-                              <span className="block text-[11px] font-semibold uppercase tracking-wider text-muted">
-                                Diminta
-                              </span>
-                              <span className="font-display text-base font-bold tabular-nums text-ink-900 sm:text-lg">
-                                +{item.qty_requested}{' '}
-                                <span className="text-xs font-normal text-muted">
-                                  {item.product_unit}
+                          {editable ? (
+                            <div className="flex flex-col gap-2 border-t border-line/50 pt-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4 lg:border-t-0 lg:pt-0 shrink-0">
+                              <div className="flex items-center justify-between gap-2 sm:block sm:text-right">
+                                <span className="text-xs text-muted sm:block sm:text-[11px] sm:font-semibold sm:uppercase sm:tracking-wider">
+                                  Diminta
                                 </span>
-                              </span>
-                            </div>
-
-                            <div className="hidden text-muted/40 sm:block text-sm font-bold">→</div>
-
-                            {/* Kontrol Persetujuan Admin */}
-                            <div className="flex items-center gap-2">
-                              {editable ? (
-                                <>
-                                  <div className="inline-flex items-center rounded-lg border border-line bg-surface shadow-xs shadow-2xs">
-                                    <button
-                                      type="button"
-                                      aria-label="Kurangi kuantitas"
-                                      disabled={qty <= 0}
-                                      onClick={() =>
-                                        onApprovedChange(
-                                          order.id,
-                                          item.product_id,
-                                          Math.max(0, qty - 1),
-                                        )
-                                      }
-                                      className="inline-flex size-8 shrink-0 items-center justify-center rounded-l-lg text-ink-700 hover:bg-ink-100 disabled:opacity-30 cursor-pointer"
-                                    >
-                                      <Minus className="size-3.5" />
-                                    </button>
-                                    <input
-                                      id={`approval-${order.id}-${item.product_id}`}
-                                      type="number"
-                                      min={0}
-                                      max={max}
-                                      step={1}
-                                      value={qty}
-                                      aria-invalid={invalid}
-                                      onChange={(event) =>
-                                        onApprovedChange(
-                                          order.id,
-                                          item.product_id,
-                                          Number.parseInt(event.target.value, 10) || 0,
-                                        )
-                                      }
-                                      className="h-8 w-14 shrink-0 border-x border-line bg-surface px-1 text-center font-display text-sm font-bold tabular-nums text-ink-900 focus:outline-none"
-                                    />
-                                    <button
-                                      type="button"
-                                      aria-label="Tambah kuantitas"
-                                      disabled={qty >= max}
-                                      onClick={() =>
-                                        onApprovedChange(
-                                          order.id,
-                                          item.product_id,
-                                          Math.min(max, qty + 1),
-                                        )
-                                      }
-                                      className="inline-flex size-8 shrink-0 items-center justify-center rounded-r-lg text-ink-700 hover:bg-ink-100 disabled:opacity-30 cursor-pointer"
-                                    >
-                                      <Plus className="size-3.5" />
-                                    </button>
-                                  </div>
-
-                                  {/* Tombol Cepat: Penuh & 0 */}
-                                  <div className="flex items-center gap-1">
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        onApprovedChange(order.id, item.product_id, max)
-                                      }
-                                      title={`Setujui penuh (${max} ${item.product_unit})`}
-                                      className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-                                        isFull
-                                          ? 'bg-ink-900 text-white shadow-2xs'
-                                          : 'border border-line bg-paper text-ink-700 hover:bg-ink-100'
-                                      }`}
-                                    >
-                                      Penuh
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        onApprovedChange(order.id, item.product_id, 0)
-                                      }
-                                      title="Tolak item ini (0)"
-                                      className={`rounded-lg px-2 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-                                        isZero
-                                          ? 'bg-crit text-white shadow-2xs'
-                                          : 'border border-line bg-paper text-crit hover:bg-crit-bg/20'
-                                      }`}
-                                    >
-                                      0
-                                    </button>
-                                  </div>
-                                </>
-                              ) : (
-                                <div className="text-right">
-                                  <span className="block text-[11px] font-semibold uppercase tracking-wider text-muted">
-                                    Disetujui
+                                <span className="font-display text-sm font-bold tabular-nums text-ink-900 sm:text-lg">
+                                  +{item.qty_requested}{' '}
+                                  <span className="text-xs font-normal text-muted">
+                                    {item.product_unit}
                                   </span>
-                                  <span className="font-display text-base font-bold tabular-nums text-ink-900 sm:text-lg">
-                                    {item.qty_approved ?? 0}{' '}
-                                    <span className="text-xs font-normal text-muted">
-                                      {item.product_unit}
-                                    </span>
-                                  </span>
+                                </span>
+                              </div>
+
+                              <div className="hidden text-muted/40 sm:block text-sm font-bold">→</div>
+
+                              <div className="flex items-center justify-between gap-2">
+                                <div className="inline-flex items-center rounded-lg border border-line bg-surface">
+                                  <button
+                                    type="button"
+                                    aria-label="Kurangi kuantitas"
+                                    disabled={qty <= 0}
+                                    onClick={() =>
+                                      onApprovedChange(
+                                        order.id,
+                                        item.product_id,
+                                        Math.max(0, qty - 1),
+                                      )
+                                    }
+                                    className="inline-flex size-9 shrink-0 items-center justify-center rounded-l-lg text-ink-700 hover:bg-ink-100 disabled:opacity-30 cursor-pointer sm:size-8"
+                                  >
+                                    <Minus className="size-3.5" />
+                                  </button>
+                                  <input
+                                    id={`approval-${order.id}-${item.product_id}`}
+                                    type="number"
+                                    min={0}
+                                    max={max}
+                                    step={1}
+                                    value={qty}
+                                    aria-invalid={invalid}
+                                    onChange={(event) =>
+                                      onApprovedChange(
+                                        order.id,
+                                        item.product_id,
+                                        Number.parseInt(event.target.value, 10) || 0,
+                                      )
+                                    }
+                                    className="h-9 w-14 shrink-0 border-x border-line bg-surface px-1 text-center font-display text-sm font-bold tabular-nums text-ink-900 focus:outline-none sm:h-8"
+                                  />
+                                  <button
+                                    type="button"
+                                    aria-label="Tambah kuantitas"
+                                    disabled={qty >= max}
+                                    onClick={() =>
+                                      onApprovedChange(
+                                        order.id,
+                                        item.product_id,
+                                        Math.min(max, qty + 1),
+                                      )
+                                    }
+                                    className="inline-flex size-9 shrink-0 items-center justify-center rounded-r-lg text-ink-700 hover:bg-ink-100 disabled:opacity-30 cursor-pointer sm:size-8"
+                                  >
+                                    <Plus className="size-3.5" />
+                                  </button>
                                 </div>
-                              )}
+
+                                {/* Tombol Cepat: Penuh & 0 */}
+                                <div className="flex items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      onApprovedChange(order.id, item.product_id, max)
+                                    }
+                                    title={`Setujui penuh (${max} ${item.product_unit})`}
+                                    className={`min-h-9 rounded-lg px-3 text-xs font-semibold transition-colors cursor-pointer sm:min-h-8 sm:px-2.5 ${
+                                      isFull
+                                        ? 'bg-ink-900 text-white'
+                                        : 'border border-line bg-paper text-ink-700 hover:bg-ink-100'
+                                    }`}
+                                  >
+                                    Penuh
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      onApprovedChange(order.id, item.product_id, 0)
+                                    }
+                                    title="Tolak item ini (0)"
+                                    className={`min-h-9 min-w-9 rounded-lg px-2.5 text-xs font-semibold transition-colors cursor-pointer sm:min-h-8 sm:min-w-8 sm:px-2 ${
+                                      isZero
+                                        ? 'bg-crit text-white'
+                                        : 'border border-line bg-paper text-crit hover:bg-crit-bg/20'
+                                    }`}
+                                  >
+                                    0
+                                  </button>
+                                </div>
+                              </div>
                             </div>
-                          </div>
+                          ) : (
+                            <div className="flex items-center justify-between gap-4 rounded-lg bg-paper/70 px-3 py-2 text-xs sm:bg-transparent sm:p-0 sm:gap-5 shrink-0">
+                              <div className="flex items-baseline gap-1.5 sm:block sm:text-right">
+                                <span className="text-muted sm:block sm:text-[11px] sm:font-semibold sm:uppercase sm:tracking-wider">
+                                  Diminta
+                                </span>
+                                <span className="font-display text-sm font-bold tabular-nums text-ink-900 sm:text-lg">
+                                  {item.qty_requested}{' '}
+                                  <span className="text-xs font-normal text-muted">
+                                    {item.product_unit}
+                                  </span>
+                                </span>
+                              </div>
+                              <div className="flex items-baseline gap-1.5 sm:block sm:text-right">
+                                <span className="text-muted sm:block sm:text-[11px] sm:font-semibold sm:uppercase sm:tracking-wider">
+                                  Disetujui
+                                </span>
+                                <span className="font-display text-sm font-bold tabular-nums text-ok-fg sm:text-lg">
+                                  {item.qty_approved ?? 0}{' '}
+                                  <span className="text-xs font-normal text-muted">
+                                    {item.product_unit}
+                                  </span>
+                                </span>
+                              </div>
+                            </div>
+                          )}
                         </div>
 
                         {/* Peringatan jika kuantitas di luar batas */}
@@ -6773,7 +6784,7 @@ function ApprovalDialog({
             ) : null}
           </div>
 
-          <div className="sticky bottom-0 flex flex-col gap-2 border-t border-line bg-surface p-4 sm:flex-row sm:justify-end sm:p-5">
+          <div className="shrink-0 flex flex-col gap-2 border-t border-line bg-surface px-4 py-3 sm:flex-row sm:justify-end sm:px-6 sm:py-4">
             {order.status === 'dalam_pengiriman' && order.delivery_code && order.delivery_qr_token ? (
               <button type="button" onClick={() => setPrintOpen(true)} className="min-h-11 rounded-md border border-ume bg-surface px-4 text-sm font-semibold text-ume focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ume">Cetak Resi / Surat Jalan</button>
             ) : null}

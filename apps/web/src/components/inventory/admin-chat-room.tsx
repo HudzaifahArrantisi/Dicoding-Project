@@ -55,7 +55,7 @@ const ADMIN_SUGGESTIONS = [
   {
     title: 'Rekap jaringan ke PDF',
     desc: 'Susun ringkasan inventaris seluruh cabang siap unduh',
-    prompt: 'Buatkan rangkuman status kesehatan inventaris seluruh jaringan cabang dan jadikan file PDF.',
+    prompt: 'Buatkan rangkuman status kesehatan inventaris seluruh jaringan cabang dalam 1 mminggu ini saja dan jadikan file PDF.',
   },
 ]
 
