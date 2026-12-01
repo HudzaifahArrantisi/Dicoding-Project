@@ -2766,20 +2766,46 @@ function AIInsightsPanel({
     <section className="dashboard-panel-enter min-w-0 space-y-6" aria-labelledby="ai-insights-title">
       <div className="flex flex-col gap-4 border-b border-line pb-5 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">
-          <p className="dashboard-eyebrow">Perencanaan pasokan</p>
-          <h1 id="ai-insights-title" className="mt-1 font-display text-2xl font-semibold text-ink-900 sm:text-3xl">
+          <h1 id="ai-insights-title" className="font-display text-2xl font-semibold text-ink-900 sm:text-3xl">
             AI Insights
           </h1>
           <p className="mt-1 max-w-xl text-sm leading-5 text-muted">
-            Hasil analisis periode terbit terakhir: konsumsi, aktivitas mitra, wilayah, dan laporan stok.
+            Ringkasan konsumsi produk, performa cabang, aktivitas wilayah, dan kepatuhan laporan stok.
           </p>
-          <p className="mt-2 text-xs text-muted">
-            {lastAnalysis ? `Analisis ${formatDetailedDateTime(lastAnalysis)}` : 'Analisis belum tersedia'}
-            {data?.weekly_facts?.metadata.start_date ? ` · Periode ${data.weekly_facts.metadata.start_date} sampai ${data.weekly_facts.metadata.end_date} · Model ${data.weekly_facts.metadata.model_version} · Run ${data.weekly_facts.metadata.source_run_id?.slice(0, 8) ?? 'lama'}` : ''}
-            <span className="mx-1.5" aria-hidden="true">·</span>
-         </p>
-          {selectedAnalysisRun && selectedAnalysisRun.id !== analysisRuns.data?.active_run_id ? <p className="mt-1 text-xs text-muted">Run yang dipilih: {selectedAnalysisRun.start_date}–{selectedAnalysisRun.end_date} · {selectedAnalysisRun.status === 'creating' ? 'laporan sedang dibuat' : selectedAnalysisRun.status === 'draft' || selectedAnalysisRun.status === 'approved' ? 'siap ditinjau' : selectedAnalysisRun.status === 'processing' ? 'training berjalan' : 'belum terbit'}. Grafik final tetap memakai hasil aktif sampai run ini berhasil diterbitkan.</p> : null}
-          {data?.model_evaluation && <p className="mt-1 text-xs text-muted">Evaluasi historis: {data.model_evaluation.evaluation_samples} sampel uji, {data.model_evaluation.evaluation_events} kejadian. {data.model_evaluation.calibrated ? 'Model terkalibrasi.' : 'Skor model belum terkalibrasi; prioritas pasokan mengikuti aturan stok.'}</p>}
+          <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted tabular-nums">
+            <span>
+              {data?.weekly_facts?.metadata.start_date
+                ? `Data aktif: ${data.weekly_facts.metadata.start_date} s/d ${data.weekly_facts.metadata.end_date}`
+                : 'Belum ada data terbit'}
+            </span>
+            {lastAnalysis ? (
+              <>
+                <span aria-hidden="true">·</span>
+                <span>Diperbarui {formatDetailedDateTime(lastAnalysis)}</span>
+              </>
+            ) : null}
+            {data?.model_evaluation ? (
+              <>
+                <span aria-hidden="true">·</span>
+                <span>
+                  {data.model_evaluation.calibrated
+                    ? `Model AI aktif (${data.model_evaluation.evaluation_samples} data uji)`
+                    : 'Prioritas stok pakai aturan cabang'}
+                </span>
+              </>
+            ) : null}
+          </p>
+          {selectedAnalysisRun && selectedAnalysisRun.id !== analysisRuns.data?.active_run_id ? (
+            <p className="mt-2 inline-flex items-center rounded-md border border-line bg-paper px-2.5 py-1 text-xs font-medium text-ink-800 tabular-nums">
+              {selectedAnalysisRun.status === 'creating'
+                ? `Menyiapkan data ${selectedAnalysisRun.start_date} s/d ${selectedAnalysisRun.end_date}...`
+                : selectedAnalysisRun.status === 'processing'
+                  ? `Training model ${selectedAnalysisRun.start_date} s/d ${selectedAnalysisRun.end_date} sedang berjalan...`
+                  : selectedAnalysisRun.status === 'draft' || selectedAnalysisRun.status === 'approved'
+                    ? `Data baru (${selectedAnalysisRun.start_date} s/d ${selectedAnalysisRun.end_date}) siap ditinjau. Klik Training model untuk menerapkan.`
+                    : `Laporan ${selectedAnalysisRun.start_date} s/d ${selectedAnalysisRun.end_date} belum diterbitkan.`}
+            </p>
+          ) : null}
         </div>
 
         <div className="flex flex-wrap items-center gap-2 sm:shrink-0 sm:justify-end">
