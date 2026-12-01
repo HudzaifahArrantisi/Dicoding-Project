@@ -42,8 +42,14 @@ apps/api/uploads/*
 # Staging Hugging Face: berisi salinan model dan PDF, jangan pernah dikomit
 deploy/.staging/
 
+# Artefak model binary (lokal & mainbrain)
+*.pkl
+*.pkl.tmp
+*.joblib
+*.pickle
 ai/data/mainbrain/models/*.pkl
 ai/data/mainbrain/models/*.pkl.tmp
+!ai/data/mainbrain/models/.gitkeep
 ai/data/raw_references/**/*
 ai/data/mainbrain/context_embeddings/cleaned_inventory_summary.md
 ai/data/mainbrain/context_embeddings/ai_analysis_summary.md
