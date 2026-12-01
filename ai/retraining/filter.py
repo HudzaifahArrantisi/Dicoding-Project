@@ -32,6 +32,7 @@ class DaisukiFilter:
         self.retrieval: dict[str, Any] = {}
         self.analysis_retrieval: dict[str, Any] = {}
         self.raw_retrieval: dict[str, Any] = {}
+        self.monthly_archive: list[dict[str, Any]] = []
         self._last_loaded_mtime: int | None = None
         self.load_model()
 
@@ -56,10 +57,13 @@ class DaisukiFilter:
             self.retrieval = {}
             self.analysis_retrieval = {}
             self.raw_retrieval = {}
+            self.monthly_archive = []
             if isinstance(raw_payload, dict):
                 self.retrieval = raw_payload.get("retrieval") or {}
                 self.analysis_retrieval = raw_payload.get("analysis_retrieval") or {}
                 self.raw_retrieval = raw_payload.get("raw_pdf_retrieval") or {}
+                raw_monthly = raw_payload.get("monthly_archive")
+                self.monthly_archive = raw_monthly if isinstance(raw_monthly, list) else []
                 meta = raw_payload.get("metadata")
                 self._metadata = dict(meta) if isinstance(meta, dict) else {}
                 model = raw_payload.get(self.model_key)

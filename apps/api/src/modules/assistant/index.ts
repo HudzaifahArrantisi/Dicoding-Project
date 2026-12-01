@@ -17,7 +17,7 @@ import { composeAdminFallbackReply } from "./admin-compose";
 import { understandAdminMessage, understandMitraMessage, predictMitraStocks, type ModelResult } from "./model";
 import { withinModelBudget } from "./model-budget";
 import { exactStockLogReply, historicalComparisonReply, historicalPartnerDayReply, historicalTopReply, loadExactStockLogs,
-  loadHistoricalConsumption, parseExactLogRequest, resolveAdminFollowUpMessage } from "./historical-consumption";
+  loadHistoricalConsumption, loadMonthlyHistoricalSummaries, parseExactLogRequest, resolveAdminFollowUpMessage } from "./historical-consumption";
 import { loadPartnerDailyFacts, loadPublishedAnalysisArchive } from "./archived-analysis";
 import { approvedModelContextReply, composeKnowledgeReply, knowledgeIntent, loadCompanyKnowledge, selectPublicRagMemory } from "./company-knowledge";
 import { isAssistantIdentityQuestion } from "./identity";
@@ -797,8 +797,11 @@ export const assistantModule = new Elysia({ prefix: "/assistant" })
 
     // 2. Machine Learning model daisuki.pkl
     const model: ModelResult = { ...await withinModelBudget(understandAdminMessage(effectiveMessage), 5000, emptyModel) };
+    const [monthlySummaries, archived] = await Promise.all([
+      loadMonthlyHistoricalSummaries(effectiveMessage, model.monthly_archive),
+      exactLogRequest ? Promise.resolve([]) : loadPublishedAnalysisArchive(effectiveMessage),
+    ]);
     if (!exactLogRequest) {
-      const archived = await loadPublishedAnalysisArchive(effectiveMessage);
       model.analysis_documents = [...archived, ...(model.analysis_documents ?? [])].slice(0, 8);
     }
     const binaryReady = model.retrieval_ready === true || model.raw_retrieval_ready === true || !!model.analysis_documents?.length;
@@ -853,6 +856,7 @@ export const assistantModule = new Elysia({ prefix: "/assistant" })
       model,
       knowledgeExcerpts,
       historicalDays,
+      monthlySummaries,
       partnerRecentLogs,
       companyData,
       userMessage: effectiveMessage,

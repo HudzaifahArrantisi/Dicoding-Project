@@ -3,7 +3,7 @@ import type { AdminIndexedExcerpt } from "./admin-knowledge";
 import type { ModelResult } from "./model";
 import { OFFICIAL_RETAIL_PRICES, retailPriceForProduct } from "@daisuki/shared";
 import type { HistoricalDay } from "./historical-consumption";
-import { partnerNameSimilarity } from "./worker-classifier";
+import { partnerNameSimilarity, type MonthlyArchiveEntry } from "./worker-classifier";
 
 const wibDateTimeFormatter = new Intl.DateTimeFormat("sv-SE", {
   timeZone: "Asia/Jakarta",
@@ -26,6 +26,7 @@ export interface BuildAdminPromptOptions {
   model: ModelResult;
   knowledgeExcerpts: AdminIndexedExcerpt[];
   historicalDays?: HistoricalDay[];
+  monthlySummaries?: MonthlyArchiveEntry[];
   partnerRecentLogs?: PartnerDetailedLog[];
   companyData?: { company_profile?: unknown; sop_procedures?: unknown; business_rules?: unknown } | null;
   memory?: { summary: string; recent: string };
@@ -38,6 +39,7 @@ export function buildAdminRagPrompt(options: BuildAdminPromptOptions): string {
     model,
     knowledgeExcerpts,
     historicalDays,
+    monthlySummaries = [],
     partnerRecentLogs = [],
     companyData,
     memory,
@@ -185,6 +187,9 @@ PEDOMAN UTAMA:
    - Harga normal/eceran resmi per pcs ada di FAKTA_DATABASE_REALTIME.harga_normal_per_pcs. Seblak Rp27.500; Basreng, Makaroni, dan Keripik Pisang Rp25.000. Daftar harga untuk pengguna hanya memuat nama produk dan harga normal; jangan tampilkan SKU atau kolom harga pasokan B2B. Jangan memakai dokumen lama untuk menjawab harga normal. Estimasi omzet dari log stok keluar memakai harga normal ini.
    - Jangan mengarang angka atau nomor PO yang tidak ada di fakta database.
    - Untuk tanggal historis yang ditanya, gunakan FAKTA_KONSUMSI_HARIAN bila tersedia. Jangan memakai peringkat mingguan sebagai jawaban untuk satu tanggal. Jika tidak ada fakta tanggal itu di database maupun arsip analisis, katakan angka belum tersedia.
+   - Untuk pertanyaan bulanan atau perbandingan antar bulan (misalnya "bulan Oktober", "November", "bulan lalu", "Oktober sampai November", omzet/penjualan/log/probabilitas bulanan), WAJIB gunakan \`FAKTA_ARSIP_BULANAN\` (arsip jangka panjang di dalam \`daisuki.pkl\` / Cloudflare KV yang disinkronkan dengan database live, BUKAN hanya \`snapshot_analisis_terbit_terakhir\` yang hanya mencakup 7 hari terakhir):
+     * Gunakan \`total_units_sold\`, \`total_omzet_rp\`, \`manual_log_count\`, \`restock_units\`, \`active_partners_count\`, \`products\`, dan \`top_partners\` sebagai angka nyata bulan tersebut.
+     * Untuk probabilitas stockout bulanan, baca \`probability_summary\`. Jika \`probability_summary.available === true\`, gunakan \`red_zone_regions_count\`, \`yellow_zone_regions_count\`, \`green_zone_regions_count\`, \`average_stockout_probability\`, \`peak_stockout_probability\`, \`latest_period\`, dan \`top_risk_regions\`. Jika \`probability_summary.available === false\` (misalnya belum ada snapshot analisis Naive Bayes yang diterbitkan pada bulan itu), tetap tampilkan data penjualan & omzet nyata bulan tersebut dari \`FAKTA_ARSIP_BULANAN\`, lalu jelaskan secara jujur sesuai \`probability_summary.note\` tanpa mengarang angka probabilitas.
 3. Sumber Model Machine Learning & Training (daisuki.pkl):
    - daisuki.pkl adalah model lokal Multinomial Naive Bayes untuk klasifikasi intent pesan dan prediksi prioritas risiko restock toko cabang (urgent_restock, regular_order, normal).
    - Analisis spasial wilayah menggunakan Multi-Factor Naive Bayes (Zona Merah, Kuning, Hijau) dari Data Science.
@@ -235,6 +240,15 @@ ${JSON.stringify((historicalDays ?? []).map((day) => {
     top_partners: day.partners.slice(0, 20),
   };
 }))}
+
+FAKTA_ARSIP_BULANAN:
+${JSON.stringify({
+  available_archived_months: Array.from(new Set([
+    ...(model.monthly_archive ?? []).map((m) => m.month),
+    ...monthlySummaries.map((m) => m.month),
+  ])).sort(),
+  requested_months_data: monthlySummaries,
+})}
 
 STATUS_MODEL_MACHINE_LEARNING:
 ${JSON.stringify({

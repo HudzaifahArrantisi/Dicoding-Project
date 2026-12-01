@@ -5,6 +5,44 @@ export interface WorkerClassifier {
   vocabulary: Record<string, number>;
 }
 
+export interface MonthlyArchiveEntry {
+  month: string;
+  month_label: string;
+  generated_at?: string;
+  source: string;
+  total_units_sold: number;
+  total_omzet_rp: number;
+  manual_log_count: number;
+  restock_units: number;
+  restock_log_count: number;
+  total_log_count: number;
+  active_partners_count: number;
+  products: Array<{ product_name: string; units_sold: number; omzet_rp: number }>;
+  top_partners: Array<{ partner_name: string; units_sold: number; omzet_rp: number; log_count: number }>;
+  probability_summary: {
+    available: boolean;
+    note?: string;
+    runs_count?: number;
+    latest_period?: string;
+    covered_periods?: string[];
+    red_zone_regions_count?: number;
+    yellow_zone_regions_count?: number;
+    green_zone_regions_count?: number;
+    high_risk_items_count?: number;
+    total_items_analyzed?: number;
+    average_stockout_probability?: number;
+    peak_stockout_probability?: number;
+    top_risk_regions?: Array<{
+      region: string;
+      province: string;
+      zone: string;
+      peak_stockout_probability: number;
+      average_stockout_probability: number;
+    }>;
+  };
+  excerpt?: string;
+}
+
 export interface WorkerClassifierBundle {
   format_version: 1;
   metadata: Record<string, unknown>;
@@ -14,6 +52,8 @@ export interface WorkerClassifierBundle {
   raw_retrieval: WorkerRetrieval | null;
   analysis_retrieval: WorkerRetrieval | null;
   history_days?: Record<string, string>;
+  history_months?: Record<string, string>;
+  monthly_archive?: MonthlyArchiveEntry[];
 }
 
 export interface WorkerRetrieval {

@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import type { ModelRecord } from "./context";
 import { activeArtifact, workspaceRoot } from "../../lib/analysis-artifacts";
 import { currentModelKv, sql } from "../../db/client";
-import { analysisQueryDay, predictWorkerClassifier, searchWorkerAnalysisRetrieval, searchWorkerRawRetrieval, searchWorkerRetrieval, stockRiskText, type WorkerClassifierBundle, type WorkerRetrieval } from "./worker-classifier";
+import { analysisQueryDay, predictWorkerClassifier, searchWorkerAnalysisRetrieval, searchWorkerRawRetrieval, searchWorkerRetrieval, stockRiskText, type MonthlyArchiveEntry, type WorkerClassifierBundle, type WorkerRetrieval } from "./worker-classifier";
 
 export interface ModelPrediction {
   product_id: string;
@@ -29,6 +29,7 @@ export interface ModelResult {
   documents?: Array<{ source: string; version: string; excerpt: string; score: number; visibility?: string; kind?: string; aliases?: string[] }>;
   raw_documents?: Array<{ source: string; excerpt: string; score: number }>;
   analysis_documents?: Array<{ partner_id: string; source: string; period: string; excerpt: string; score: number }>;
+  monthly_archive?: MonthlyArchiveEntry[];
   retrieval_ready?: boolean;
   raw_retrieval_ready?: boolean;
   risk_available?: boolean;
@@ -116,6 +117,7 @@ function createRemoteWorker(): Worker {
         documents: result.documents,
         raw_documents: result.raw_documents,
         analysis_documents: result.analysis_documents,
+        monthly_archive: result.monthly_archive,
         retrieval_ready: result.retrieval_ready,
         raw_retrieval_ready: result.raw_retrieval_ready,
         risk_available: result.risk_available,
@@ -172,6 +174,24 @@ export function createInlineWorker(): Worker {
         const prediction = predictWorkerClassifier(bundle.risk!, stockRiskText(record));
         return { product_id: record.product_id, label: prediction.label as ModelPrediction["label"], confidence: prediction.confidence };
       }) : [];
+      let monthlyArchive = adminAccess && Array.isArray(bundle.monthly_archive) && bundle.monthly_archive.length
+        ? bundle.monthly_archive
+        : undefined;
+      if (adminAccess && !monthlyArchive && bundle.history_months && currentModelKv()) {
+        const kv = currentModelKv()!;
+        const keys = Object.values(bundle.history_months).slice(0, 12);
+        const loaded = await Promise.all(
+          keys.map((shardKey) => kv.get(shardKey, "json") as Promise<{
+            format_version?: number;
+            monthly_summary?: MonthlyArchiveEntry;
+            monthly_archive?: MonthlyArchiveEntry;
+          } | null>),
+        );
+        const entries = loaded
+          .map((item) => (item?.format_version === 1 ? (item.monthly_summary ?? item.monthly_archive) : undefined))
+          .filter((item): item is MonthlyArchiveEntry => Boolean(item));
+        if (entries.length) monthlyArchive = entries;
+      }
       return {
         available: true,
         predictions,
@@ -180,6 +200,7 @@ export function createInlineWorker(): Worker {
         documents: message ? searchWorkerRetrieval(bundle.retrieval, message) as ModelResult["documents"] : [],
         raw_documents: adminAccess && message ? searchWorkerRawRetrieval(bundle.raw_retrieval, message) as ModelResult["raw_documents"] : [],
         analysis_documents: (partnerId || adminAccess) && message ? searchWorkerAnalysisRetrieval(analysisRetrieval, partnerId, message, adminAccess) as ModelResult["analysis_documents"] : [],
+        monthly_archive: monthlyArchive,
         retrieval_ready: !!bundle.retrieval?.documents.length,
         raw_retrieval_ready: adminAccess && !!bundle.raw_retrieval?.documents.length,
         risk_available: !!bundle.risk,
@@ -280,7 +301,7 @@ function createWorker() {
               clearTimeout(request.timer);
               workerReady = true;
               if (result.error) request.reject(new Error(result.error));
-              else request.resolve({ available: result.available, predictions: result.predictions, intent: result.intent, identity: result.identity, documents: result.documents, raw_documents: result.raw_documents, analysis_documents: result.analysis_documents, retrieval_ready: result.retrieval_ready, raw_retrieval_ready: result.raw_retrieval_ready, risk_available: result.risk_available });
+              else request.resolve({ available: result.available, predictions: result.predictions, intent: result.intent, identity: result.identity, documents: result.documents, raw_documents: result.raw_documents, analysis_documents: result.analysis_documents, monthly_archive: result.monthly_archive, retrieval_ready: result.retrieval_ready, raw_retrieval_ready: result.raw_retrieval_ready, risk_available: result.risk_available });
             }
           } catch (error) {
             console.error("[ASSISTANT] Respons worker model tidak valid", error);

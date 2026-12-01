@@ -183,3 +183,73 @@ test("prompt admin menyertakan omset hari ini, jumlah log, dan log terbaru mitra
   expect(prompt).toContain('"time_wib":"2026-12-01 19:49:38 WIB"');
   expect(prompt).toContain('"matched_partners":[{"name":"kopken cijeruk"');
 });
+
+test("prompt admin menyertakan FAKTA_ARSIP_BULANAN dari daisuki.pkl/KV untuk perbandingan Oktober dan November", () => {
+  const octNov = [
+    {
+      month: "2026-10",
+      month_label: "Oktober 2026",
+      total_units_sold: 1529,
+      total_omzet_rp: 39_182_500,
+      manual_log_count: 58,
+      restock_units: 950,
+      restock_log_count: 38,
+      total_log_count: 96,
+      active_partners_count: 5,
+      products: [{ product_name: "Seblak Jadul Instan", units_sold: 382, omzet_rp: 10_505_000 }],
+      top_partners: [],
+      probability_summary: {
+        available: false,
+        note: "Belum ada run analisis probabilitas stockout Naive Bayes yang diterbitkan pada Oktober 2026.",
+      },
+      source: "daisuki.pkl/cloudflare-kv",
+      generated_at: "2026-12-02T00:00:00Z",
+      excerpt: "Arsip Bulanan Oktober 2026",
+    },
+    {
+      month: "2026-11",
+      month_label: "November 2026",
+      total_units_sold: 23226,
+      total_omzet_rp: 594_752_500,
+      manual_log_count: 3749,
+      restock_units: 4200,
+      restock_log_count: 28,
+      total_log_count: 3777,
+      active_partners_count: 106,
+      products: [{ product_name: "Seblak Jadul Instan", units_sold: 5800, omzet_rp: 159_500_000 }],
+      top_partners: [],
+      probability_summary: {
+        available: true,
+        runs_count: 3,
+        latest_period: "2026-11-23 s/d 2026-11-29",
+        red_zone_regions_count: 19,
+        yellow_zone_regions_count: 1,
+        green_zone_regions_count: 6,
+        average_stockout_probability: 32.4,
+        peak_stockout_probability: 75.0,
+        top_risk_regions: [{
+          region: "Kota Tangerang Selatan",
+          province: "Banten",
+          zone: "ZONA_MERAH",
+          peak_stockout_probability: 75.0,
+          average_stockout_probability: 45.2,
+        }],
+      },
+      source: "daisuki.pkl/cloudflare-kv",
+      generated_at: "2026-12-02T00:00:00Z",
+      excerpt: "Arsip Bulanan November 2026",
+    },
+  ];
+  const prompt = buildAdminRagPrompt({
+    context,
+    model: { available: true, predictions: [], monthly_archive: octNov },
+    knowledgeExcerpts: [],
+    monthlySummaries: octNov,
+    userMessage: "rangkum dan totalkan perbadingan probabilitas pada bulan novemvber dan oktober",
+  });
+  expect(prompt).toContain("FAKTA_ARSIP_BULANAN:");
+  expect(prompt).toContain('"available_archived_months":["2026-10","2026-11"]');
+  expect(prompt).toContain('"total_units_sold":1529');
+  expect(prompt).toContain('"total_units_sold":23226');
+  expect(prompt).toContain('"peak_stockout_probability":75');
+});

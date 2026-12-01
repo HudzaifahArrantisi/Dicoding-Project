@@ -5,11 +5,13 @@ import {
   historicalComparisonReply,
   historicalPartnerDayReply,
   historicalTopReply,
+  loadMonthlyHistoricalSummaries,
   parseExactLogRequest,
   requestedHistoricalDays,
+  requestedHistoricalMonths,
   resolveAdminFollowUpMessage,
 } from "./historical-consumption";
-import { searchWorkerAnalysisRetrieval, type WorkerRetrieval } from "./worker-classifier";
+import { searchWorkerAnalysisRetrieval, type MonthlyArchiveEntry, type WorkerRetrieval } from "./worker-classifier";
 import { selectArchivedDocuments } from "./archived-analysis";
 
 describe("historical consumption", () => {
@@ -188,5 +190,90 @@ describe("historical consumption", () => {
     expect(requestedHistoricalDays("berapa log stok kopken cijeruk sekarang", now)).toEqual(["2026-12-01"]);
     expect(requestedHistoricalDays("log kopken cijeruk kemarin bagaimana?", now)).toEqual(["2026-11-30"]);
     expect(requestedHistoricalDays("stok kopken cijeruk sekarang berapa?", now)).toEqual([]);
+  });
+
+  it("mengenali nama bulan toleran typo, rentang bulan, dan bulan lalu untuk arsip bulanan", () => {
+    const now = new Date("2026-12-01T16:15:00Z"); // 2026-12-01 23:15 WIB
+    expect(
+      requestedHistoricalMonths("rangkum dan totalkan perbadingan probabilitas pada bulan novemvber dan oktober", now),
+    ).toEqual(["2026-10", "2026-11"]);
+    expect(
+      requestedHistoricalMonths("total omset probabilitas pada bulanoktber sampai november", now),
+    ).toEqual(["2026-10", "2026-11"]);
+    expect(requestedHistoricalMonths("bandingkan omzet bulan lalu dan bulan ini", now)).toEqual(["2026-11", "2026-12"]);
+    expect(requestedHistoricalMonths("omzet oktober sampai desember", now)).toEqual(["2026-10", "2026-11", "2026-12"]);
+    expect(requestedHistoricalMonths("laporan 2025-10 dan oktober 2026", now)).toEqual(["2025-10", "2026-10"]);
+  });
+
+  it("mengambil bulan lampau langsung dari arsip daisuki.pkl / Cloudflare KV tanpa halusinasi", async () => {
+    const now = new Date("2026-12-01T16:15:00Z");
+    const mockArchive: MonthlyArchiveEntry[] = [
+      {
+        month: "2026-10",
+        month_label: "Oktober 2026",
+        total_units_sold: 1529,
+        total_omzet_rp: 39_182_500,
+        manual_log_count: 58,
+        restock_units: 950,
+        restock_log_count: 38,
+        total_log_count: 96,
+        active_partners_count: 5,
+        products: [{ product_name: "Seblak Jadul Instan", units_sold: 382, omzet_rp: 10_505_000 }],
+        top_partners: [{ partner_name: "kopken cijeruk", units_sold: 410, omzet_rp: 10_500_000, log_count: 15 }],
+        probability_summary: {
+          available: false,
+          note: "Belum ada run analisis probabilitas stockout Naive Bayes yang diterbitkan pada Oktober 2026.",
+        },
+        source: "daisuki.pkl/cloudflare-kv",
+        generated_at: "2026-12-02T00:00:00Z",
+        excerpt: "Arsip Bulanan Oktober 2026",
+      },
+      {
+        month: "2026-11",
+        month_label: "November 2026",
+        total_units_sold: 23226,
+        total_omzet_rp: 594_752_500,
+        manual_log_count: 3749,
+        restock_units: 4200,
+        restock_log_count: 28,
+        total_log_count: 3777,
+        active_partners_count: 106,
+        products: [{ product_name: "Seblak Jadul Instan", units_sold: 5800, omzet_rp: 159_500_000 }],
+        top_partners: [{ partner_name: "Kafe Langit Tangerang", units_sold: 320, omzet_rp: 8_200_000, log_count: 42 }],
+        probability_summary: {
+          available: true,
+          runs_count: 3,
+          latest_period: "2026-11-23 s/d 2026-11-29",
+          red_zone_regions_count: 19,
+          yellow_zone_regions_count: 1,
+          green_zone_regions_count: 6,
+          average_stockout_probability: 32.4,
+          peak_stockout_probability: 75.0,
+          top_risk_regions: [{
+            region: "Kota Tangerang Selatan",
+            province: "Banten",
+            zone: "ZONA_MERAH",
+            peak_stockout_probability: 75.0,
+            average_stockout_probability: 45.2,
+          }],
+        },
+        source: "daisuki.pkl/cloudflare-kv",
+        generated_at: "2026-12-02T00:00:00Z",
+        excerpt: "Arsip Bulanan November 2026",
+      },
+    ];
+
+    const summaries = await loadMonthlyHistoricalSummaries(
+      "rangkum dan totalkan perbadingan probabilitas pada bulan novemvber dan oktober",
+      mockArchive,
+      now,
+    );
+    expect(summaries.map((m) => m.month)).toEqual(["2026-10", "2026-11"]);
+    expect(summaries[0].source).toBe("daisuki.pkl/cloudflare-kv");
+    expect(summaries[0].total_units_sold).toBe(1529);
+    expect(summaries[0].probability_summary.available).toBe(false);
+    expect(summaries[1].total_units_sold).toBe(23226);
+    expect(summaries[1].probability_summary.available).toBe(true);
+    expect(summaries[1].probability_summary.peak_stockout_probability).toBe(75.0);
   });
 });

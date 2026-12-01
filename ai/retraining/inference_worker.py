@@ -56,6 +56,8 @@ def main() -> None:
                 result["documents"] = search_knowledge(intent_classifier.retrieval, message)
                 if request.get("admin_access") is True:
                     result["raw_documents"] = search_raw_reference(intent_classifier.raw_retrieval, message)
+                    if intent_classifier.monthly_archive:
+                        result["monthly_archive"] = intent_classifier.monthly_archive
                 partner_id = request.get("partner_id")
                 admin_access = request.get("admin_access") is True
                 result["analysis_documents"] = search_partner_analysis(

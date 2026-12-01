@@ -1,6 +1,6 @@
 import { RETAIL_PRICE_OTHER, RETAIL_PRICE_SEBLAK } from "@daisuki/shared";
 import { sql } from "../../db/client";
-import { partnerNameSimilarity } from "./worker-classifier";
+import { partnerNameSimilarity, type MonthlyArchiveEntry } from "./worker-classifier";
 
 const months = ["januari", "februari", "maret", "april", "mei", "juni", "juli", "agustus", "september", "oktober", "november", "desember"];
 const monthPattern = "januari|jan|februari|feb|maret|mar|april|apr|mei|juni|jun|juli|jul|agustus|agu|september|sep|oktober|okt|november|nov|desember|des";
@@ -448,4 +448,282 @@ export function historicalComparisonReply(message: string, days: HistoricalDay[]
   const difference = second.total_units - first.total_units;
   const direction = difference > 0 ? "naik" : difference < 0 ? "turun" : "tetap";
   return `Konsumsi stok seluruh mitra pada ${first.day} adalah **${first.total_units.toLocaleString("id-ID")} pcs**, sedangkan ${second.day} **${second.total_units.toLocaleString("id-ID")} pcs**. Perubahannya ${direction} **${Math.abs(difference).toLocaleString("id-ID")} pcs** berdasarkan log stok fisik.`;
+}
+
+const MONTH_LABELS_ID = [
+  "Januari", "Februari", "Maret", "April", "Mei", "Juni",
+  "Juli", "Agustus", "September", "Oktober", "November", "Desember",
+];
+
+function levenshteinDistance(a: string, b: string): number {
+  if (a === b) return 0;
+  if (!a.length) return b.length;
+  if (!b.length) return a.length;
+  const prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    let diag = prev[0];
+    prev[0] = i;
+    for (let j = 1; j <= b.length; j++) {
+      const temp = prev[j];
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      prev[j] = Math.min(prev[j] + 1, prev[j - 1] + 1, diag + cost);
+      diag = temp;
+    }
+  }
+  return prev[b.length];
+}
+
+function matchMonthIndex(token: string): number {
+  const clean = token.toLowerCase().replace(/^bulan/, "");
+  if (!clean) return -1;
+  const exactIdx = months.findIndex((m) => m === clean || (clean.length === 3 && m.startsWith(clean)) || (clean === "ags" && m === "agustus") || (clean === "sept" && m === "september"));
+  if (exactIdx !== -1) return exactIdx;
+  if (clean.length < 5) return -1;
+  let bestIdx = -1;
+  let bestDist = 3;
+  for (let i = 0; i < months.length; i++) {
+    const dist = levenshteinDistance(clean, months[i]);
+    const maxAllowed = months[i].length >= 7 ? 2 : 1;
+    if (dist <= maxAllowed && dist < bestDist) {
+      bestDist = dist;
+      bestIdx = i;
+    }
+  }
+  return bestIdx;
+}
+
+export function requestedHistoricalMonths(message: string, now = new Date()): string[] {
+  const found = new Set<string>();
+  const lower = message.toLowerCase();
+  const [wibYearStr, wibMonthStr] = wibYmdFormatter.format(now).split("-");
+  const wibYear = Number(wibYearStr);
+  const wibMonth = Number(wibMonthStr);
+
+  // 1. Format eksplisit YYYY-MM
+  for (const match of lower.matchAll(/\b(20\d{2})-(0[1-9]|1[0-2])\b/g)) {
+    found.add(`${match[1]}-${match[2]}`);
+  }
+
+  // 2. Relatif: "bulan lalu" / "bulan kemarin" & "bulan ini"
+  if (/\bbulan\s+(?:lalu|kemarin|kemaren|sebelumnya)\b/i.test(lower)) {
+    const prevDate = new Date(Date.UTC(wibYear, wibMonth - 2, 1));
+    found.add(`${prevDate.getUTCFullYear()}-${String(prevDate.getUTCMonth() + 1).padStart(2, "0")}`);
+  }
+  if (/\bbulan\s+ini\b/i.test(lower)) {
+    found.add(`${wibYear}-${String(wibMonth).padStart(2, "0")}`);
+  }
+
+  // 3. Nama bulan Indonesia (termasuk alias & typo seperti "novemvber", "oktber", "bulanoktber")
+  const tokens = lower.match(/[a-z0-9]+/g) ?? [];
+  const detectedIndices: Array<{ year: number; month: number }> = [];
+  for (let i = 0; i < tokens.length; i++) {
+    const tok = tokens[i];
+    if (/^\d+$/.test(tok)) continue;
+    const mIdx = matchMonthIndex(tok);
+    if (mIdx === -1) continue;
+    // Cek apakah diikuti tahun eksplisit (mis. "oktober 2025")
+    const nextTok = tokens[i + 1];
+    const explicitYear = nextTok && /^20\d{2}$/.test(nextTok) ? Number(nextTok) : wibYear;
+    const ym = `${explicitYear}-${String(mIdx + 1).padStart(2, "0")}`;
+    found.add(ym);
+    detectedIndices.push({ year: explicitYear, month: mIdx + 1 });
+  }
+
+  // 4. Ekspansi rentang bulan (mis. "oktober sampai desember")
+  if (detectedIndices.length >= 2 && /\b(?:sampai|hingga|s\/d|sd)\b|-/i.test(lower)) {
+    const sorted = [...detectedIndices].sort((a, b) => a.year - b.year || a.month - b.month);
+    const start = sorted[0];
+    const end = sorted[sorted.length - 1];
+    let y = start.year;
+    let m = start.month;
+    let guard = 0;
+    while ((y < end.year || (y === end.year && m <= end.month)) && guard < 6) {
+      found.add(`${y}-${String(m).padStart(2, "0")}`);
+      m += 1;
+      if (m > 12) {
+        m = 1;
+        y += 1;
+      }
+      guard += 1;
+    }
+  }
+
+  return [...found].sort().slice(0, 6);
+}
+
+function monthRangeUtc(ym: string): { startIso: string; endIso: string; label: string } {
+  const [yStr, mStr] = ym.split("-");
+  const year = Number(yStr);
+  const month = Number(mStr);
+  const nextYear = month === 12 ? year + 1 : year;
+  const nextMonth = month === 12 ? 1 : month + 1;
+  const startIso = `${year}-${String(month).padStart(2, "0")}-01T00:00:00+07:00`;
+  const endIso = `${nextYear}-${String(nextMonth).padStart(2, "0")}-01T00:00:00+07:00`;
+  const label = `${MONTH_LABELS_ID[month - 1] ?? ym} ${year}`;
+  return { startIso, endIso, label };
+}
+
+async function loadMonthlySummaryFromDb(ym: string): Promise<MonthlyArchiveEntry> {
+  const { startIso, endIso, label } = monthRangeUtc(ym);
+  const [productRows, partnerRows, probRows] = await Promise.all([
+    sql<Array<{
+      product_name: string;
+      units_sold: number;
+      manual_logs: number;
+      restock_units: number;
+      restock_logs: number;
+      total_logs: number;
+    }>>`
+      SELECT
+        pr.name AS product_name,
+        COALESCE(SUM(GREATEST(sl.qty_before - sl.qty_after, 0))
+          FILTER (WHERE sl.source = 'manual_update' AND sl.qty_before > sl.qty_after), 0)::int AS units_sold,
+        COUNT(*) FILTER (WHERE sl.source = 'manual_update')::int AS manual_logs,
+        COALESCE(SUM(GREATEST(sl.qty_after - sl.qty_before, 0))
+          FILTER (WHERE sl.source = 'order_received' AND sl.qty_after > sl.qty_before), 0)::int AS restock_units,
+        COUNT(*) FILTER (WHERE sl.source = 'order_received')::int AS restock_logs,
+        COUNT(*)::int AS total_logs
+      FROM stock_logs sl
+      JOIN products pr ON pr.id = sl.product_id
+      WHERE sl.created_at >= ${startIso}::timestamptz AND sl.created_at < ${endIso}::timestamptz
+        AND pr.name IN ('Seblak Jadul Instan', 'Basreng Daun Jeruk', 'Makaroni Daun Jeruk', 'Keripik Pisang Rasa Coklat')
+      GROUP BY pr.name
+      ORDER BY units_sold DESC, pr.name
+    `,
+    sql<Array<{
+      partner_name: string;
+      units_sold: number;
+      omzet_rp: string;
+      log_count: number;
+    }>>`
+      SELECT
+        pa.name AS partner_name,
+        COALESCE(SUM(GREATEST(sl.qty_before - sl.qty_after, 0))
+          FILTER (WHERE sl.source = 'manual_update' AND sl.qty_before > sl.qty_after), 0)::int AS units_sold,
+        COALESCE(SUM(GREATEST(sl.qty_before - sl.qty_after, 0) *
+          CASE WHEN pr.sku = 'DSK-SB-001' THEN ${RETAIL_PRICE_SEBLAK}::bigint ELSE ${RETAIL_PRICE_OTHER}::bigint END)
+          FILTER (WHERE sl.source = 'manual_update' AND sl.qty_before > sl.qty_after), 0)::text AS omzet_rp,
+        COUNT(*)::int AS log_count
+      FROM stock_logs sl
+      JOIN partners pa ON pa.id = sl.partner_id
+      JOIN products pr ON pr.id = sl.product_id
+      WHERE sl.created_at >= ${startIso}::timestamptz AND sl.created_at < ${endIso}::timestamptz
+        AND pr.name IN ('Seblak Jadul Instan', 'Basreng Daun Jeruk', 'Makaroni Daun Jeruk', 'Keripik Pisang Rasa Coklat')
+      GROUP BY pa.id, pa.name
+      ORDER BY units_sold DESC, log_count DESC, pa.name
+    `,
+    sql<Array<{
+      start_date: string;
+      end_date: string;
+      published_at: string;
+      payload: Record<string, unknown> | null;
+    }>>`
+      SELECT ar.start_date::text AS start_date, ar.end_date::text AS end_date,
+             ar.published_at::text AS published_at, ara.payload
+      FROM analysis_runs ar
+      JOIN analysis_run_artifacts ara ON ara.run_id = ar.id
+      WHERE ar.status = 'published'
+        AND ara.file_name = 'regional_stockout_insights.json'
+        AND ara.payload IS NOT NULL
+        AND ar.start_date < ${endIso.slice(0, 10)}::date
+        AND ar.end_date >= ${startIso.slice(0, 10)}::date
+      ORDER BY ar.published_at DESC
+    `,
+  ]);
+
+  const products = [...productRows].map((row) => {
+    const units = Number(row.units_sold);
+    const price = row.product_name.toLowerCase().includes("seblak") ? RETAIL_PRICE_SEBLAK : RETAIL_PRICE_OTHER;
+    return {
+      product_name: String(row.product_name),
+      units_sold: units,
+      omzet_rp: units * price,
+    };
+  });
+  const total_units_sold = products.reduce((s, p) => s + p.units_sold, 0);
+  const total_omzet_rp = products.reduce((s, p) => s + p.omzet_rp, 0);
+  const manual_log_count = [...productRows].reduce((s, r) => s + Number(r.manual_logs), 0);
+  const restock_units = [...productRows].reduce((s, r) => s + Number(r.restock_units), 0);
+  const restock_log_count = [...productRows].reduce((s, r) => s + Number(r.restock_logs), 0);
+  const total_log_count = [...productRows].reduce((s, r) => s + Number(r.total_logs), 0);
+
+  const partnersList = [...partnerRows].map((row) => ({
+    partner_name: String(row.partner_name),
+    units_sold: Number(row.units_sold),
+    omzet_rp: Number(row.omzet_rp),
+    log_count: Number(row.log_count),
+  }));
+
+  let probability_summary: MonthlyArchiveEntry["probability_summary"] = {
+    available: false,
+    note: `Belum ada run analisis probabilitas stockout Naive Bayes yang diterbitkan pada ${label}.`,
+  };
+  if (probRows.length > 0 && probRows[0].payload) {
+    const latest = probRows[0];
+    const payload = latest.payload!;
+    const summary = (payload.summary ?? {}) as Record<string, unknown>;
+    const rankings = Array.isArray(payload.regional_rankings) ? payload.regional_rankings as Array<Record<string, unknown>> : [];
+    const avgProbs = rankings.map((r) => Number(r.average_stockout_probability ?? 0));
+    const peakProbs = rankings.map((r) => Number(r.peak_stockout_probability ?? 0));
+    probability_summary = {
+      available: true,
+      runs_count: probRows.length,
+      latest_period: `${latest.start_date} sampai ${latest.end_date}`,
+      covered_periods: [...new Set(probRows.map((r) => `${r.start_date} sampai ${r.end_date}`))],
+      red_zone_regions_count: Number(summary.red_zone_regions_count ?? 0),
+      yellow_zone_regions_count: Number(summary.yellow_zone_regions_count ?? 0),
+      green_zone_regions_count: Number(summary.green_zone_regions_count ?? 0),
+      high_risk_items_count: Number(summary.high_risk_items_count ?? 0),
+      total_items_analyzed: Number(summary.total_items_analyzed ?? 0),
+      average_stockout_probability: avgProbs.length ? Math.round((avgProbs.reduce((a, b) => a + b, 0) / avgProbs.length) * 10) / 10 : 0,
+      peak_stockout_probability: peakProbs.length ? Math.round(Math.max(...peakProbs) * 10) / 10 : 0,
+      top_risk_regions: rankings.slice(0, 5).map((r) => ({
+        region: String(r.regency_name ?? ""),
+        province: String(r.province_name ?? ""),
+        zone: String(r.regional_zone ?? ""),
+        peak_stockout_probability: Math.round(Number(r.peak_stockout_probability ?? 0) * 10) / 10,
+        average_stockout_probability: Math.round(Number(r.average_stockout_probability ?? 0) * 10) / 10,
+      })),
+    };
+  }
+
+  return {
+    month: ym,
+    month_label: label,
+    source: "neon:stock_logs+analysis_runs",
+    total_units_sold,
+    total_omzet_rp,
+    manual_log_count,
+    restock_units,
+    restock_log_count,
+    total_log_count,
+    active_partners_count: partnersList.length,
+    products,
+    top_partners: partnersList.slice(0, 10),
+    probability_summary,
+  };
+}
+
+export async function loadMonthlyHistoricalSummaries(
+  message: string,
+  modelArchive?: MonthlyArchiveEntry[],
+  now = new Date(),
+): Promise<MonthlyArchiveEntry[]> {
+  const requested = requestedHistoricalMonths(message, now);
+  if (!requested.length) return [];
+  const currentYm = wibYmdFormatter.format(now).slice(0, 7);
+  const archiveMap = new Map<string, MonthlyArchiveEntry>();
+  for (const entry of modelArchive ?? []) {
+    if (entry?.month) archiveMap.set(entry.month, entry);
+  }
+
+  return Promise.all(requested.map(async (ym) => {
+    const cached = archiveMap.get(ym);
+    // Bulan lampau yang sudah tersimpan di otak model (daisuki.pkl / Cloudflare KV) langsung dipakai tanpa scan ulang.
+    if (cached && ym < currentYm) {
+      return { ...cached, source: "daisuki.pkl/cloudflare-kv" };
+    }
+    // Bulan berjalan atau bulan yang belum ada di arsip model diambil langsung dari PostgreSQL.
+    return loadMonthlySummaryFromDb(ym);
+  }));
 }

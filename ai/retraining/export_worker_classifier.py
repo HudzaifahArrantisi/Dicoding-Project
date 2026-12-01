@@ -81,6 +81,19 @@ def main() -> None:
                 history_days[current.isoformat()] = shard_key
                 current += timedelta(days=1)
             latest_analysis = shard
+    monthly_archive = bundle.get("monthly_archive") if isinstance(bundle.get("monthly_archive"), list) else []
+    history_months: dict[str, str] = {}
+    for entry in monthly_archive:
+        ym = str(entry.get("month") or "") if isinstance(entry, dict) else ""
+        if len(ym) == 7 and ym[4] == "-":
+            month_key = f"daisuki-month-{ym}"
+            month_path = args.destination.parent / f"{month_key}.json"
+            month_path.parent.mkdir(parents=True, exist_ok=True)
+            month_path.write_text(
+                json.dumps({"format_version": 1, "monthly_summary": entry}, ensure_ascii=False, separators=(",", ":")),
+                encoding="utf-8",
+            )
+            history_months[ym] = month_key
     exported = {
         "format_version": 1,
         "metadata": bundle.get("metadata") or {},
@@ -90,6 +103,8 @@ def main() -> None:
         "raw_retrieval": export_retrieval(bundle.get("raw_pdf_retrieval") or {}),
         "analysis_retrieval": latest_analysis,
         "history_days": history_days,
+        "history_months": history_months,
+        "monthly_archive": monthly_archive,
     }
     args.destination.parent.mkdir(parents=True, exist_ok=True)
     args.destination.write_text(json.dumps(exported, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")

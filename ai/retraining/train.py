@@ -21,6 +21,7 @@ from source import build_intent_samples
 from doc_loader import RAW_DIR, MAINBRAIN_DIR, collect_mainbrain_knowledge_snippets, process_single_file, sanitize_filename, scan_and_generate_mainbrain
 from knowledge_index import build_knowledge_index, build_raw_reference_index, list_raw_references
 from analysis_index import build_analysis_index
+from monthly_archive import build_monthly_archive_from_db, merge_monthly_archive
 from csv_handoff import INPUT as CSV_HANDOFF, is_fresh_handoff, load_samples, prepare_handoff
 
 AI_ROOT = str(Path(__file__).resolve().parents[1])
@@ -308,9 +309,15 @@ def run_retraining_loop(training_source: str = "analysis") -> bool:
                 "identity_bio": IDENTITY_BIO,
             },
         }
-        for retained in ("analysis_retrieval", "raw_pdf_retrieval", "shared_summaries"):
+        for retained in ("analysis_retrieval", "raw_pdf_retrieval", "shared_summaries", "monthly_archive"):
             if retained in previous_bundle:
                 bundle[retained] = previous_bundle[retained]
+        try:
+            fresh_monthly = build_monthly_archive_from_db()
+            if fresh_monthly:
+                bundle["monthly_archive"] = merge_monthly_archive(bundle.get("monthly_archive"), fresh_monthly)
+        except Exception as monthly_error:
+            LOGGER.warning("Arsip bulanan tidak dapat diperbarui dari DB (mempertahankan arsip lama): %s", monthly_error)
         if run_id():
             historical = bundle.get("analysis_retrieval")
             for historical_id in filter(None, os.environ.get("DAISUKI_HISTORICAL_RUN_IDS", "").split(",")):

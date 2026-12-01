@@ -152,7 +152,7 @@ try {
     await python("ai/retraining/export_worker_classifier.py", [modelPath, jsonPath]);
     await finishStep();
     await beginStep("Publikasi model JSON ke Cloudflare KV");
-    for (const name of (await readdir(aiRunDir(id))).filter((entry) => /^daisuki-history-(?:[0-9a-f-]{36}-)?\d{4}-\d{2}-\d{2}\.json$/.test(entry))) {
+    for (const name of (await readdir(aiRunDir(id))).filter((entry) => /^(?:daisuki-history-(?:[0-9a-f-]{36}-)?\d{4}-\d{2}-\d{2}|daisuki-month-\d{4}-\d{2})\.json$/.test(entry))) {
       await publishKv(resolve(aiRunDir(id), name), name.slice(0, -5));
     }
     await publishKv(jsonPath);
