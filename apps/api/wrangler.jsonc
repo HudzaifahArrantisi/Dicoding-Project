@@ -9,7 +9,7 @@
     "GITHUB_ACTIONS_REPOSITORY": "HudzaifahArrantisi/Dicoding-Project",
     "LLM_BASE_URL": "https://rfngsre.abc-tunnel.us/v1",
     "LLM_ENABLED": "true",
-    "LLM_MODEL": "cmd",
+    "LLM_MODEL": "oc/big-pickle",
     "NODE_ENV": "production",
     "WEB_ORIGIN": "https://daisuki.my.id",
     "GRAPH_ORIGIN": "https://graph.daisuki.my.id"

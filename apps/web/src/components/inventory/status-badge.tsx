@@ -49,7 +49,7 @@ const orderConfig = {
   },
   dipacking: {
     label: 'Dipacking',
-    className: 'bg-order-disetujui-bg text-order-disetujui',
+    className: 'bg-indigo-50 text-indigo-800',
     Icon: PackageCheck,
   },
   dalam_pengiriman: {

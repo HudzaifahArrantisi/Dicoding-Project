@@ -187,7 +187,12 @@ type AdminTab =
   | 'data-science'
   | 'ai-insights'
   | 'chat'
-type OrderCategoryTab = 'menunggu' | 'dalam_pengiriman' | 'selesai' | 'ditolak'
+type OrderCategoryTab =
+  | 'menunggu'
+  | 'disetujui'
+  | 'dalam_pengiriman'
+  | 'selesai'
+  | 'ditolak'
 
 const adminTabLabels: Record<AdminTab, string> = {
   stocks: 'Stok cabang',
@@ -254,7 +259,7 @@ function ShipmentLogPanel({
   page: number
   query: UseQueryResult<ShipmentLogPage>
   onPageChange: (page: number) => void
-  onViewOrder: (id: string) => void
+  onViewOrder: (id: string, category: OrderCategoryTab) => void
 }) {
   const result = query.data
   const totalPages = Math.max(1, Math.ceil((result?.total ?? 0) / (result?.page_size ?? 20)))
@@ -326,7 +331,7 @@ function ShipmentLogPanel({
                       <ExternalLink className="size-3.5" aria-hidden="true" />Bukti foto
                     </a>
                   ) : null}
-                  <button type="button" onClick={() => onViewOrder(entry.id)}
+                  <button type="button" onClick={() => onViewOrder(entry.id, received ? 'selesai' : 'dalam_pengiriman')}
                     className="inline-flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-md border border-line px-3 text-xs font-semibold text-ink-900 hover:bg-paper focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900">
                     Lihat pesanan
                     <ChevronRight className="size-3.5" aria-hidden="true" />
@@ -3288,8 +3293,8 @@ function AdminDashboard() {
     },
     onSuccess: async (_data, variables) => {
       dirtyApprovalOrderIds.current.delete(variables.id)
-      toast.success('Permintaan disetujui, beralih ke tab Setelah Persetujuan')
-      setActiveOrderCategory('selesai')
+      toast.success('Permintaan disetujui, beralih ke tab Disetujui')
+      setActiveOrderCategory('disetujui')
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['admin-orders'] }),
         queryClient.invalidateQueries({ queryKey: ['admin-metrics'] }),
@@ -3594,7 +3599,7 @@ function AdminDashboard() {
               page={shipmentPage}
               query={shipmentLogs}
               onPageChange={setShipmentPage}
-              onViewOrder={(id) => handleViewOrderDetail(id, 'selesai')}
+              onViewOrder={(id, category) => handleViewOrderDetail(id, category)}
             />
           ) : null}
           {tab === 'partners' ? <PartnerManagementPanel /> : null}
@@ -5574,15 +5579,16 @@ function OrderPanel({
     () => allOrders.filter((order) => order.status === 'diproses' || order.status === 'ditunda').length,
     [allOrders],
   )
+  const approvedCount = useMemo(
+    () => allOrders.filter((order) => order.status === 'disetujui' || order.status === 'dipacking').length,
+    [allOrders],
+  )
   const shippingCount = useMemo(
     () => allOrders.filter((order) => order.status === 'dalam_pengiriman').length,
     [allOrders],
   )
   const completedCount = useMemo(
-    () =>
-      allOrders.filter((order) =>
-        ['disetujui', 'dipacking', 'selesai'].includes(order.status),
-      ).length,
+    () => allOrders.filter((order) => order.status === 'selesai').length,
     [allOrders],
   )
   const rejectedCount = useMemo(
@@ -5597,13 +5603,14 @@ function OrderPanel({
     if (activeCategory === 'menunggu') {
       return allOrders.filter((order) => order.status === 'diproses' || order.status === 'ditunda')
     }
+    if (activeCategory === 'disetujui') {
+      return allOrders.filter((order) => order.status === 'disetujui' || order.status === 'dipacking')
+    }
     if (activeCategory === 'dalam_pengiriman') {
       return allOrders.filter((order) => order.status === 'dalam_pengiriman')
     }
     if (activeCategory === 'selesai') {
-      return allOrders.filter((order) =>
-        ['disetujui', 'dipacking', 'selesai'].includes(order.status),
-      )
+      return allOrders.filter((order) => order.status === 'selesai')
     }
     return allOrders.filter((order) =>
       ['ditolak', 'dibatalkan'].includes(order.status),
@@ -5611,6 +5618,68 @@ function OrderPanel({
   }, [activeCategory, allOrders])
   const selectedOrder = allOrders.find((order) => order.id === selectedOrderId)
   const receiptOrder = allOrders.find((order) => order.id === receiptOrderId)
+
+  const categoryTabs: Array<{
+    id: OrderCategoryTab
+    label: string
+    count: number
+    Icon: LucideIcon
+    activeButton: string
+    activeIcon: string
+    activeBadge: string
+    idleBadge: string
+  }> = [
+    {
+      id: 'menunggu',
+      label: 'Menunggu Persetujuan',
+      count: pendingCount,
+      Icon: Clock,
+      activeButton: 'border border-amber-300/90 bg-amber-50/95 text-amber-950 shadow-xs',
+      activeIcon: 'text-amber-600',
+      activeBadge: 'bg-amber-500 text-white shadow-2xs',
+      idleBadge: 'bg-warn-bg text-warn border border-warn/30',
+    },
+    {
+      id: 'disetujui',
+      label: 'Disetujui',
+      count: approvedCount,
+      Icon: Package,
+      activeButton: 'border border-order-disetujui/40 bg-order-disetujui-bg text-order-disetujui shadow-xs',
+      activeIcon: 'text-order-disetujui',
+      activeBadge: 'bg-order-disetujui text-white shadow-2xs',
+      idleBadge: 'bg-order-disetujui-bg text-order-disetujui border border-order-disetujui/30',
+    },
+    {
+      id: 'dalam_pengiriman',
+      label: 'Dalam Pengiriman',
+      count: shippingCount,
+      Icon: Truck,
+      activeButton: 'border border-blue-300/90 bg-blue-50/95 text-blue-950 shadow-xs',
+      activeIcon: 'text-blue-600',
+      activeBadge: 'bg-blue-600 text-white shadow-2xs',
+      idleBadge: 'bg-order-pengiriman-bg text-order-pengiriman border border-order-pengiriman/30',
+    },
+    {
+      id: 'selesai',
+      label: 'Selesai',
+      count: completedCount,
+      Icon: CheckCircle2,
+      activeButton: 'border border-emerald-300/90 bg-emerald-50/95 text-emerald-950 shadow-xs',
+      activeIcon: 'text-emerald-600',
+      activeBadge: 'bg-emerald-600 text-white shadow-2xs',
+      idleBadge: 'bg-ok-bg text-ok border border-ok/30',
+    },
+    {
+      id: 'ditolak',
+      label: 'Ditolak',
+      count: rejectedCount,
+      Icon: XCircle,
+      activeButton: 'border border-rose-300/90 bg-rose-50/95 text-rose-950 shadow-xs',
+      activeIcon: 'text-rose-600',
+      activeBadge: 'bg-rose-600 text-white shadow-2xs',
+      idleBadge: 'bg-crit-bg text-crit border border-crit/30',
+    },
+  ]
 
   return (
     <section aria-labelledby="orders-title" className="dashboard-panel-enter space-y-5">
@@ -5624,96 +5693,37 @@ function OrderPanel({
       </div>
 
       <nav
-        className="flex max-w-full items-center gap-2 overflow-x-auto border-b border-line pb-2.5"
+        className="flex max-w-full flex-wrap items-center gap-2 border-b border-line pb-2.5"
         aria-label="Kategori status pesanan"
       >
-        <button
-          type="button"
-          onClick={() => setActiveCategory('menunggu')}
-          className={`inline-flex min-h-10 shrink-0 items-center gap-2 rounded-lg px-3.5 py-1.5 text-xs sm:text-sm font-semibold transition-all duration-200 ${activeCategory === 'menunggu'
-              ? 'border border-amber-300/90 bg-amber-50/95 text-amber-950 shadow-xs'
-              : 'border border-line/60 bg-surface text-muted hover:border-line hover:bg-paper hover:text-ink-900'
-            }`}
-        >
-          <Clock className={`size-4 ${activeCategory === 'menunggu' ? 'text-amber-600' : 'text-muted'}`} aria-hidden="true" />
-          <span>Mitra Menunggu Persetujuan</span>
-          {pendingCount > 0 ? (
-            <span
-              className={`rounded-full px-2 py-0.5 text-xs font-bold tabular-nums ${activeCategory === 'menunggu'
-                  ? 'bg-amber-500 text-white shadow-2xs'
-                  : 'bg-warn-bg text-warn border border-warn/30'
-                }`}
+        {categoryTabs.map((item) => {
+          const isActive = activeCategory === item.id
+          const TabIcon = item.Icon
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setActiveCategory(item.id)}
+              className={`inline-flex min-h-10 shrink-0 items-center gap-2 rounded-lg px-3.5 py-1.5 text-xs sm:text-sm font-semibold transition-all duration-200 cursor-pointer ${
+                isActive
+                  ? item.activeButton
+                  : 'border border-line/60 bg-surface text-muted hover:border-line hover:bg-paper hover:text-ink-900'
+              }`}
             >
-              {pendingCount}
-            </span>
-          ) : null}
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveCategory('dalam_pengiriman')}
-          className={`inline-flex min-h-10 shrink-0 items-center gap-2 rounded-lg px-3.5 py-1.5 text-xs sm:text-sm font-semibold transition-all duration-200 ${activeCategory === 'dalam_pengiriman'
-              ? 'border border-blue-300/90 bg-blue-50/95 text-blue-950 shadow-xs'
-              : 'border border-line/60 bg-surface text-muted hover:border-line hover:bg-paper hover:text-ink-900'
-            }`}
-        >
-          <Truck className={`size-4 ${activeCategory === 'dalam_pengiriman' ? 'text-blue-600' : 'text-muted'}`} aria-hidden="true" />
-          <span>Dalam Pengiriman</span>
-          {shippingCount > 0 ? (
-            <span
-              className={`rounded-full px-2 py-0.5 text-xs font-bold tabular-nums ${activeCategory === 'dalam_pengiriman'
-                  ? 'bg-blue-600 text-white shadow-2xs'
-                  : 'bg-order-pengiriman-bg text-order-pengiriman border border-order-pengiriman/30'
-                }`}
-            >
-              {shippingCount}
-            </span>
-          ) : null}
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveCategory('selesai')}
-          className={`inline-flex min-h-10 shrink-0 items-center gap-2 rounded-lg px-3.5 py-1.5 text-xs sm:text-sm font-semibold transition-all duration-200 ${activeCategory === 'selesai'
-              ? 'border border-emerald-300/90 bg-emerald-50/95 text-emerald-950 shadow-xs'
-              : 'border border-line/60 bg-surface text-muted hover:border-line hover:bg-paper hover:text-ink-900'
-            }`}
-        >
-          <CheckCircle2 className={`size-4 ${activeCategory === 'selesai' ? 'text-emerald-600' : 'text-muted'}`} aria-hidden="true" />
-          <span>Selesai / Disetujui</span>
-          {completedCount > 0 ? (
-            <span
-              className={`rounded-full px-2 py-0.5 text-xs font-bold tabular-nums ${activeCategory === 'selesai'
-                  ? 'bg-emerald-600 text-white shadow-2xs'
-                  : 'bg-ok-bg text-ok border border-ok/30'
-                }`}
-            >
-              {completedCount}
-            </span>
-          ) : null}
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveCategory('ditolak')}
-          className={`inline-flex min-h-10 shrink-0 items-center gap-2 rounded-lg px-3.5 py-1.5 text-xs sm:text-sm font-semibold transition-all duration-200 ${activeCategory === 'ditolak'
-              ? 'border border-rose-300/90 bg-rose-50/95 text-rose-950 shadow-xs'
-              : 'border border-line/60 bg-surface text-muted hover:border-line hover:bg-paper hover:text-ink-900'
-            }`}
-        >
-          <XCircle className={`size-4 ${activeCategory === 'ditolak' ? 'text-rose-600' : 'text-muted'}`} aria-hidden="true" />
-          <span>Ditolak</span>
-          {rejectedCount > 0 ? (
-            <span
-              className={`rounded-full px-2 py-0.5 text-xs font-bold tabular-nums ${activeCategory === 'ditolak'
-                  ? 'bg-rose-600 text-white shadow-2xs'
-                  : 'bg-crit-bg text-crit border border-crit/30'
-                }`}
-            >
-              {rejectedCount}
-            </span>
-          ) : null}
-        </button>
+              <TabIcon className={`size-4 ${isActive ? item.activeIcon : 'text-muted'}`} aria-hidden="true" />
+              <span>{item.label}</span>
+              {item.count > 0 ? (
+                <span
+                  className={`rounded-full px-2 py-0.5 text-xs font-bold tabular-nums ${
+                    isActive ? item.activeBadge : item.idleBadge
+                  }`}
+                >
+                  {item.count}
+                </span>
+              ) : null}
+            </button>
+          )
+        })}
       </nav>
 
       {query.isLoading ? <LoadingState label="Memuat pesanan..." /> : null}
@@ -5731,18 +5741,24 @@ function OrderPanel({
             title={
               activeCategory === 'menunggu'
                 ? 'Tidak ada pesanan menunggu persetujuan'
-                : activeCategory === 'dalam_pengiriman'
-                  ? 'Tidak ada pesanan dalam pengiriman'
-                  : activeCategory === 'selesai'
-                    ? 'Belum ada pesanan disetujui atau selesai'
-                    : 'Tidak ada pesanan yang ditolak'
+                : activeCategory === 'disetujui'
+                  ? 'Belum ada pesanan disetujui'
+                  : activeCategory === 'dalam_pengiriman'
+                    ? 'Tidak ada pesanan dalam pengiriman'
+                    : activeCategory === 'selesai'
+                      ? 'Belum ada pesanan selesai'
+                      : 'Tidak ada pesanan yang ditolak'
             }
             description={
               activeCategory === 'menunggu'
                 ? 'Semua permintaan restock dari mitra cabang telah diproses.'
-                : activeCategory === 'dalam_pengiriman'
-                  ? 'Saat ini belum ada armada logistik atau pengiriman barang yang sedang menuju cabang.'
-                  : 'Ubah kategori tab di atas untuk memeriksa daftar pesanan lainnya.'
+                : activeCategory === 'disetujui'
+                  ? 'Pesanan yang telah disetujui dan siap dikemas atau dikirim akan tampil di sini.'
+                  : activeCategory === 'dalam_pengiriman'
+                    ? 'Saat ini belum ada armada logistik atau pengiriman barang yang sedang menuju cabang.'
+                    : activeCategory === 'selesai'
+                      ? 'Pesanan yang telah diterima dan dikonfirmasi oleh mitra cabang akan tampil di sini.'
+                      : 'Ubah kategori tab di atas untuk memeriksa daftar pesanan lainnya.'
             }
           />
         </div>
@@ -7377,13 +7393,15 @@ function NotificationModal({
                               const targetCategory: OrderCategoryTab =
                                 parsed.matchedOrder?.status === 'dalam_pengiriman'
                                   ? 'dalam_pengiriman'
-                                  : parsed.matchedOrder?.status === 'selesai' ||
-                                      parsed.matchedOrder?.status === 'disetujui'
-                                    ? 'selesai'
-                                    : parsed.matchedOrder?.status === 'ditolak' ||
-                                        parsed.matchedOrder?.status === 'dibatalkan'
-                                      ? 'ditolak'
-                                      : 'menunggu'
+                                  : parsed.matchedOrder?.status === 'disetujui' ||
+                                      parsed.matchedOrder?.status === 'dipacking'
+                                    ? 'disetujui'
+                                    : parsed.matchedOrder?.status === 'selesai'
+                                      ? 'selesai'
+                                      : parsed.matchedOrder?.status === 'ditolak' ||
+                                          parsed.matchedOrder?.status === 'dibatalkan'
+                                        ? 'ditolak'
+                                        : 'menunggu'
                               closeThen(() =>
                                 onViewOrderDetail(parsed.relatedOrderId ?? '', targetCategory),
                               )

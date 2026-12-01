@@ -25,7 +25,7 @@ import {
   UserRound,
   X,
 } from 'lucide-react'
-import { getStockStatus } from '@daisuki/shared'
+import { ORDER_STATUS_LABEL, getStockStatus, type OrderStatus } from '@daisuki/shared'
 import { toast } from 'sonner'
 import {
   EmptyState, ErrorState,  LoadingState,
@@ -65,6 +65,13 @@ import { useAuth, type User } from '@/lib/auth'
 import type { MitraTour } from '@/lib/api/assistant'
 import { getFinanceSummary, type FinanceSummary } from '@/lib/api/orders'
 import type { Order, Product, StockItem, StockLog } from '@/lib/inventory-types'
+import {
+  detectOrderStatusTransition,
+  pickDefaultOrderStatusFilter,
+  statusFilterButtonClass,
+  type MitraOrderStatusFilter,
+  type OrderTrackingRedirect,
+} from '@/lib/mitra-order-tracking'
 
 export const Route = createFileRoute('/mitra')({
   validateSearch: (search: Record<string, unknown>) => ({ chat: typeof search.chat === 'string' && /^[0-9a-f-]{36}$/i.test(search.chat) ? search.chat : undefined }),
@@ -230,6 +237,38 @@ function MitraPortal() {
     enabled: user?.role === 'mitra',
   })
 
+
+  const previousOrderStatusesRef = useRef<Map<string, OrderStatus> | null>(null)
+  const consumedRedirectNonceRef = useRef(0)
+  const [orderTrackRedirect, setOrderTrackRedirect] =
+    useState<OrderTrackingRedirect | null>(null)
+
+  useEffect(() => {
+    const orders = ordersQuery.data
+    if (!orders) return
+
+    const nextMap = new Map(orders.map((order) => [order.id, order.status]))
+    const prevMap = previousOrderStatusesRef.current
+    previousOrderStatusesRef.current = nextMap
+
+    if (!prevMap) return
+
+    const transition = detectOrderStatusTransition(prevMap, orders)
+    if (!transition) return
+
+    setOrderTrackRedirect((current) => ({
+      ...transition,
+      nonce: (current?.nonce ?? 0) + 1,
+    }))
+
+    if (transition.kind === 'updated' && transition.status !== 'semua') {
+      toast.info(`Pesanan ${transition.orderNo}: ${ORDER_STATUS_LABEL[transition.status]}`)
+    }
+  }, [ordersQuery.data])
+
+  const ackOrderTrackRedirect = useCallback((nonce: number) => {
+    consumedRedirectNonceRef.current = nonce
+  }, [])
 
   const trackingNotificationCount = useMemo(
     () =>
@@ -570,6 +609,12 @@ function MitraPortal() {
             query={ordersQuery}
             availableProducts={centralProductsQuery.data ?? []}
             deliveryTourStep={deliveryTourStep}
+            trackRedirect={orderTrackRedirect}
+            hasPendingTrackRedirect={
+              orderTrackRedirect !== null &&
+              orderTrackRedirect.nonce !== consumedRedirectNonceRef.current
+            }
+            onAckTrackRedirect={ackOrderTrackRedirect}
             onOpenOrder={() => setActiveTab('order')}
             onVerify={(orderId, code) =>
               verifyDelivery.mutateAsync({ orderId, code })
@@ -1635,20 +1680,13 @@ function DeliveryTourSimulation({ step, onClose, onOpenScanner }: { step: number
   )
 }
 
-function StatusFilterClass(active: boolean, rejected = false) {
-  return `min-h-11 shrink-0 whitespace-nowrap rounded-lg border px-3 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900 ${
-    active
-      ? rejected
-        ? 'border-crit bg-crit text-white'
-        : 'border-ink-900 bg-ink-900 text-white'
-      : 'border-line bg-surface text-ink-800 hover:border-ink-700 hover:bg-paper'
-  }`
-}
-
 function OrderHistory({
   query,
   availableProducts = [],
   deliveryTourStep,
+  trackRedirect,
+  hasPendingTrackRedirect,
+  onAckTrackRedirect,
   onOpenOrder,
   onVerify,
   confirming,
@@ -1662,6 +1700,9 @@ function OrderHistory({
   query: ReturnType<typeof useQuery<Order[]>>
   availableProducts?: Product[]
   deliveryTourStep: number
+  trackRedirect: OrderTrackingRedirect | null
+  hasPendingTrackRedirect: boolean
+  onAckTrackRedirect: (nonce: number) => void
   onOpenOrder: () => void
   onVerify: (orderId: string, code: string) => Promise<unknown>
   confirming: boolean
@@ -1686,23 +1727,39 @@ function OrderHistory({
   const [receiptPhoto, setReceiptPhoto] = useState<string | null>(null)
   const [receiptPhotoError, setReceiptPhotoError] = useState('')
   const [preparingPhoto, setPreparingPhoto] = useState(false)
-  const [statusFilter, setStatusFilter] = useState<
-    | 'semua'
-    | 'ditunda'
-    | 'diproses'
-    | 'disetujui'
-    | 'dipacking'
-    | 'dalam_pengiriman'
-    | 'selesai'
-    | 'ditolak'
-  >('semua')
-  const previousTourFilter = useRef<typeof statusFilter | null>(null)
+  const [statusFilter, setStatusFilter] = useState<MitraOrderStatusFilter>(() => {
+    if (deliveryTourStep >= 0) return 'dalam_pengiriman'
+    if (hasPendingTrackRedirect && trackRedirect) return trackRedirect.status
+    return pickDefaultOrderStatusFilter(query.data ?? [])
+  })
+  const initializedFilterRef = useRef((query.data?.length ?? 0) > 0)
+  const previousTourFilter = useRef<MitraOrderStatusFilter | null>(null)
 
   const allOrders = query.data ?? []
   const hasShipment = allOrders.some((order) => order.status === 'dalam_pengiriman')
   const showDeliverySimulation = (deliveryTourStep >= 0 || simulationOpen) && !hasShipment && !query.isLoading && !query.isError
   const selectedOrder =
     allOrders.find((order) => order.id === selectedOrderId) ?? null
+
+  useEffect(() => {
+    if (deliveryTourStep >= 0) return
+    if (hasPendingTrackRedirect && trackRedirect) {
+      initializedFilterRef.current = true
+      setStatusFilter(trackRedirect.status)
+      onAckTrackRedirect(trackRedirect.nonce)
+      return
+    }
+    if (!initializedFilterRef.current && allOrders.length > 0) {
+      initializedFilterRef.current = true
+      setStatusFilter(pickDefaultOrderStatusFilter(allOrders))
+    }
+  }, [
+    allOrders,
+    deliveryTourStep,
+    hasPendingTrackRedirect,
+    onAckTrackRedirect,
+    trackRedirect,
+  ])
 
   useEffect(() => {
     if (deliveryTourStep < 0) {
@@ -1744,12 +1801,31 @@ function OrderHistory({
     }
   }
 
+  const statusCounts = useMemo(() => {
+    const counts: Record<MitraOrderStatusFilter, number> = {
+      semua: allOrders.length,
+      ditunda: 0,
+      diproses: 0,
+      disetujui: 0,
+      dipacking: 0,
+      dalam_pengiriman: 0,
+      selesai: 0,
+      ditolak: 0,
+    }
+    for (const order of allOrders) {
+      if (order.status in counts) {
+        counts[order.status as Exclude<MitraOrderStatusFilter, 'semua'>] += 1
+      }
+    }
+    return counts
+  }, [allOrders])
+
   const filteredOrders = useMemo(() => {
     if (statusFilter === 'semua') return allOrders
     return allOrders.filter((o) => o.status === statusFilter)
   }, [allOrders, statusFilter])
 
-  const orderStages: { status: typeof statusFilter; label: string }[] = [
+  const orderStages: { status: MitraOrderStatusFilter; label: string }[] = [
     { status: 'ditunda', label: 'Menunggu stok' },
     { status: 'diproses', label: 'Menunggu Persetujuan' },
     { status: 'disetujui', label: 'Disetujui' },
@@ -1839,17 +1915,25 @@ function OrderHistory({
               type="button"
               aria-pressed={statusFilter === 'semua'}
               onClick={() => setStatusFilter('semua')}
-              className={StatusFilterClass(statusFilter === 'semua')}
+              className={statusFilterButtonClass(
+                'semua',
+                statusFilter === 'semua',
+                statusCounts.semua,
+              )}
             >
-              Semua ({allOrders.length})
+              Semua ({statusCounts.semua})
             </button>
             <button
               type="button"
               aria-pressed={statusFilter === 'ditolak'}
               onClick={() => setStatusFilter('ditolak')}
-              className={StatusFilterClass(statusFilter === 'ditolak', true)}
+              className={statusFilterButtonClass(
+                'ditolak',
+                statusFilter === 'ditolak',
+                statusCounts.ditolak,
+              )}
             >
-              Ditolak ({allOrders.filter((order) => order.status === 'ditolak').length})
+              Ditolak ({statusCounts.ditolak})
             </button>
           </div>
           <div
@@ -1857,24 +1941,27 @@ function OrderHistory({
             aria-label="Alur status pesanan"
             className="grid grid-cols-1 gap-x-6 gap-y-6 sm:grid-cols-2 lg:grid-cols-3"
           >
-            {orderStages.map(({ status, label }, index) => (
-              <div key={status} className={`relative min-w-0 ${stagePositions[index]}`}>
-                <button
-                  type="button"
-                  aria-pressed={statusFilter === status}
-                  onClick={() => setStatusFilter(status)}
-                  className={`${StatusFilterClass(statusFilter === status)} w-full whitespace-normal text-center`}
-                >
-                  {label} ({allOrders.filter((order) => order.status === status).length})
-                </button>
-                {index < orderStages.length - 1 ? (
-                  <ChevronRight
-                    aria-hidden="true"
-                    className={`pointer-events-none absolute -bottom-5 left-1/2 size-4 -translate-x-1/2 rotate-90 text-muted ${stageArrows[index]}`}
-                  />
-                ) : null}
-              </div>
-            ))}
+            {orderStages.map(({ status, label }, index) => {
+              const count = statusCounts[status]
+              return (
+                <div key={status} className={`relative min-w-0 ${stagePositions[index]}`}>
+                  <button
+                    type="button"
+                    aria-pressed={statusFilter === status}
+                    onClick={() => setStatusFilter(status)}
+                    className={`${statusFilterButtonClass(status, statusFilter === status, count)} w-full whitespace-normal text-center`}
+                  >
+                    {label} ({count})
+                  </button>
+                  {index < orderStages.length - 1 ? (
+                    <ChevronRight
+                      aria-hidden="true"
+                      className={`pointer-events-none absolute -bottom-5 left-1/2 size-4 -translate-x-1/2 rotate-90 text-muted ${stageArrows[index]}`}
+                    />
+                  ) : null}
+                </div>
+              )
+            })}
           </div>
         </div>
       ) : null}
@@ -1894,6 +1981,7 @@ function OrderHistory({
             )
             const isApproved = [
               'disetujui',
+              'dipacking',
               'dalam_pengiriman',
               'selesai',
             ].includes(order.status)
@@ -2287,6 +2375,12 @@ function OrderHistory({
                   <div className="rounded-md bg-ok/10 p-3 text-sm font-medium text-ok-fg">
                     Jumlah barang disetujui admin pusat. Pesanan sedang
                     dipersiapkan untuk pengiriman.
+                  </div>
+                ) : null}
+                {selectedOrder.status === 'dipacking' ? (
+                  <div className="rounded-md border border-indigo-200 bg-indigo-50 p-3 text-sm font-medium text-indigo-900">
+                    Pesanan sedang dipacking di gudang pusat dan segera
+                    dikirim ke cabang.
                   </div>
                 ) : null}
 
