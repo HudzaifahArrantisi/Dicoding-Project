@@ -21,6 +21,7 @@ import {
 } from "@daisuki/shared";
 import { publishInventoryChange } from "../../realtime";
 import { saveBase64Image } from "../../lib/storage";
+import { getWibCalendarWeekWindow } from "./finance-week";
 
 class CentralStockConflictError extends Error {}
 function canAdminChangeStatus(from: OrderStatus, to: OrderStatus): boolean {
@@ -166,10 +167,13 @@ export const ordersModule = new Elysia({ prefix: "/orders" })
       set.status = 403; return { error: "Akses tidak diizinkan" };
     }
     const partnerId = user.role === "mitra" ? user.partnerId : null;
+    const weekWindow = getWibCalendarWeekWindow();
     const outflowRows = await db.execute<{
       partner_id: string;
       units_today: number;
       gross_today: string;
+      units_current_week: number;
+      gross_current_week: string;
       units_7d: number;
       gross_7d: string;
       gross_30d: string;
@@ -182,6 +186,11 @@ export const ordersModule = new Elysia({ prefix: "/orders" })
           CASE WHEN pr.sku = 'DSK-SB-001' THEN ${RETAIL_PRICE_SEBLAK}::bigint ELSE ${RETAIL_PRICE_OTHER}::bigint END)
           FILTER (WHERE sl.created_at >= ((now() AT TIME ZONE 'Asia/Jakarta')::date::timestamp AT TIME ZONE 'Asia/Jakarta')), 0)::text AS gross_today,
         COALESCE(SUM(sl.qty_before - sl.qty_after)
+          FILTER (WHERE sl.created_at >= ${weekWindow.startIso}::timestamptz AND sl.created_at < ${weekWindow.endExclusiveIso}::timestamptz), 0)::int AS units_current_week,
+        COALESCE(SUM((sl.qty_before - sl.qty_after) *
+          CASE WHEN pr.sku = 'DSK-SB-001' THEN ${RETAIL_PRICE_SEBLAK}::bigint ELSE ${RETAIL_PRICE_OTHER}::bigint END)
+          FILTER (WHERE sl.created_at >= ${weekWindow.startIso}::timestamptz AND sl.created_at < ${weekWindow.endExclusiveIso}::timestamptz), 0)::text AS gross_current_week,
+        COALESCE(SUM(sl.qty_before - sl.qty_after)
           FILTER (WHERE sl.created_at >= now() - interval '7 days'), 0)::int AS units_7d,
         COALESCE(SUM((sl.qty_before - sl.qty_after) *
           CASE WHEN pr.sku = 'DSK-SB-001' THEN ${RETAIL_PRICE_SEBLAK}::bigint ELSE ${RETAIL_PRICE_OTHER}::bigint END)
@@ -192,19 +201,34 @@ export const ordersModule = new Elysia({ prefix: "/orders" })
       JOIN products pr ON pr.id = sl.product_id
       WHERE sl.source = 'manual_update'
         AND sl.qty_before > sl.qty_after
-        AND sl.created_at >= now() - interval '30 days'
+        AND sl.created_at >= LEAST(now() - interval '30 days', ${weekWindow.startIso}::timestamptz)
         AND pr.sku IN ('DSK-SB-001', 'DSK-BR-002', 'DSK-MK-003', 'DSK-KP-004')
         AND (${partnerId}::uuid IS NULL OR sl.partner_id = ${partnerId}::uuid)
       GROUP BY sl.partner_id
     `);
-    const sum = (rows: Array<{ gross_today: string; gross_7d: string; gross_30d: string }>, key: "gross_today" | "gross_7d" | "gross_30d") =>
-      rows.reduce((total, item) => total + Number(item[key]), 0).toString();
+    const sum = (
+      rows: Array<{ gross_today: string; gross_current_week: string; gross_7d: string; gross_30d: string }>,
+      key: "gross_today" | "gross_current_week" | "gross_7d" | "gross_30d",
+    ) => rows.reduce((total, item) => total + Number(item[key]), 0).toString();
     return { data: {
       sales_estimate_today: sum(outflowRows, "gross_today"),
+      sales_estimate_current_week: sum(outflowRows, "gross_current_week"),
       sales_estimate_7d: sum(outflowRows, "gross_7d"),
       sales_estimate_30d: sum(outflowRows, "gross_30d"),
       stock_outflow_units_today: outflowRows.reduce((total, item) => total + Number(item.units_today), 0),
+      stock_outflow_units_current_week: outflowRows.reduce((total, item) => total + Number(item.units_current_week), 0),
       stock_outflow_units_7d: outflowRows.reduce((total, item) => total + Number(item.units_7d), 0),
+      current_week: weekWindow.week,
+      current_week_start_date: weekWindow.startDate,
+      current_week_end_date: weekWindow.endDate,
+      current_month_label: weekWindow.monthLabel,
+      stock_outflow_by_partner_current_week: user.role === "admin"
+        ? outflowRows.map((item) => ({
+            partner_id: item.partner_id,
+            gross: item.gross_current_week,
+            units: Number(item.units_current_week),
+          }))
+        : [],
       stock_outflow_by_partner_7d: user.role === "admin"
         ? outflowRows.map((item) => ({ partner_id: item.partner_id, gross_7d: item.gross_7d, units_7d: Number(item.units_7d) }))
         : [],
@@ -493,8 +517,17 @@ export const ordersModule = new Elysia({ prefix: "/orders" })
     const user = await getAuthUser(headers);
     if (!user) { set.status = 401; return { error: "Unauthorized" }; }
     if (user.role !== "mitra" || !user.partnerId) { set.status = 403; return { error: "Hanya mitra penerima yang dapat memverifikasi resi" }; }
+    let verifiedOrder:
+      | {
+          orderId: string;
+          orderNo: string;
+          partnerId: string;
+          partnerName?: string;
+          completedAt: string;
+        }
+      | null = null;
     try {
-      await db.transaction(async (tx) => {
+      verifiedOrder = await db.transaction(async (tx) => {
         const [ord] = await tx.select().from(orders).where(eq(orders.id, params.id)).for("update");
         if (!ord) throw new OrderWorkflowError(404, "Pesanan tidak ditemukan");
         if (ord.partner_id !== user.partnerId) throw new OrderWorkflowError(403, "Resi bukan milik cabang ini");
@@ -533,12 +566,33 @@ export const ordersModule = new Elysia({ prefix: "/orders" })
           title: `Mitra ${receivingPartner?.name ?? 'mitra'} sudah menerima barang ${ord.order_no}`,
           body: `Mitra memindai resi ${ord.order_no}. Barang telah diterima dan stok cabang telah diperbarui.`,
         });
+        return {
+          orderId: ord.id,
+          orderNo: ord.order_no,
+          partnerId: ord.partner_id,
+          partnerName: receivingPartner?.name,
+          completedAt: completedAt.toISOString(),
+        };
       });
     } catch (error) {
       if (error instanceof OrderWorkflowError) { set.status = error.status; return { error: error.message }; }
       throw error;
     }
-    publishInventoryChange({ partnerId: user.partnerId, topics: ["orders", "stocks", "logs", "metrics", "notifications"] });
+    publishInventoryChange({
+      partnerId: user.partnerId,
+      topics: ["orders", "stocks", "logs", "metrics", "notifications"],
+      orderUpdate: verifiedOrder
+        ? {
+            orderId: verifiedOrder.orderId,
+            orderNo: verifiedOrder.orderNo,
+            partnerId: verifiedOrder.partnerId,
+            partnerName: verifiedOrder.partnerName,
+            status: "selesai",
+            completedAt: verifiedOrder.completedAt,
+            deliveryCodeClaimedAt: verifiedOrder.completedAt,
+          }
+        : undefined,
+    });
     return { status: "ok" };
   }, { body: t.Object({ code: t.String({ minLength: 1, maxLength: 256 }) }) })
   .patch(
@@ -690,6 +744,12 @@ export const ordersModule = new Elysia({ prefix: "/orders" })
         publishInventoryChange({
           partnerId: result.partner_id,
           topics: ["orders", "metrics", "notifications"],
+          orderUpdate: {
+            orderId: result.id,
+            orderNo: result.order_no,
+            partnerId: result.partner_id,
+            status: "disetujui",
+          },
         });
         publishInventoryChange({ partnerId: null, topics: ["products"] });
 
@@ -1123,6 +1183,13 @@ export const ordersModule = new Elysia({ prefix: "/orders" })
             : targetStatus === "dalam_pengiriman"
               ? ["orders", "logs", "metrics", "notifications"]
             : ["orders", "metrics", "notifications"],
+        orderUpdate: {
+          orderId: ord.id,
+          orderNo: ord.order_no,
+          partnerId: ord.partner_id,
+          status: targetStatus,
+          completedAt: targetStatus === "selesai" ? new Date().toISOString() : undefined,
+        },
       });
       if (targetStatus === "ditolak") {
         publishInventoryChange({ partnerId: null, topics: ["products"] });

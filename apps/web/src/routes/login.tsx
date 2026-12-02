@@ -164,7 +164,7 @@ function LoginPage() {
                   <button
                     type="button"
                     onClick={() => setShowPassword((current) => !current)}
-                    className="absolute right-1 top-1 grid size-10 place-items-center rounded-md text-muted hover:bg-ink-50 hover:text-ink-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-700"
+                    className="absolute right-0.5 top-0.5 grid size-11 place-items-center rounded-md text-muted hover:bg-ink-50 hover:text-ink-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-700"
                     aria-label={
                       showPassword
                         ? 'Sembunyikan kata sandi'

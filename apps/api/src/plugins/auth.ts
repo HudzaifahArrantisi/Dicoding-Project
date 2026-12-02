@@ -7,7 +7,8 @@ import { env } from "../env";
 import { retryTransientRead } from "../lib/db-retry";
 
 const production = env.NODE_ENV === "production";
-const cookieName = production ? "__Host-daisuki_session" : "daisuki_session";
+const secureCookieName = "__Host-daisuki_session";
+const plainCookieName = "daisuki_session";
 const idleMs = { admin: 30 * 60_000, mitra: 2 * 60 * 60_000, data_science: 30 * 60_000, ai_engineer: 30 * 60_000 } as const;
 const absoluteMs = { admin: 8 * 60 * 60_000, mitra: 24 * 60 * 60_000, data_science: 8 * 60 * 60_000, ai_engineer: 8 * 60 * 60_000 } as const;
 const recentSessionTouches = new Map<string, number>();
@@ -16,16 +17,86 @@ function hashToken(token: string): string {
   return createHash("sha256").update(token).digest("hex");
 }
 
-function cookieToken(headers: Record<string, string | undefined>): string | null {
-  const raw = headers.cookie ?? headers.Cookie ?? "";
-  const value = raw.split(";").map((part) => part.trim()).find((part) => part.startsWith(`${cookieName}=`))?.slice(cookieName.length + 1);
+function isHttpsHeaders(headers?: Record<string, string | undefined>): boolean {
+  if (!headers) return false;
+  const proto = (headers["x-forwarded-proto"] ?? headers["X-Forwarded-Proto"] ?? "")
+    .split(",")[0]
+    ?.trim()
+    .toLowerCase();
+  if (proto === "https") return true;
+  if (proto === "http") return false;
+  const origin = headers.origin ?? headers.Origin ?? "";
+  if (origin.startsWith("https://")) return true;
+  if (origin.startsWith("http://")) return false;
+  const referer = headers.referer ?? headers.Referer ?? "";
+  if (referer.startsWith("https://")) return true;
+  if (referer.startsWith("http://")) return false;
+  return false;
+}
+
+export function isSecureSessionRequest(context?: {
+  request?: Request;
+  headers?: Record<string, string | undefined>;
+}): boolean {
+  if (!context || (!context.request && !context.headers)) {
+    return production;
+  }
+  const { request, headers } = context;
+  const proto = (
+    headers?.["x-forwarded-proto"] ??
+    headers?.["X-Forwarded-Proto"] ??
+    request?.headers.get("x-forwarded-proto") ??
+    ""
+  )
+    .split(",")[0]
+    ?.trim()
+    .toLowerCase();
+  if (proto === "https") return true;
+  if (proto === "http") return false;
+
+  const origin =
+    headers?.origin ?? headers?.Origin ?? request?.headers.get("origin") ?? "";
+  if (origin.startsWith("https://")) return true;
+  if (origin.startsWith("http://")) return false;
+
+  const referer =
+    headers?.referer ?? headers?.Referer ?? request?.headers.get("referer") ?? "";
+  if (referer.startsWith("https://")) return true;
+  if (referer.startsWith("http://")) return false;
+
+  if (request?.url.startsWith("https://")) return true;
+  if (request?.url.startsWith("http://")) return false;
+
+  return production;
+}
+
+function readNamedCookie(raw: string, name: string): string | null {
+  const value = raw
+    .split(";")
+    .map((part) => part.trim())
+    .find((part) => part.startsWith(`${name}=`))
+    ?.slice(name.length + 1);
   return value && /^[A-Za-z0-9_-]{43}$/.test(value) ? value : null;
 }
 
-export function sessionCookie(token: string | null): string {
-  const attributes = ["Path=/", "HttpOnly", "SameSite=Strict", ...(production ? ["Secure"] : [])];
-  if (!token) return `${cookieName}=; ${attributes.join("; ")}; Max-Age=0`;
-  return `${cookieName}=${token}; ${attributes.join("; ")}; Max-Age=86400`;
+function cookieToken(headers: Record<string, string | undefined>): string | null {
+  const raw = headers.cookie ?? headers.Cookie ?? "";
+  if (!raw) return null;
+  if (isHttpsHeaders(headers)) {
+    return readNamedCookie(raw, secureCookieName);
+  }
+  return readNamedCookie(raw, secureCookieName) ?? readNamedCookie(raw, plainCookieName);
+}
+
+export function sessionCookie(
+  token: string | null,
+  context?: { request?: Request; headers?: Record<string, string | undefined> },
+): string {
+  const secure = isSecureSessionRequest(context);
+  const name = secure ? secureCookieName : plainCookieName;
+  const attributes = ["Path=/", "HttpOnly", "SameSite=Strict", ...(secure ? ["Secure"] : [])];
+  if (!token) return `${name}=; ${attributes.join("; ")}; Max-Age=0`;
+  return `${name}=${token}; ${attributes.join("; ")}; Max-Age=86400`;
 }
 
 export interface AuthUser {

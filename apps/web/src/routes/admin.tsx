@@ -95,6 +95,11 @@ import {
   StockStatusBadge,
 } from '@/components/inventory/status-badge'
 import {
+  buildAdminOrderStatusBadges,
+  formatOrderBadgesSummary,
+  type AdminOrderStatusBadge,
+} from '@/lib/admin-order-badges'
+import {
   getAdminMetrics,
   getStocks,
   getStockRecalls,
@@ -3098,7 +3103,6 @@ function AdminDashboard() {
     },
     [chat, lastChatId, navigate],
   )
-  useInventoryEvents(user?.role === 'admin', 'admin')
   const [shipmentPage, setShipmentPage] = useState(1)
   const [search, setSearch] = useState('')
   const deferredSearch = useDeferredValue(search)
@@ -3126,6 +3130,23 @@ function AdminDashboard() {
     setSelectedOrderId(orderId)
     setTab('orders')
   }
+
+  useInventoryEvents(user?.role === 'admin', 'admin', {
+    onOrderUpdate: (event) => {
+      if (event.status !== 'selesai') return
+      const partnerLabel = event.partnerName ? ` oleh ${event.partnerName}` : ''
+      toast.success(`Pesanan ${event.orderNo} telah diterima${partnerLabel}`, {
+        description: 'Status diperbarui realtime ke tab Selesai.',
+        action: {
+          label: 'Lihat',
+          onClick: () => handleViewOrderDetail(event.orderId, 'selesai'),
+        },
+      })
+      if (selectedOrderId === event.orderId) {
+        setActiveOrderCategory('selesai')
+      }
+    },
+  })
 
   const handleNavigateToStock = (partnerName?: string) => {
     if (partnerName) {
@@ -3173,7 +3194,7 @@ function AdminDashboard() {
   const orders = useQuery<Order[]>({
     queryKey: ['admin-orders'],
     queryFn: () => getOrders(),
-    enabled: user?.role === 'admin' && tab === 'orders',
+    enabled: user?.role === 'admin',
     staleTime: Infinity,
   })
   const shipmentLogs = useQuery<ShipmentLogPage>({
@@ -3360,10 +3381,20 @@ function AdminDashboard() {
   )
   const pendingOrdersCount = useMemo(() => {
     if (orders.data) {
-      return orders.data.filter((item) => item.status === 'diproses').length
+      return orders.data.filter(
+        (item) => item.status === 'diproses' || item.status === 'ditunda',
+      ).length
     }
     return metrics.data?.pendingOrders ?? 0
   }, [orders.data, metrics.data?.pendingOrders])
+  const orderStatusBadges = useMemo(
+    () =>
+      buildAdminOrderStatusBadges({
+        orders: orders.data,
+        fallbackPendingCount: metrics.data?.pendingOrders ?? 0,
+      }),
+    [orders.data, metrics.data?.pendingOrders],
+  )
 
   if (authLoading || !user || user.role !== 'admin') {
     return (
@@ -3380,7 +3411,7 @@ function AdminDashboard() {
       <AdminSidebar
         tab={tab}
         onSelectTab={setTab}
-        pendingOrders={pendingOrdersCount}
+        orderStatusBadges={orderStatusBadges}
         userName={user.full_name}
         onLogout={() => { void logout().then(() => navigate({ to: '/login' })).catch((error) => toast.error(getErrorMessage(error))) }}
       />
@@ -3471,12 +3502,14 @@ function AdminDashboard() {
                   onClick={() => setWeeklyHistoryOpen(true)}
                   className="group min-w-0 cursor-pointer rounded-xl border border-line bg-surface shadow-xs p-4 text-left transition-colors hover:border-[#E04F33]/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900 sm:p-5"
                 >
-                  <p className="text-xs font-semibold uppercase tracking-wide text-muted sm:text-sm">Estimasi penjualan 7 hari</p>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-muted sm:text-sm">
+                    Estimasi penjualan minggu ini (Minggu {finance.data.current_week})
+                  </p>
                   <strong className="num mt-3 block break-words font-display text-3xl font-bold leading-tight tabular-nums text-ink-900 sm:text-4xl">
-                    {Number(finance.data.sales_estimate_7d).toLocaleString('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 })}
+                    {Number(finance.data.sales_estimate_current_week).toLocaleString('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 })}
                   </strong>
                   <span className="mt-2 block text-xs font-medium tabular-nums text-muted">
-                    {finance.data.stock_outflow_units_7d.toLocaleString('id-ID')} pcs keluar di seluruh mitra
+                    {finance.data.stock_outflow_units_current_week.toLocaleString('id-ID')} pcs keluar · Tanggal {Number(finance.data.current_week_start_date.slice(8))}–{Number(finance.data.current_week_end_date.slice(8))} {finance.data.current_month_label}
                   </span>
                   <span className="mt-3 inline-flex items-center gap-1 text-[11px] font-semibold text-[#E04F33]">
                     Lihat riwayat mingguan <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
@@ -3655,7 +3688,7 @@ function AdminDashboard() {
       <AdminFloatingNavbar
         tab={tab}
         onSelectTab={setTab}
-        pendingOrdersCount={pendingOrdersCount}
+        orderStatusBadges={orderStatusBadges}
       />
 
       <NotificationModal
@@ -3761,7 +3794,9 @@ function WeeklySalesHistoryModal({
               <>
                 <div className="mb-3 grid grid-cols-2 gap-3">
                   <div className="rounded-lg border border-line bg-ink-50/60 p-3">
-                    <p className="text-[11px] font-semibold text-muted">Total minggu ini (bulan berjalan)</p>
+                    <p className="text-[11px] font-semibold text-muted">
+                      {data.is_current_month ? `Total ${data.month_label} (bulan berjalan)` : `Total ${data.month_label}`}
+                    </p>
                     <strong className="num mt-1 block font-display text-lg tabular-nums text-ink-900">{currency(data.total_gross)}</strong>
                   </div>
                   <div className="rounded-lg border border-line bg-ink-50/60 p-3">
@@ -3810,11 +3845,11 @@ function WeeklySalesHistoryModal({
 function AdminFloatingNavbar({
   tab,
   onSelectTab,
-  pendingOrdersCount,
+  orderStatusBadges = [],
 }: {
   tab: AdminTab
   onSelectTab: (tab: AdminTab) => void
-  pendingOrdersCount?: number
+  orderStatusBadges?: ReadonlyArray<AdminOrderStatusBadge>
 }) {
   const [hoveredNavIndex, setHoveredNavIndex] = useState<number | null>(null)
   const activeNavIndex = adminNavTabs.findIndex((item) => item.id === tab)
@@ -3855,7 +3890,8 @@ function AdminFloatingNavbar({
 
         {adminNavTabs.map(({ id, label, shortLabel, Icon }, index) => {
           const isActive = tab === id
-          const badgeCount = id === 'orders' ? pendingOrdersCount : undefined
+          const statusBadges = id === 'orders' ? orderStatusBadges : []
+          const badgeSummary = statusBadges.length > 0 ? formatOrderBadgesSummary(statusBadges) : ''
 
           return (
             <button
@@ -3867,7 +3903,7 @@ function AdminFloatingNavbar({
                 onSelectTab(id)
               }}
               aria-current={isActive ? 'page' : undefined}
-              aria-label={label}
+              aria-label={badgeSummary ? `${label} (${badgeSummary})` : label}
               className={`group relative z-10 flex h-[52px] min-w-0 w-full flex-col items-center justify-center gap-0.5 rounded-full px-0.5 py-1 text-[9.5px] font-semibold transition-colors duration-200 ease-out active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900 sm:text-[10.5px] ${
                 isActive
                   ? 'text-white'
@@ -3883,16 +3919,27 @@ function AdminFloatingNavbar({
               <span className="max-w-full truncate leading-none tracking-tight">
                 {shortLabel}
               </span>
-              {badgeCount && badgeCount > 0 ? (
+              {statusBadges.length > 0 ? (
                 <span
-                  className={`absolute -right-0.5 top-0.5 grid min-w-4 h-4 place-items-center rounded-full px-1 text-[9px] tabular-nums font-bold shadow-xs transition-colors sm:right-0.5 sm:text-[10px] ${
-                    isActive
-                      ? 'bg-amber-400 text-ink-950 ring-1 ring-white/50'
-                      : 'bg-ink-700 text-white ring-1 ring-white'
-                  }`}
-                  aria-label={`${badgeCount} item`}
+                  className="absolute right-0 top-0.5 flex items-center gap-0.5 sm:right-0.5"
+                  aria-label={badgeSummary}
                 >
-                  {badgeCount > 99 ? '99+' : badgeCount}
+                  {statusBadges.slice(0, 2).map((badge) => (
+                    <span
+                      key={badge.id}
+                      className={`grid h-4 min-w-4 place-items-center rounded-full px-1 text-[9px] leading-none tabular-nums font-bold shadow-xs transition-colors sm:text-[10px] ${
+                        isActive ? badge.activeClass : badge.idleClass
+                      }`}
+                    >
+                      {badge.count > 99 ? '99+' : badge.count}
+                    </span>
+                  ))}
+                  {statusBadges.length > 2 ? (
+                    <span
+                      className={`size-2 rounded-full ring-1 ring-white ${statusBadges[2].dotClass}`}
+                      aria-hidden="true"
+                    />
+                  ) : null}
                 </span>
               ) : null}
             </button>
@@ -3906,13 +3953,13 @@ function AdminFloatingNavbar({
 function AdminSidebar({
   tab,
   onSelectTab,
-  pendingOrders,
+  orderStatusBadges = [],
   userName,
   onLogout,
 }: {
   tab: AdminTab
   onSelectTab: (tab: AdminTab) => void
-  pendingOrders?: number
+  orderStatusBadges?: ReadonlyArray<AdminOrderStatusBadge>
   userName: string
   onLogout: () => void
 }) {
@@ -3920,10 +3967,20 @@ function AdminSidebar({
   const [hoveredOpIndex, setHoveredOpIndex] = useState<number | null>(null)
   const [hoveredAnalysisIndex, setHoveredAnalysisIndex] = useState<number | null>(null)
 
-  const operationalNavItems = [
-    { id: 'stocks' as const, label: 'Stok cabang', Icon: Boxes },
-    { id: 'orders' as const, label: 'Persetujuan', Icon: ClipboardCheck, count: pendingOrders },
-    { id: 'shipments' as const, label: 'Log pengiriman', Icon: Truck },
+  const operationalNavItems: Array<{
+    id: 'stocks' | 'orders' | 'shipments'
+    label: string
+    Icon: LucideIcon
+    badges?: ReadonlyArray<AdminOrderStatusBadge>
+  }> = [
+    { id: 'stocks', label: 'Stok cabang', Icon: Boxes },
+    {
+      id: 'orders',
+      label: 'Persetujuan',
+      Icon: ClipboardCheck,
+      badges: orderStatusBadges,
+    },
+    { id: 'shipments', label: 'Log pengiriman', Icon: Truck },
   ]
 
   const analysisNavItems = [
@@ -4011,8 +4068,17 @@ function AdminSidebar({
                 </div>
               ) : null}
 
-              {operationalNavItems.map(({ id, label, Icon, count }, index) => {
+              {operationalNavItems.map(({ id, label, Icon, badges }, index) => {
                 const isActive = tab === id
+                const activeBadges = badges ?? []
+                const badgeSummary =
+                  activeBadges.length > 0
+                    ? formatOrderBadgesSummary(activeBadges)
+                    : ''
+                const buttonTitle = badgeSummary
+                  ? `${label} — ${badgeSummary}`
+                  : label
+
                 return (
                   <button
                     key={id}
@@ -4020,10 +4086,10 @@ function AdminSidebar({
                     onMouseEnter={() => setHoveredOpIndex(index)}
                     onClick={() => onSelectTab(id)}
                     aria-current={isActive ? 'page' : undefined}
-                    aria-label={label}
-                    title={label}
+                    aria-label={badgeSummary ? `${label} (${badgeSummary})` : label}
+                    title={buttonTitle}
                     className={`group relative z-10 flex h-11 w-full items-center rounded-xl text-sm font-semibold transition-colors duration-200 ease-out active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900 cursor-pointer ${
-                      collapsed ? 'justify-center px-0' : 'gap-3 px-3 text-left'
+                      collapsed ? 'justify-center px-0' : 'gap-2.5 px-3 text-left'
                     } ${isActive ? 'text-white' : 'text-slate-600 hover:text-ink-950'}`}
                   >
                     <Icon
@@ -4033,21 +4099,32 @@ function AdminSidebar({
                       aria-hidden="true"
                     />
                     {!collapsed ? <span className="min-w-0 flex-1 truncate">{label}</span> : null}
-                    {!collapsed && count ? (
-                      <span
-                        className={`grid min-w-5 h-5 place-items-center rounded-full px-1.5 text-xs font-bold tabular-nums shadow-xs transition-colors ${
-                          isActive
-                            ? 'bg-surface/20 text-white ring-1 ring-white/30 backdrop-blur-xs'
-                            : 'bg-ink-100 text-ink-900'
-                        }`}
-                      >
-                        {count > 99 ? '99+' : count}
+                    {!collapsed && activeBadges.length > 0 ? (
+                      <span className="flex shrink-0 items-center gap-1">
+                        {activeBadges.map((badge) => (
+                          <span
+                            key={badge.id}
+                            title={`${badge.count} ${badge.label.toLowerCase()}`}
+                            className={`grid h-5 min-w-5 place-items-center rounded-full px-1 text-[11px] font-bold leading-none tabular-nums shadow-2xs transition-colors ${
+                              isActive ? badge.activeClass : badge.idleClass
+                            }`}
+                          >
+                            {badge.count > 99 ? '99+' : badge.count}
+                          </span>
+                        ))}
                       </span>
-                    ) : collapsed && count ? (
+                    ) : collapsed && activeBadges.length > 0 ? (
                       <span
-                        className="absolute right-2.5 top-2 size-2 rounded-full bg-crit ring-2 ring-surface"
+                        className="absolute right-1.5 top-1.5 flex items-center gap-0.5"
                         aria-hidden="true"
-                      />
+                      >
+                        {activeBadges.map((badge) => (
+                          <span
+                            key={badge.id}
+                            className={`size-2 rounded-full ring-1 ring-surface ${badge.dotClass}`}
+                          />
+                        ))}
+                      </span>
                     ) : null}
                   </button>
                 )
@@ -4793,19 +4870,138 @@ function StockPanel({
   const finance = financeQuery.data
   const queryClient = useQueryClient()
   const [selectedPartnerId, setSelectedPartnerId] = useState<string | null>(null)
-  const [recallTarget, setRecallTarget] = useState<PartnerStockGroup | null>(null)
+  const [recallModalOpen, setRecallModalOpen] = useState(false)
+  const [recallPartnerId, setRecallPartnerId] = useState<string>('')
+  const [selectedRecallProductIds, setSelectedRecallProductIds] = useState<string[]>([])
   const [recallReason, setRecallReason] = useState('')
   const [confirmPartnerName, setConfirmPartnerName] = useState('')
   const recalls = useQuery<StockRecall[]>({ queryKey: ['admin-stock-recalls'], queryFn: getStockRecalls })
   const pendingRecalls = (recalls.data ?? []).filter((recall) => recall.status === 'pending')
+
+  const allPartnerStockGroups = useMemo<PartnerStockGroup[]>(() => {
+    const map = new Map<string, PartnerStockGroup>()
+    for (const item of query.data ?? []) {
+      if (!map.has(item.partner_id)) {
+        map.set(item.partner_id, {
+          partner_id: item.partner_id,
+          partner_name: item.partner_name,
+          partner_type: item.partner_type,
+          overall_status: 'aman',
+          is_stale: false,
+          items: [],
+        })
+      }
+      const group = map.get(item.partner_id)!
+      group.items.push(item)
+      if (item.is_stale) group.is_stale = true
+    }
+    return Array.from(map.values()).sort((a, b) =>
+      a.partner_name.localeCompare(b.partner_name, 'id-ID'),
+    )
+  }, [query.data])
+
+  const pendingProductIdsByPartner = useMemo(() => {
+    const map = new Map<string, Set<string>>()
+    for (const recall of pendingRecalls) {
+      let set = map.get(recall.partner_id)
+      if (!set) {
+        set = new Set<string>()
+        map.set(recall.partner_id, set)
+      }
+      for (const item of recall.items) {
+        if (item.quantity > 0) set.add(item.product_id)
+      }
+    }
+    return map
+  }, [pendingRecalls])
+
+  const recallablePartners = useMemo(
+    () =>
+      allPartnerStockGroups.filter((group) => {
+        const pendingIds = pendingProductIdsByPartner.get(group.partner_id)
+        return group.items.some(
+          (item) => item.current_qty > 0 && !pendingIds?.has(item.product_id),
+        )
+      }),
+    [allPartnerStockGroups, pendingProductIdsByPartner],
+  )
+
+  const recallTarget = useMemo(
+    () =>
+      allPartnerStockGroups.find((group) => group.partner_id === recallPartnerId) ??
+      null,
+    [allPartnerStockGroups, recallPartnerId],
+  )
+
+  const recallTargetPendingIds = useMemo(
+    () =>
+      recallTarget
+        ? (pendingProductIdsByPartner.get(recallTarget.partner_id) ?? new Set<string>())
+        : new Set<string>(),
+    [pendingProductIdsByPartner, recallTarget],
+  )
+
+  const recallTargetEligibleItems = useMemo(
+    () =>
+      (recallTarget?.items ?? []).filter(
+        (item) => item.current_qty > 0 && !recallTargetPendingIds.has(item.product_id),
+      ),
+    [recallTarget, recallTargetPendingIds],
+  )
+
+  const openRecallModal = (targetPartnerId?: string) => {
+    const fallbackPartnerId =
+      targetPartnerId ?? recallablePartners.at(0)?.partner_id ?? ''
+    const group =
+      allPartnerStockGroups.find((g) => g.partner_id === fallbackPartnerId) ?? null
+    const pendingIds = group
+      ? pendingProductIdsByPartner.get(group.partner_id)
+      : undefined
+    const defaultSelected = (group?.items ?? [])
+      .filter((item) => item.current_qty > 0 && !pendingIds?.has(item.product_id))
+      .map((item) => item.product_id)
+    setRecallPartnerId(fallbackPartnerId)
+    setSelectedRecallProductIds(defaultSelected)
+    setRecallReason('')
+    setConfirmPartnerName('')
+    setRecallModalOpen(true)
+  }
+
+  const handleRecallPartnerChange = (nextPartnerId: string) => {
+    setRecallPartnerId(nextPartnerId)
+    setConfirmPartnerName('')
+    const group =
+      allPartnerStockGroups.find((g) => g.partner_id === nextPartnerId) ?? null
+    const pendingIds = group
+      ? pendingProductIdsByPartner.get(group.partner_id)
+      : undefined
+    setSelectedRecallProductIds(
+      (group?.items ?? [])
+        .filter((item) => item.current_qty > 0 && !pendingIds?.has(item.product_id))
+        .map((item) => item.product_id),
+    )
+  }
+
   const createRecall = useMutation({
-    mutationFn: () => createStockRecall(
-      recallTarget!.partner_id,
-      recallReason.trim(),
-      recallTarget!.items.map((item) => ({ product_id: item.product_id, current_qty: item.current_qty })),
-    ),
+    mutationFn: () => {
+      const target = recallTarget!
+      const selectedItems = target.items.filter((item) =>
+        selectedRecallProductIds.includes(item.product_id),
+      )
+      return createStockRecall(
+        target.partner_id,
+        recallReason.trim(),
+        selectedItems.map((item) => ({
+          product_id: item.product_id,
+          current_qty: item.current_qty,
+        })),
+        selectedItems.map((item) => item.product_id),
+      )
+    },
     onSuccess: async (result) => {
-      setRecallTarget(null)
+      setRecallModalOpen(false)
+      setRecallPartnerId('')
+      setSelectedRecallProductIds([])
       setRecallReason('')
       setConfirmPartnerName('')
       await Promise.all([
@@ -4813,7 +5009,9 @@ function StockPanel({
         queryClient.invalidateQueries({ queryKey: ['admin-stock-recalls'] }),
         queryClient.invalidateQueries({ queryKey: ['admin-metrics'] }),
       ])
-      toast.success(`${result.total.toLocaleString('id-ID')} pcs dicatat untuk penarikan`)
+      toast.success(
+        `${result.total.toLocaleString('id-ID')} pcs (${result.count ?? 0} kategori) ditarik ke 0 pcs. Peringatan penjemputan telah dikirim ke mitra.`,
+      )
     },
     onError: (error) => {
       void queryClient.invalidateQueries({ queryKey: ['admin-stocks'] })
@@ -4978,8 +5176,8 @@ function StockPanel({
   }
 
   const branchGross = useMemo(
-    () => new Map((finance?.stock_outflow_by_partner_7d ?? []).map((item) => [item.partner_id, item])),
-    [finance?.stock_outflow_by_partner_7d],
+    () => new Map((finance?.stock_outflow_by_partner_current_week ?? []).map((item) => [item.partner_id, item])),
+    [finance?.stock_outflow_by_partner_current_week],
   )
 
   const branchGroups = useMemo<PartnerStockGroup[]>(() => {
@@ -5014,7 +5212,7 @@ function StockPanel({
         overall_status,
       }
     }).sort((a, b) =>
-      Number(branchGross.get(b.partner_id)?.gross_7d ?? 0) - Number(branchGross.get(a.partner_id)?.gross_7d ?? 0)
+      Number(branchGross.get(b.partner_id)?.gross ?? 0) - Number(branchGross.get(a.partner_id)?.gross ?? 0)
       || a.partner_name.localeCompare(b.partner_name, 'id-ID'),
     )
   }, [rows, branchGross])
@@ -5288,6 +5486,9 @@ function StockPanel({
         <section className="dashboard-surface overflow-hidden" aria-labelledby="pending-recalls-title">
           <div className="border-b border-line p-4">
             <h2 id="pending-recalls-title" className="text-lg font-semibold text-ink-900">Menunggu penjemputan barang</h2>
+            <p className="mt-0.5 text-xs text-muted">
+              Stok cabang untuk kategori berikut sudah dinolkan dan tidak menambah stok gudang pusat. Tandai selesai setelah tim Daisuki mengambil stok fisik di lokasi mitra.
+            </p>
           </div>
           <div className="divide-y divide-line">
             {pendingRecalls.map((recall) => (
@@ -5329,16 +5530,27 @@ function StockPanel({
         aria-labelledby="stocks-title"
       >
         <div className="border-b border-line p-4">
-          <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
-            <h2
-              id="stocks-title"
-              className="text-lg font-semibold text-ink-900"
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2
+                id="stocks-title"
+                className="text-lg font-semibold text-ink-900"
+              >
+                Stok cabang mitra
+              </h2>
+              <span className="text-xs text-muted">
+                {branchGroups.length} cabang · {finance ? `Urut omzet kotor minggu ini (Minggu ${finance.current_week})` : 'Data omzet sedang dimuat'}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => openRecallModal()}
+              disabled={recallablePartners.length === 0}
+              className="inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-md border border-crit/35 bg-crit-bg/60 px-3.5 text-xs font-semibold text-crit-fg transition-colors hover:bg-crit-bg disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-crit cursor-pointer"
             >
-              Stok cabang mitra
-            </h2>
-            <span className="text-xs text-muted">
-              {branchGroups.length} cabang · {finance ? 'Urut omzet kotor 7 hari' : 'Data omzet sedang dimuat'}
-            </span>
+              <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
+              <span>Tarik stok mitra</span>
+            </button>
           </div>
           <div className="mt-4 grid gap-3 md:grid-cols-[1fr_220px_180px]">
             <label className="relative">
@@ -5430,13 +5642,13 @@ function StockPanel({
 
                 <div className="flex min-w-0 items-center justify-between gap-3 sm:shrink-0 sm:justify-end">
                   <div className="min-w-0 sm:text-right">
-                    <p className="text-[11px] text-muted">Omzet kotor 7 hari</p>
+                    <p className="text-[11px] text-muted">Omzet kotor minggu ini</p>
                     {finance ? (
                       <>
                         <p className="num font-display text-sm font-semibold tabular-nums text-ink-900">
-                          {Number(branchGross.get(group.partner_id)?.gross_7d ?? 0).toLocaleString('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 })}
+                          {Number(branchGross.get(group.partner_id)?.gross ?? 0).toLocaleString('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 })}
                         </p>
-                        <p className="num text-[11px] tabular-nums text-muted">{Number(branchGross.get(group.partner_id)?.units_7d ?? 0).toLocaleString('id-ID')} pcs keluar</p>
+                        <p className="num text-[11px] tabular-nums text-muted">{Number(branchGross.get(group.partner_id)?.units ?? 0).toLocaleString('id-ID')} pcs keluar</p>
                       </>
                     ) : <p className="text-xs text-muted">{financeQuery.isError ? 'Belum tersedia' : 'Memuat...'}</p>}
                   </div>
@@ -5469,46 +5681,250 @@ function StockPanel({
         onOpenChange={(open) => {
           if (!open) setSelectedPartnerId(null)
         }}
-        onRecall={pendingRecalls.some((recall) => recall.partner_id === selectedGroup?.partner_id) ? undefined : () => {
-          setRecallTarget(selectedGroup)
-          setSelectedPartnerId(null)
-        }}
-      />
-      <Dialog.Root open={recallTarget !== null} onOpenChange={(open) => {
-        if (!open && !createRecall.isPending) {
-          setRecallTarget(null)
-          setRecallReason('')
-          setConfirmPartnerName('')
+        onRecall={
+          selectedGroup &&
+          selectedGroup.items.some(
+            (item) =>
+              item.current_qty > 0 &&
+              !pendingProductIdsByPartner
+                .get(selectedGroup.partner_id)
+                ?.has(item.product_id),
+          )
+            ? () => {
+                openRecallModal(selectedGroup.partner_id)
+                setSelectedPartnerId(null)
+              }
+            : undefined
         }
-      }}>
+      />
+      <Dialog.Root
+        open={recallModalOpen}
+        onOpenChange={(open) => {
+          if (!open && !createRecall.isPending) {
+            setRecallModalOpen(false)
+            setRecallPartnerId('')
+            setSelectedRecallProductIds([])
+            setRecallReason('')
+            setConfirmPartnerName('')
+          }
+        }}
+      >
         <Dialog.Portal>
           <Dialog.Overlay className="fixed inset-0 z-50 bg-ink-900/60" />
           <Dialog.Content className="fixed left-1/2 top-1/2 z-50 max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-xl bg-surface p-5 shadow-2xl focus:outline-none sm:p-6">
-            <Dialog.Title className="font-display text-lg font-semibold text-ink-900">Catat penarikan stok mitra</Dialog.Title>
-            <Dialog.Description className="mt-2 text-sm leading-6 text-ink-700">
-              Stok {recallTarget?.partner_name} akan dicatat 0 pcs. Tim Daisuki perlu menjemput barang berikut.
+            <Dialog.Title className="font-display text-lg font-semibold text-ink-900">
+              Penarikan stok gudang mitra
+            </Dialog.Title>
+            <Dialog.Description className="mt-1.5 text-sm leading-6 text-ink-700">
+              Pilih mitra dan kategori produk yang akan ditarik ke <strong>0 pcs</strong>. Halaman mitra akan menerima peringatan penarikan, stok gudang pusat <strong>tidak bertambah</strong>, dan tim Daisuki akan menjemput stok fisik langsung ke lokasi mitra.
             </Dialog.Description>
-            <div className="mt-4 divide-y divide-line rounded-md border border-line">
-              {recallTarget?.items.map((item) => (
-                <div key={item.product_id} className="flex justify-between gap-3 px-3 py-2 text-sm">
-                  <span className="text-ink-800">{item.product_name}</span>
-                  <strong className="shrink-0 tabular-nums text-ink-900">{item.current_qty.toLocaleString('id-ID')} pcs</strong>
-                </div>
-              ))}
+
+            <div className="mt-4">
+              <label
+                className="block text-sm font-semibold text-ink-900"
+                htmlFor="stock-recall-partner"
+              >
+                Pilih mitra cabang
+              </label>
+              <select
+                id="stock-recall-partner"
+                value={recallPartnerId}
+                onChange={(event) => handleRecallPartnerChange(event.target.value)}
+                disabled={createRecall.isPending}
+                className="mt-1 min-h-11 w-full rounded-md border border-line bg-surface px-3 text-sm font-medium text-ink-900 focus-visible:outline-2 focus-visible:outline-ink-900"
+              >
+                {recallablePartners.length === 0 ? (
+                  <option value="">Tidak ada mitra dengan stok tersedia</option>
+                ) : (
+                  recallablePartners.map((group) => {
+                    const pendingIds = pendingProductIdsByPartner.get(group.partner_id)
+                    const totalAvail = group.items
+                      .filter(
+                        (item) =>
+                          item.current_qty > 0 && !pendingIds?.has(item.product_id),
+                      )
+                      .reduce((sum, item) => sum + item.current_qty, 0)
+                    return (
+                      <option key={group.partner_id} value={group.partner_id}>
+                        {group.partner_name} ({totalAvail.toLocaleString('id-ID')} pcs tersedia)
+                      </option>
+                    )
+                  })
+                )}
+              </select>
             </div>
-            <label className="mt-4 block text-sm font-semibold text-ink-900" htmlFor="stock-recall-reason">Alasan penarikan</label>
-            <textarea id="stock-recall-reason" value={recallReason} onChange={(event) => setRecallReason(event.target.value)}
-              maxLength={500} rows={3} placeholder="Contoh: produk tidak terjual selama satu bulan"
-              className="mt-1 w-full rounded-md border border-line p-3 text-base text-ink-900 focus-visible:outline-2 focus-visible:outline-ink-900" />
-            <label className="mt-3 block text-sm font-semibold text-ink-900" htmlFor="stock-recall-confirm">Ketik nama mitra untuk konfirmasi</label>
-            <input id="stock-recall-confirm" value={confirmPartnerName} onChange={(event) => setConfirmPartnerName(event.target.value)}
-              className="mt-1 min-h-11 w-full rounded-md border border-line px-3 text-base text-ink-900 focus-visible:outline-2 focus-visible:outline-ink-900" />
+
+            {recallTarget ? (
+              <div className="mt-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-sm font-semibold text-ink-900">
+                    Kategori produk yang ditarik
+                  </span>
+                  <div className="flex items-center gap-2 text-xs">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSelectedRecallProductIds(
+                          recallTargetEligibleItems.map((item) => item.product_id),
+                        )
+                      }
+                      disabled={
+                        recallTargetEligibleItems.length === 0 ||
+                        selectedRecallProductIds.length === recallTargetEligibleItems.length
+                      }
+                      className="font-semibold text-ink-900 underline underline-offset-2 hover:text-ume disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+                    >
+                      Pilih semua ({recallTargetEligibleItems.length})
+                    </button>
+                    <span className="text-line" aria-hidden="true">|</span>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedRecallProductIds([])}
+                      disabled={selectedRecallProductIds.length === 0}
+                      className="font-semibold text-muted underline underline-offset-2 hover:text-ink-900 disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+                    >
+                      Hapus pilihan
+                    </button>
+                  </div>
+                </div>
+
+                <div className="mt-2 divide-y divide-line rounded-md border border-line">
+                  {recallTarget.items.map((item) => {
+                    const isPendingPickup = recallTargetPendingIds.has(item.product_id)
+                    const isDisabled = item.current_qty <= 0 || isPendingPickup
+                    const isChecked = selectedRecallProductIds.includes(item.product_id)
+                    return (
+                      <label
+                        key={item.product_id}
+                        className={`flex items-center justify-between gap-3 px-3 py-2.5 text-sm ${
+                          isDisabled
+                            ? 'cursor-not-allowed bg-paper/60 opacity-60'
+                            : 'cursor-pointer hover:bg-paper/70'
+                        }`}
+                      >
+                        <span className="flex min-w-0 items-center gap-2.5">
+                          <input
+                            type="checkbox"
+                            checked={isChecked}
+                            disabled={isDisabled || createRecall.isPending}
+                            onChange={(event) => {
+                              const checked = event.target.checked
+                              setSelectedRecallProductIds((current) =>
+                                checked
+                                  ? Array.from(new Set([...current, item.product_id]))
+                                  : current.filter((id) => id !== item.product_id),
+                              )
+                            }}
+                            className="size-4 rounded border-line accent-crit"
+                          />
+                          <span className="truncate font-medium text-ink-900">
+                            {item.product_name}
+                          </span>
+                        </span>
+                        <span className="flex shrink-0 items-center gap-2">
+                          {isPendingPickup ? (
+                            <span className="rounded-full bg-warn-bg px-2 py-0.5 text-[11px] font-semibold text-warn-fg">
+                              Menunggu jemput
+                            </span>
+                          ) : null}
+                          <strong className="tabular-nums text-ink-900">
+                            {item.current_qty.toLocaleString('id-ID')} pcs
+                          </strong>
+                        </span>
+                      </label>
+                    )
+                  })}
+                </div>
+
+                <div className="mt-2.5 flex items-center justify-between rounded-md bg-crit-bg/50 px-3 py-2 text-xs text-crit-fg">
+                  <span>
+                    {selectedRecallProductIds.length === recallTargetEligibleItems.length &&
+                    recallTargetEligibleItems.length > 0
+                      ? `Seluruh stok aktif (${selectedRecallProductIds.length} kategori) akan ditarik ke 0 pcs`
+                      : `${selectedRecallProductIds.length} dari ${recallTargetEligibleItems.length} kategori aktif dipilih`}
+                  </span>
+                  <strong className="tabular-nums">
+                    {recallTarget.items
+                      .filter((item) => selectedRecallProductIds.includes(item.product_id))
+                      .reduce((sum, item) => sum + item.current_qty, 0)
+                      .toLocaleString('id-ID')}{' '}
+                    pcs
+                  </strong>
+                </div>
+              </div>
+            ) : null}
+
+            <div className="mt-4">
+              <label
+                className="block text-sm font-semibold text-ink-900"
+                htmlFor="stock-recall-reason"
+              >
+                Alasan penarikan
+              </label>
+              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                {[
+                  'Barang agak lama tidak terjual di cabang',
+                  'Rotasi stok dan evaluasi display cabang',
+                ].map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => setRecallReason(preset)}
+                    className="rounded-full border border-line bg-paper px-2.5 py-1 text-xs font-medium text-ink-700 hover:border-ink-900/30 hover:text-ink-900 cursor-pointer"
+                  >
+                    {preset}
+                  </button>
+                ))}
+              </div>
+              <textarea
+                id="stock-recall-reason"
+                value={recallReason}
+                onChange={(event) => setRecallReason(event.target.value)}
+                maxLength={500}
+                rows={3}
+                placeholder="Contoh: produk agak lama tidak terjual di cabang"
+                className="mt-2 w-full rounded-md border border-line p-3 text-base text-ink-900 focus-visible:outline-2 focus-visible:outline-ink-900"
+              />
+            </div>
+
+            <label
+              className="mt-3 block text-sm font-semibold text-ink-900"
+              htmlFor="stock-recall-confirm"
+            >
+              Ketik nama mitra <span className="font-mono text-crit-fg">{recallTarget?.partner_name}</span> untuk konfirmasi
+            </label>
+            <input
+              id="stock-recall-confirm"
+              value={confirmPartnerName}
+              onChange={(event) => setConfirmPartnerName(event.target.value)}
+              placeholder={recallTarget?.partner_name ?? ''}
+              className="mt-1 min-h-11 w-full rounded-md border border-line px-3 text-base text-ink-900 focus-visible:outline-2 focus-visible:outline-ink-900"
+            />
             <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-              <Dialog.Close asChild><button type="button" disabled={createRecall.isPending} className="min-h-11 rounded-md border border-line px-4 text-sm font-semibold text-ink-900">Batal</button></Dialog.Close>
-              <button type="button" onClick={() => createRecall.mutate()}
-                disabled={createRecall.isPending || recallReason.trim().length < 10 || confirmPartnerName.trim() !== recallTarget?.partner_name}
-                className="min-h-11 rounded-md bg-crit px-4 text-sm font-semibold text-white hover:bg-crit-fg disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-crit">
-                {createRecall.isPending ? 'Menyimpan...' : 'Catat stok 0 dan buat daftar penjemputan'}
+              <Dialog.Close asChild>
+                <button
+                  type="button"
+                  disabled={createRecall.isPending}
+                  className="min-h-11 rounded-md border border-line px-4 text-sm font-semibold text-ink-900 cursor-pointer"
+                >
+                  Batal
+                </button>
+              </Dialog.Close>
+              <button
+                type="button"
+                onClick={() => createRecall.mutate()}
+                disabled={
+                  createRecall.isPending ||
+                  !recallTarget ||
+                  selectedRecallProductIds.length === 0 ||
+                  recallReason.trim().length < 10 ||
+                  confirmPartnerName.trim() !== recallTarget.partner_name
+                }
+                className="min-h-11 rounded-md bg-crit px-4 text-sm font-semibold text-white hover:bg-crit-fg disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-crit cursor-pointer"
+              >
+                {createRecall.isPending
+                  ? 'Memproses penarikan...'
+                  : 'Tarik stok ke 0 & jadwalkan penjemputan'}
               </button>
             </div>
           </Dialog.Content>

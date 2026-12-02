@@ -62,16 +62,24 @@ function isAllowedOrigin(origin?: string | null): boolean {
     if (
       hostname === "localhost" ||
       hostname === "127.0.0.1" ||
-      hostname === "0.0.0.0"
+      hostname === "0.0.0.0" ||
+      hostname === "::1" ||
+      hostname === "[::1]"
     ) {
       return true;
     }
 
-    // 3. Local Area Network (Private IPv4)
+    // 3. Local Area Network (Private IPv4, Link-Local, CGNAT/Tailscale, & mDNS/LAN hostnames)
     if (
       /^192\.168\.\d{1,3}\.\d{1,3}$/.test(hostname) ||
       /^10\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(hostname) ||
-      /^172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}$/.test(hostname)
+      /^172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}$/.test(hostname) ||
+      /^169\.254\.\d{1,3}\.\d{1,3}$/.test(hostname) ||
+      /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d{1,3}\.\d{1,3}$/.test(hostname) ||
+      hostname.endsWith(".local") ||
+      hostname.endsWith(".lan") ||
+      hostname.endsWith(".home.arpa") ||
+      !hostname.includes(".")
     ) {
       return true;
     }

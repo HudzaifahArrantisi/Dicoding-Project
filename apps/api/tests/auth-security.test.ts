@@ -19,4 +19,24 @@ describe("session boundary", () => {
     expect(cookie).toContain("SameSite=Strict");
     expect(cookie).toContain("Path=/");
   });
+
+  it("uses plain HTTP session cookie on local network HTTP requests", () => {
+    const req = new Request("http://127.0.0.1:3001/auth/login", {
+      headers: { origin: "http://192.168.1.25:3000" },
+    });
+    const cookie = sessionCookie("a".repeat(43), { request: req });
+    expect(cookie.startsWith("daisuki_session=")).toBe(true);
+    expect(cookie).not.toContain("Secure");
+    expect(cookie).toContain("HttpOnly");
+  });
+
+  it("uses __Host- Secure session cookie on HTTPS requests", () => {
+    const req = new Request("https://api.daisuki.my.id/v1/auth/login", {
+      headers: { origin: "https://daisuki.my.id", "x-forwarded-proto": "https" },
+    });
+    const cookie = sessionCookie("a".repeat(43), { request: req });
+    expect(cookie.startsWith("__Host-daisuki_session=")).toBe(true);
+    expect(cookie).toContain("Secure");
+    expect(cookie).toContain("HttpOnly");
+  });
 });

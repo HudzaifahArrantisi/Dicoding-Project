@@ -17,20 +17,42 @@
 
 import { app } from "./app";
 import { createScheduledAnalysisDraft, remindPendingAnalysisRuns } from "./lib/analysis-runs";
-import { withRequestDatabase, type ModelKv } from "./db/client";
+import { withRequestDatabase, type ModelKv, type RealtimeHubStub } from "./db/client";
+import { InventoryRealtimeHub } from "./realtime";
+
+export { InventoryRealtimeHub };
 
 /**
- * Bentuk minimal ScheduledController.
+ * Bentuk minimal ScheduledController & DurableObjectNamespace.
  *
  * @cloudflare/workers-types belum dipasang, dan menambahkannya mengubah tipe
- * global untuk seluruh proyek. Tipe lokal ini cukup untuk satu properti yang
+ * global untuk seluruh proyek. Tipe lokal ini cukup untuk properti yang
  * benar-benar dipakai.
  */
 type ScheduledController = { cron: string; scheduledTime: number };
+type ExecutionContextLike = { waitUntil(promise: Promise<unknown>): void };
+type DurableObjectNamespaceLike = {
+  idFromName(name: string): unknown;
+  get(id: unknown): RealtimeHubStub;
+};
+type WorkerEnv = {
+  DAISUKI_MODEL?: ModelKv;
+  INVENTORY_REALTIME?: DurableObjectNamespaceLike;
+};
+
+function getRealtimeHubStub(env: WorkerEnv): RealtimeHubStub | undefined {
+  if (!env.INVENTORY_REALTIME) return undefined;
+  return env.INVENTORY_REALTIME.get(env.INVENTORY_REALTIME.idFromName("global"));
+}
 
 export default {
-  fetch(request: Request, env: { DAISUKI_MODEL?: ModelKv }): Promise<Response> {
-    return withRequestDatabase(async () => app.fetch(request), env.DAISUKI_MODEL);
+  fetch(request: Request, env: WorkerEnv, ctx?: ExecutionContextLike): Promise<Response> {
+    const realtimeHub = getRealtimeHubStub(env);
+    return withRequestDatabase(async () => app.fetch(request), {
+      modelKv: env.DAISUKI_MODEL,
+      realtimeHub,
+      waitUntil: ctx?.waitUntil ? (promise) => ctx.waitUntil(promise) : undefined,
+    });
   },
 
   /**
@@ -44,14 +66,22 @@ export default {
    *   05.00 WIB Senin  -> 22.00 UTC Minggu
    *   09.00 WIB harian -> 02.00 UTC
    */
-  async scheduled(controller: ScheduledController, env: { DAISUKI_MODEL?: ModelKv }): Promise<void> {
+  async scheduled(controller: ScheduledController, env: WorkerEnv, ctx?: ExecutionContextLike): Promise<void> {
     const isReminder = controller.cron.startsWith("0 2 ");
     const job = isReminder ? "analysis-pending-reminder" : "weekly-analysis-draft";
+    const realtimeHub = getRealtimeHubStub(env);
     try {
-      await withRequestDatabase(async () => {
-        if (isReminder) await remindPendingAnalysisRuns();
-        else await createScheduledAnalysisDraft();
-      }, env.DAISUKI_MODEL);
+      await withRequestDatabase(
+        async () => {
+          if (isReminder) await remindPendingAnalysisRuns();
+          else await createScheduledAnalysisDraft();
+        },
+        {
+          modelKv: env.DAISUKI_MODEL,
+          realtimeHub,
+          waitUntil: ctx?.waitUntil ? (promise) => ctx.waitUntil(promise) : undefined,
+        },
+      );
       console.log(`[CRON] ${job} selesai`);
     } catch (error) {
       console.error(`[CRON] ${job} gagal:`, error instanceof Error ? error.message : error);

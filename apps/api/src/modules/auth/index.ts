@@ -114,7 +114,7 @@ export const authModule = new Elysia({ prefix: "/auth" }).post(
     }
 
     const token = await createSession(user.id, user.role);
-    set.headers["Set-Cookie"] = sessionCookie(token);
+    set.headers["Set-Cookie"] = sessionCookie(token, { request });
     return { status: "ok" };
   },
   {
@@ -123,10 +123,10 @@ export const authModule = new Elysia({ prefix: "/auth" }).post(
       password: t.String({ minLength: 8, maxLength: 128 }),
     }),
   },
-).post("/logout", async ({ headers, set }) => {
+).post("/logout", async ({ headers, request, set }) => {
   const user = await getAuthUser(headers);
   if (user) await revokeSession(user.sessionId);
-  set.headers["Set-Cookie"] = sessionCookie(null);
+  set.headers["Set-Cookie"] = sessionCookie(null, { request, headers });
   return { status: "ok" };
 });
 

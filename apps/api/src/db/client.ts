@@ -6,7 +6,21 @@ import { env } from "../env";
 type SqlClient = ReturnType<typeof postgres>;
 type Database = ReturnType<typeof drizzle>;
 export type ModelKv = { get(key: string, type: "json"): Promise<unknown> };
-type RequestDatabase = { sql: SqlClient; db: Database; modelKv?: ModelKv };
+export type RealtimeHubStub = {
+  fetch(input: Request | string, init?: RequestInit): Promise<Response>;
+};
+export type WorkerRequestBindings = {
+  modelKv?: ModelKv;
+  realtimeHub?: RealtimeHubStub;
+  waitUntil?: (promise: Promise<unknown>) => void;
+};
+type RequestDatabase = {
+  sql: SqlClient;
+  db: Database;
+  modelKv?: ModelKv;
+  realtimeHub?: RealtimeHubStub;
+  waitUntil?: (promise: Promise<unknown>) => void;
+};
 
 const inBun = typeof Bun !== "undefined";
 const requestDatabase = new AsyncLocalStorage<RequestDatabase>();
@@ -36,9 +50,31 @@ export function currentModelKv(): ModelKv | undefined {
   return requestDatabase.getStore()?.modelKv;
 }
 
-export async function withRequestDatabase<T>(run: () => Promise<T>, modelKv?: ModelKv): Promise<T> {
+export function currentRealtimeHub(): RealtimeHubStub | undefined {
+  return requestDatabase.getStore()?.realtimeHub;
+}
+
+export function currentWaitUntil(): ((promise: Promise<unknown>) => void) | undefined {
+  return requestDatabase.getStore()?.waitUntil;
+}
+
+export async function withRequestDatabase<T>(
+  run: () => Promise<T>,
+  bindings?: ModelKv | WorkerRequestBindings,
+): Promise<T> {
   const client = createClient();
-  return requestDatabase.run({ sql: client, db: drizzle(client), modelKv }, run);
+  const resolved: WorkerRequestBindings =
+    bindings && "get" in bindings ? { modelKv: bindings } : (bindings ?? {});
+  return requestDatabase.run(
+    {
+      sql: client,
+      db: drizzle(client),
+      modelKv: resolved.modelKv,
+      realtimeHub: resolved.realtimeHub,
+      waitUntil: resolved.waitUntil,
+    },
+    run,
+  );
 }
 
 export const sql = new Proxy((() => undefined) as unknown as SqlClient, {

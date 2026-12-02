@@ -8,10 +8,17 @@ export interface CreateOrderItemPayload {
 
 export interface FinanceSummary {
   sales_estimate_today: string
+  sales_estimate_current_week: string
   sales_estimate_7d: string
   sales_estimate_30d: string
   stock_outflow_units_today: number
+  stock_outflow_units_current_week: number
   stock_outflow_units_7d: number
+  current_week: number
+  current_week_start_date: string
+  current_week_end_date: string
+  current_month_label: string
+  stock_outflow_by_partner_current_week: Array<{ partner_id: string; gross: string; units: number }>
   stock_outflow_by_partner_7d: Array<{ partner_id: string; gross_7d: string; units_7d: number }>
 }
 

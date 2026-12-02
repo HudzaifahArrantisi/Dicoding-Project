@@ -48,6 +48,7 @@ import {
 } from '@/components/inventory/status-badge'
 import {
   getStocks,
+  getStockRecalls,
   getOrders,
   getProducts,
   getStockLogs,
@@ -59,6 +60,7 @@ import {
   uploadReceiptProof as apiUploadReceiptProof,
   updateProfile,
   resolveImageUrl,
+  type StockRecall,
 } from '@/lib/api'
 import { useInventoryEvents } from '@/lib/inventory-events'
 import { useAuth, type User } from '@/lib/auth'
@@ -214,13 +216,7 @@ function MitraPortal() {
     queryKey: ['mitra-orders'],
     queryFn: () => getOrders(),
     enabled: user?.role === 'mitra',
-    refetchInterval: (query) => {
-      // Jika ada pesanan aktif yang diproses atau dalam perjalanan kurir, polling cepat 4 detik
-      const hasActiveOrders = query.state.data?.some(
-        (o) => o.status === 'ditunda' || o.status === 'diproses' || o.status === 'dipacking' || o.status === 'dalam_pengiriman',
-      )
-      return hasActiveOrders ? 4_000 : 10_000
-    },
+    staleTime: Infinity,
     refetchOnWindowFocus: true,
     refetchOnReconnect: true,
   })
@@ -236,6 +232,17 @@ function MitraPortal() {
     queryFn: () => getStockLogs(),
     enabled: user?.role === 'mitra',
   })
+
+  const recallsQuery = useQuery<StockRecall[]>({
+    queryKey: ['mitra-stock-recalls'],
+    queryFn: () => getStockRecalls(),
+    enabled: user?.role === 'mitra',
+    refetchOnWindowFocus: true,
+  })
+  const pendingRecalls = useMemo(
+    () => (recallsQuery.data ?? []).filter((recall) => recall.status === 'pending'),
+    [recallsQuery.data],
+  )
 
 
   const previousOrderStatusesRef = useRef<Map<string, OrderStatus> | null>(null)
@@ -548,6 +555,88 @@ function MitraPortal() {
       </header>
 
       <main className={`mx-auto max-w-6xl px-4 sm:px-6 lg:pr-28 ${activeTab === 'chat' ? 'flex min-h-0 w-full flex-1 flex-col overflow-hidden pt-3 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:pt-4 lg:pb-4' : 'py-6 sm:py-8'}`}>
+        {activeTab !== 'chat' && pendingRecalls.length > 0 ? (
+          <section
+            role="alert"
+            aria-labelledby="mitra-recall-alert-title"
+            className="mb-5 rounded-xl border border-crit/35 bg-crit-bg/75 p-4 text-ink-900 shadow-xs sm:p-5"
+          >
+            <div className="flex items-start gap-3">
+              <span className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-lg bg-crit text-white">
+                <AlertTriangle className="size-5" aria-hidden="true" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2
+                    id="mitra-recall-alert-title"
+                    className="font-display text-base font-semibold text-crit-fg sm:text-lg"
+                  >
+                    Peringatan Penarikan Stok oleh Admin Pusat
+                  </h2>
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-surface px-2.5 py-1 text-xs font-semibold text-crit-fg ring-1 ring-crit/25">
+                    <Truck className="size-3.5" aria-hidden="true" />
+                    Menunggu penjemputan tim Daisuki
+                  </span>
+                </div>
+                <p className="mt-1 text-sm leading-relaxed text-ink-800">
+                  Stok kategori berikut telah ditarik menjadi <strong>0 pcs</strong> oleh Admin Daisuki Pusat. Mohon siapkan barang fisik di gudang cabang karena pihak Daisuki akan datang langsung untuk mengambil stok fisiknya.
+                </p>
+
+                <div className="mt-3 space-y-2.5">
+                  {pendingRecalls.map((recall) => {
+                    const activeItems = recall.items.filter((item) => item.quantity > 0)
+                    const totalQty = activeItems.reduce((sum, item) => sum + item.quantity, 0)
+                    const totalProductCount = stocksQuery.data?.length ?? 4
+                    const scopeLabel =
+                      activeItems.length >= totalProductCount && totalProductCount > 0
+                        ? `Seluruh stok (${activeItems.length} kategori)`
+                        : `${activeItems.length} kategori dipilih`
+
+                    return (
+                      <div
+                        key={recall.id}
+                        className="rounded-lg border border-crit/20 bg-surface/95 p-3"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+                          <span className="font-semibold text-ink-900">
+                            {scopeLabel} · Total{' '}
+                            <strong className="tabular-nums text-crit-fg">
+                              {totalQty.toLocaleString('id-ID')} pcs
+                            </strong>{' '}
+                            ditarik ke 0 pcs
+                          </span>
+                          <span className="tabular-nums">
+                            {new Date(recall.created_at).toLocaleDateString('id-ID', {
+                              day: 'numeric',
+                              month: 'short',
+                              year: 'numeric',
+                            })}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-xs text-ink-700">
+                          <span className="font-semibold text-ink-900">Alasan:</span> {recall.reason}
+                        </p>
+                        <ul className="mt-2 flex flex-wrap gap-1.5">
+                          {activeItems.map((item) => (
+                            <li
+                              key={item.product_id}
+                              className="inline-flex items-center gap-1.5 rounded-md border border-line bg-paper px-2.5 py-1 text-xs font-medium text-ink-900"
+                            >
+                              <span>{item.product_name}</span>
+                              <span className="tabular-nums font-bold text-crit-fg">
+                                {item.quantity.toLocaleString('id-ID')} pcs ➔ 0
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
+            </div>
+          </section>
+        ) : null}
         {activeTab === 'stocks' && financeQuery.data ? (
           <section aria-label="Ringkasan estimasi penjualan" className="mb-4 grid grid-cols-1 gap-3 min-[480px]:grid-cols-2">
             <div className="min-w-0 rounded-xl border border-ume/20 bg-ume/10 p-4 sm:p-5">
@@ -560,12 +649,14 @@ function MitraPortal() {
               </span>
             </div>
             <div className="min-w-0 rounded-xl border border-ok/20 bg-ok-bg p-4 sm:p-5">
-              <p className="text-xs font-semibold text-ok-fg sm:text-sm">Estimasi penjualan 7 hari</p>
+              <p className="text-xs font-semibold text-ok-fg sm:text-sm">
+                Estimasi penjualan minggu ini (Minggu {financeQuery.data.current_week})
+              </p>
               <strong className="num mt-2 block break-words font-display text-2xl font-semibold leading-tight tabular-nums text-ink-900 sm:text-3xl">
-                {Number(financeQuery.data.sales_estimate_7d).toLocaleString('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 })}
+                {Number(financeQuery.data.sales_estimate_current_week).toLocaleString('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 })}
               </strong>
               <span className="mt-2 block text-xs font-medium tabular-nums text-ink-700">
-                {financeQuery.data.stock_outflow_units_7d.toLocaleString('id-ID')} pcs keluar dalam 7 hari
+                {financeQuery.data.stock_outflow_units_current_week.toLocaleString('id-ID')} pcs keluar · Tanggal {Number(financeQuery.data.current_week_start_date.slice(8))}–{Number(financeQuery.data.current_week_end_date.slice(8))} {financeQuery.data.current_month_label}
               </span>
             </div>
           </section>
@@ -1996,7 +2087,7 @@ function OrderHistory({
                 }
                 role="button"
                 tabIndex={0}
-                aria-label={`Lihat detail pesanan ${order.order_no}`}
+                aria-label={`Lihat Detail Pesanan Saya ${order.order_no}`}
                 onClick={() => {
                   setSelectedOrderId(order.id)
                   setReceiptPhoto(null)

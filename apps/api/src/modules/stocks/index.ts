@@ -1,5 +1,5 @@
 import { Elysia, t } from "elysia";
-import { eq, and, desc, sql } from "drizzle-orm";
+import { eq, and, desc, sql, inArray } from "drizzle-orm";
 import { db } from "../../db/client";
 import {
   auditLogs,
@@ -16,12 +16,38 @@ import {
 import { getAuthUser } from "../../plugins/auth";
 import { stockPercent, getStockStatus, isStale } from "@daisuki/shared";
 import { publishInventoryChange } from "../../realtime";
+import { resolveRecallTargets } from "./recall-helpers";
 
 export const stocksModule = new Elysia({ prefix: "/stocks" })
   .get("/recalls", async ({ headers, set }) => {
     const user = await getAuthUser(headers);
     if (!user) { set.status = 401; return { error: "Unauthorized" }; }
-    if (user.role !== "admin") { set.status = 403; return { error: "Hanya admin yang dapat melihat penarikan stok" }; }
+
+    if (user.role === "mitra") {
+      if (!user.partnerId) {
+        set.status = 403;
+        return { error: "Profil mitra tidak valid" };
+      }
+      const rows = await db.select({
+        id: stockRecalls.id,
+        partner_id: stockRecalls.partner_id,
+        partner_name: partners.name,
+        reason: stockRecalls.reason,
+        items: stockRecalls.items,
+        status: stockRecalls.status,
+        created_at: stockRecalls.created_at,
+        completed_at: stockRecalls.completed_at,
+      }).from(stockRecalls)
+        .innerJoin(partners, eq(stockRecalls.partner_id, partners.id))
+        .where(eq(stockRecalls.partner_id, user.partnerId))
+        .orderBy(desc(stockRecalls.created_at));
+      return { data: rows };
+    }
+
+    if (user.role !== "admin") {
+      set.status = 403;
+      return { error: "Akses ditolak" };
+    }
 
     const rows = await db.select({
       id: stockRecalls.id,
@@ -49,30 +75,43 @@ export const stocksModule = new Elysia({ prefix: "/stocks" })
         .from(partners).where(eq(partners.id, params.partnerId)).for("update");
       if (!partner) return { error: "Mitra tidak ditemukan", status: 404 as const };
 
-      const [pending] = await tx.select({ id: stockRecalls.id }).from(stockRecalls)
-        .where(and(eq(stockRecalls.partner_id, partner.id), eq(stockRecalls.status, "pending"))).limit(1);
-      if (pending) return { error: "Penarikan sebelumnya masih menunggu penjemputan", status: 409 as const };
+      const pendingRows = await tx.select({ id: stockRecalls.id, items: stockRecalls.items })
+        .from(stockRecalls)
+        .where(and(eq(stockRecalls.partner_id, partner.id), eq(stockRecalls.status, "pending")));
+      const pendingRecallItems = pendingRows.flatMap((row) =>
+        Array.isArray(row.items) ? row.items : [],
+      );
 
       const stocks = await tx.select().from(partnerStocks)
         .where(eq(partnerStocks.partner_id, partner.id)).for("update");
-      const expected = new Map(body.expected_items.map((item) => [item.product_id, item.current_qty]));
-      if (expected.size !== stocks.length || stocks.some((stock) => expected.get(stock.product_id) !== stock.current_qty)) {
-        return { error: "Stok berubah sejak dialog dibuka. Periksa jumlah terbaru sebelum mengulangi penarikan", status: 409 as const };
-      }
-      const total = stocks.reduce((sum, stock) => sum + stock.current_qty, 0);
-      if (total === 0) return { error: "Seluruh stok mitra sudah 0", status: 422 as const };
 
+      const selection = resolveRecallTargets({
+        stocks,
+        expectedItems: body.expected_items,
+        selectedProductIds: body.product_ids,
+        pendingRecallItems,
+      });
+      if (!selection.ok) {
+        return { error: selection.error, status: selection.status };
+      }
+
+      const targetProductIds = selection.targets.map((stock) => stock.product_id);
       const productRows = await tx.select({ id: products.id, name: products.name }).from(products);
       const names = new Map(productRows.map((product) => [product.id, product.name]));
-      const items = stocks.map((stock) => ({
+      const items = selection.targets.map((stock) => ({
         product_id: stock.product_id,
         product_name: names.get(stock.product_id) ?? "Produk tidak ditemukan",
         quantity: stock.current_qty,
       }));
 
-      await tx.update(partnerStocks).set({ current_qty: 0, updated_at: new Date(), updated_by: user.userId })
-        .where(eq(partnerStocks.partner_id, partner.id));
-      await tx.insert(stockLogs).values(stocks.filter((stock) => stock.current_qty > 0).map((stock) => ({
+      // Hanya nolkan stok cabang untuk kategori yang dipilih; stok gudang pusat TIDAK ditambah.
+      await tx.update(partnerStocks)
+        .set({ current_qty: 0, updated_at: new Date(), updated_by: user.userId })
+        .where(and(
+          eq(partnerStocks.partner_id, partner.id),
+          inArray(partnerStocks.product_id, targetProductIds),
+        ));
+      await tx.insert(stockLogs).values(selection.targets.map((stock) => ({
         partner_id: partner.id,
         product_id: stock.product_id,
         qty_before: stock.current_qty,
@@ -86,17 +125,18 @@ export const stocksModule = new Elysia({ prefix: "/stocks" })
       await tx.insert(auditLogs).values({
         actor_id: user.userId, action: "stock.recall", target_type: "partner", target_id: partner.id,
       });
-      return { id: recall.id, total, status: 201 as const };
+      return { id: recall.id, total: selection.total, count: items.length, status: 201 as const };
     });
 
     set.status = result.status;
     if ("error" in result) return { error: result.error };
     publishInventoryChange({ partnerId: params.partnerId, topics: ["stocks", "logs", "metrics"] });
-    return { data: { id: result.id, total: result.total } };
+    return { data: { id: result.id, total: result.total, count: result.count } };
   }, {
     params: t.Object({ partnerId: t.String({ format: "uuid" }) }),
     body: t.Object({
       reason: t.String({ minLength: 10, maxLength: 500 }),
+      product_ids: t.Optional(t.Array(t.String({ format: "uuid" }))),
       expected_items: t.Array(t.Object({
         product_id: t.String({ format: "uuid" }),
         current_qty: t.Integer({ minimum: 0 }),
@@ -121,6 +161,7 @@ export const stocksModule = new Elysia({ prefix: "/stocks" })
       return updated;
     });
     if (!recall) { set.status = 404; return { error: "Penarikan aktif tidak ditemukan" }; }
+    publishInventoryChange({ partnerId: recall.partner_id, topics: ["stocks", "logs"] });
     return { status: "ok" };
   }, { params: t.Object({ id: t.String({ format: "uuid" }) }) })
   .get(

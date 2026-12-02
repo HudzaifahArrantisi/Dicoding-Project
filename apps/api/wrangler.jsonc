@@ -12,6 +12,22 @@
       "id": "b935acaac9e34d93b1aa23f479e624db"
     }
   ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "INVENTORY_REALTIME",
+        "class_name": "InventoryRealtimeHub"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "InventoryRealtimeHub"
+      ]
+    }
+  ],
   "vars": {
     "GITHUB_ACTIONS_REPOSITORY": "HudzaifahArrantisi/Dicoding-Project",
     "LLM_BASE_URL": "https://rfngsre.abc-tunnel.us/v1",

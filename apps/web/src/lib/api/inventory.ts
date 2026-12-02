@@ -45,11 +45,19 @@ export async function createStockRecall(
   partnerId: string,
   reason: string,
   expectedItems: Array<{ product_id: string; current_qty: number }>,
-): Promise<{ id: string; total: number }> {
-  const response = await apiRequest<{ data: { id: string; total: number } }>(`/stocks/partners/${partnerId}/recalls`, {
-    method: 'POST',
-    body: JSON.stringify({ reason, expected_items: expectedItems }),
-  })
+  productIds?: string[],
+): Promise<{ id: string; total: number; count?: number }> {
+  const response = await apiRequest<{ data: { id: string; total: number; count?: number } }>(
+    `/stocks/partners/${partnerId}/recalls`,
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        reason,
+        expected_items: expectedItems,
+        ...(productIds && productIds.length > 0 ? { product_ids: productIds } : {}),
+      }),
+    },
+  )
   return response.data
 }
 

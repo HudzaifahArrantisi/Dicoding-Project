@@ -1,9 +1,29 @@
 import { useEffect, useRef } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { apiFetch, resolveApiPath } from './api'
+import type { Order, OrderStatus } from './inventory-types'
 
 type Role = 'admin' | 'mitra'
 type Topic = 'orders' | 'stocks' | 'logs' | 'products' | 'notifications' | 'metrics' | 'partners' | 'ai'
+
+export interface OrderStatusEvent {
+  orderId: string
+  orderNo: string
+  partnerId: string
+  partnerName?: string
+  status: OrderStatus
+  completedAt?: string | null
+  deliveryCodeClaimedAt?: string | null
+}
+
+export interface ParsedInventoryEvent {
+  topics: Topic[]
+  orderUpdate?: OrderStatusEvent
+}
+
+export interface UseInventoryEventsOptions {
+  onOrderUpdate?: (event: OrderStatusEvent) => void
+}
 
 const topics: Topic[] = [
   'orders',
@@ -16,13 +36,24 @@ const topics: Topic[] = [
   'ai',
 ]
 
+const validOrderStatuses = new Set<OrderStatus>([
+  'ditunda',
+  'diproses',
+  'disetujui',
+  'dipacking',
+  'dalam_pengiriman',
+  'selesai',
+  'ditolak',
+  'dibatalkan',
+])
+
 const queryKeys: Record<Role, Partial<Record<Topic, string[][]>>> = {
   admin: {
     orders: [
       ['admin-orders'],
       ['admin-receipt-proof'],
     ],
-    stocks: [['admin-stocks']],
+    stocks: [['admin-stocks'], ['admin-stock-recalls']],
     logs: [
       ['admin-shipment-logs'],
       ['admin-stock-logs-partner'],
@@ -31,6 +62,7 @@ const queryKeys: Record<Role, Partial<Record<Topic, string[][]>>> = {
       ['admin-live-weekly-summary'],
       ['admin-live-weekly-details'],
       ['admin-finance-summary'],
+      ['admin-finance-weekly-history'],
     ],
     products: [
       ['admin-central-products'],
@@ -46,31 +78,84 @@ const queryKeys: Record<Role, Partial<Record<Topic, string[][]>>> = {
   },
   mitra: {
     orders: [['mitra-orders']],
-    stocks: [['mitra-stocks']],
+    stocks: [['mitra-stocks'], ['mitra-stock-recalls']],
     logs: [['mitra-stock-logs'], ['mitra-finance-summary']],
     products: [['central-products'], ['mitra-stocks']],
   },
 }
 
-function parseTopics(raw: string): Topic[] {
+export function parseInventoryEvent(raw: string): ParsedInventoryEvent {
   try {
     const parsed: unknown = JSON.parse(raw)
-    if (!parsed || typeof parsed !== 'object' || !('topics' in parsed)) return []
-    const values: unknown = (parsed as { topics?: unknown }).topics
-    if (!Array.isArray(values)) return []
-    return values.filter(
-      (value): value is Topic =>
-        typeof value === 'string' && topics.some((topic) => topic === value),
-    )
+    if (!parsed || typeof parsed !== 'object') return { topics: [] }
+    const obj = parsed as { topics?: unknown; orderUpdate?: unknown }
+    const validTopics = Array.isArray(obj.topics)
+      ? obj.topics.filter(
+          (value): value is Topic =>
+            typeof value === 'string' && topics.some((topic) => topic === value),
+        )
+      : []
+
+    let orderUpdate: OrderStatusEvent | undefined
+    if (obj.orderUpdate && typeof obj.orderUpdate === 'object') {
+      const candidate = obj.orderUpdate as Record<string, unknown>
+      if (
+        typeof candidate.orderId === 'string' &&
+        typeof candidate.orderNo === 'string' &&
+        typeof candidate.partnerId === 'string' &&
+        typeof candidate.status === 'string' &&
+        validOrderStatuses.has(candidate.status as OrderStatus)
+      ) {
+        orderUpdate = {
+          orderId: candidate.orderId,
+          orderNo: candidate.orderNo,
+          partnerId: candidate.partnerId,
+          partnerName: typeof candidate.partnerName === 'string' ? candidate.partnerName : undefined,
+          status: candidate.status as OrderStatus,
+          completedAt: typeof candidate.completedAt === 'string' ? candidate.completedAt : null,
+          deliveryCodeClaimedAt:
+            typeof candidate.deliveryCodeClaimedAt === 'string'
+              ? candidate.deliveryCodeClaimedAt
+              : null,
+        }
+      }
+    }
+
+    return { topics: validTopics, orderUpdate }
   } catch {
-    return []
+    return { topics: [] }
   }
 }
 
-export function useInventoryEvents(enabled: boolean, role: Role): void {
+export function applyOrderStatusEvent(
+  current: Order[] | undefined,
+  event: OrderStatusEvent,
+): Order[] | undefined {
+  if (!current) return current
+  const targetIndex = current.findIndex((order) => order.id === event.orderId)
+  if (targetIndex < 0) return current
+  const next = current.slice()
+  const order = next[targetIndex]
+  next[targetIndex] = {
+    ...order,
+    status: event.status,
+    completed_at: event.completedAt ?? order.completed_at,
+    delivery_code_claimed_at:
+      event.deliveryCodeClaimedAt ?? order.delivery_code_claimed_at,
+  }
+  return next
+}
+
+export function useInventoryEvents(
+  enabled: boolean,
+  role: Role,
+  options?: UseInventoryEventsOptions,
+): void {
   const queryClient = useQueryClient()
   const queryClientRef = useRef(queryClient)
   queryClientRef.current = queryClient
+  const onOrderUpdateRef = useRef(options?.onOrderUpdate)
+  onOrderUpdateRef.current = options?.onOrderUpdate
 
   useEffect(() => {
     if (!enabled || typeof window === 'undefined') return
@@ -101,7 +186,7 @@ export function useInventoryEvents(enabled: boolean, role: Role): void {
     const queue = (changed: Topic[]) => {
       for (const topic of changed) pending.add(topic)
       if (pending.size && !invalidateTimer) {
-        invalidateTimer = setTimeout(flush, 250)
+        invalidateTimer = setTimeout(flush, 80)
       }
     }
 
@@ -121,7 +206,14 @@ export function useInventoryEvents(enabled: boolean, role: Role): void {
 
         es.addEventListener('inventory', (event) => {
           if (stopped) return
-          const changed = parseTopics(event.data)
+          const { topics: changed, orderUpdate } = parseInventoryEvent(event.data)
+          if (orderUpdate) {
+            const targetKey = role === 'admin' ? ['admin-orders'] : ['mitra-orders']
+            queryClientRef.current.setQueryData<Order[]>(targetKey, (current) =>
+              applyOrderStatusEvent(current, orderUpdate),
+            )
+            onOrderUpdateRef.current?.(orderUpdate)
+          }
           if (changed.length > 0) {
             queue(changed)
           }
