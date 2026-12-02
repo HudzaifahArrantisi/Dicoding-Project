@@ -2,8 +2,9 @@ import type { AdminContext, PartnerDetailedLog } from "./admin-context";
 import type { AdminIndexedExcerpt } from "./admin-knowledge";
 import type { ModelResult } from "./model";
 import { OFFICIAL_RETAIL_PRICES, retailPriceForProduct } from "@daisuki/shared";
-import type { HistoricalDay } from "./historical-consumption";
+import type { HistoricalDateRangeSummary, HistoricalDay } from "./historical-consumption";
 import { partnerNameSimilarity, type MonthlyArchiveEntry } from "./worker-classifier";
+import { buildRegionalAnalytics } from "./region-analytics";
 
 const wibDateTimeFormatter = new Intl.DateTimeFormat("sv-SE", {
   timeZone: "Asia/Jakarta",
@@ -26,6 +27,7 @@ export interface BuildAdminPromptOptions {
   model: ModelResult;
   knowledgeExcerpts: AdminIndexedExcerpt[];
   historicalDays?: HistoricalDay[];
+  dateRangeSummary?: HistoricalDateRangeSummary | null;
   monthlySummaries?: MonthlyArchiveEntry[];
   partnerRecentLogs?: PartnerDetailedLog[];
   companyData?: { company_profile?: unknown; sop_procedures?: unknown; business_rules?: unknown } | null;
@@ -39,6 +41,7 @@ export function buildAdminRagPrompt(options: BuildAdminPromptOptions): string {
     model,
     knowledgeExcerpts,
     historicalDays,
+    dateRangeSummary = null,
     monthlySummaries = [],
     partnerRecentLogs = [],
     companyData,
@@ -159,18 +162,25 @@ export function buildAdminRagPrompt(options: BuildAdminPromptOptions): string {
         })
     : [];
 
-  const regionalRealtimeSummary = Array.from(
-    context.partners_overview.reduce((map, p) => {
-      const key = p.city && p.city !== "-" ? `${p.city} (${p.province})` : p.partner_name.split(" ").slice(-1)[0] ?? "Lainnya";
-      const cur = map.get(key) ?? { region: key, partner_count: 0, logs_7d: 0, sold_7d: 0, current_stock: 0 };
-      cur.partner_count += 1;
-      cur.logs_7d += p.stocks.reduce((s, item) => s + (item.logs_7d ?? 0), 0);
-      cur.sold_7d += p.stocks.reduce((s, item) => s + item.sold_7d, 0);
-      cur.current_stock += p.stocks.reduce((s, item) => s + item.current_qty, 0);
-      map.set(key, cur);
-      return map;
-    }, new Map<string, { region: string; partner_count: number; logs_7d: number; sold_7d: number; current_stock: number }>()).values(),
-  ).sort((a, b) => b.logs_7d - a.logs_7d || b.sold_7d - a.sold_7d);
+  const regionalAnalytics = buildRegionalAnalytics(
+    context.partners_overview,
+    context.weekly_facts?.regional_hotspots,
+    userMessage,
+  );
+  const regionalRealtimeSummary =
+    regionalAnalytics.matched_regions.length > 0
+      ? regionalAnalytics.all_regions.slice(0, 5)
+      : regionalAnalytics.all_regions;
+  const monthlyCombinedSummary =
+    monthlySummaries.length >= 2
+      ? {
+          months: monthlySummaries.map((m) => m.month),
+          combined_total_units_sold: monthlySummaries.reduce((s, m) => s + m.total_units_sold, 0),
+          combined_total_omzet_rp: monthlySummaries.reduce((s, m) => s + m.total_omzet_rp, 0),
+          combined_manual_log_count: monthlySummaries.reduce((s, m) => s + m.manual_log_count, 0),
+          combined_restock_units: monthlySummaries.reduce((s, m) => s + m.restock_units, 0),
+        }
+      : null;
 
   return `Anda adalah Asisten AI Administrator Pusat Daisuki Inventory (Daisuki Central Admin AI).
 Tugas Anda adalah mendampingi Admin Daisuki Pusat dalam memantau, menganalisis, dan mengambil keputusan logistik, restock, stok gudang pusat, evaluasi cabang mitra, serta menanggapi pertanyaan seputar data sistem, model machine learning (daisuki.pkl), maupun dokumen pengetahuan / karya ilmiah di sistem.
@@ -187,7 +197,9 @@ PEDOMAN UTAMA:
    - Harga normal/eceran resmi per pcs ada di FAKTA_DATABASE_REALTIME.harga_normal_per_pcs. Seblak Rp27.500; Basreng, Makaroni, dan Keripik Pisang Rp25.000. Daftar harga untuk pengguna hanya memuat nama produk dan harga normal; jangan tampilkan SKU atau kolom harga pasokan B2B. Jangan memakai dokumen lama untuk menjawab harga normal. Estimasi omzet dari log stok keluar memakai harga normal ini.
    - Jangan mengarang angka atau nomor PO yang tidak ada di fakta database.
    - Untuk tanggal historis yang ditanya, gunakan FAKTA_KONSUMSI_HARIAN bila tersedia. Jangan memakai peringkat mingguan sebagai jawaban untuk satu tanggal. Jika tidak ada fakta tanggal itu di database maupun arsip analisis, katakan angka belum tersedia.
-   - Untuk pertanyaan bulanan atau perbandingan antar bulan (misalnya "bulan Oktober", "November", "bulan lalu", "Oktober sampai November", omzet/penjualan/log/probabilitas bulanan), WAJIB gunakan \`FAKTA_ARSIP_BULANAN\` (arsip jangka panjang di dalam \`daisuki.pkl\` / Cloudflare KV yang disinkronkan dengan database live, BUKAN hanya \`snapshot_analisis_terbit_terakhir\` yang hanya mencakup 7 hari terakhir):
+   - Untuk rentang tanggal custom (misalnya "1 Nov sampai 2 Desember", "10 Nov sampai 25 Nov", "15 Okt - 30 Nov"), WAJIB gunakan \`FAKTA_RENTANG_TANGGAL_EXACT\` (dihitung eksak oleh server dari PostgreSQL untuk seluruh hari pada rentang tersebut). Gunakan \`combined_total_omzet_rp\`, \`combined_total_units_sold\`, \`products\`, \`top_partners\`, serta \`matched_regions\` / \`matched_regions_combined\` jika wilayah disebut. Jangan menjumlahkan manual dari 2 tanggal ujung saja.
+   - Untuk perbandingan antar 2 daerah atau lebih (misalnya Jakarta vs Bekasi, omzet/konsumsi tertinggi & probabilitas antar wilayah), WAJIB gunakan \`perbandingan_wilayah_sesuai_pertanyaan\` (atau \`FAKTA_RENTANG_TANGGAL_EXACT.matched_regions\` jika memakai rentang tanggal custom). Bagi jawaban secara jelas per daerah, tampilkan mitra dengan konsumsi/omzet tertinggi (\`top_partners\`) dari MASING-MASING daerah, sertakan \`stockout_probability\` / \`risk_zone\` jika tersedia, dan gunakan angka total/selisih eksak dari \`combined_summary\`.
+   - Untuk pertanyaan bulanan atau perbandingan antar bulan (misalnya "bulan Oktober", "November", "bulan lalu", "Oktober sampai November", omzet/penjualan/log/probabilitas bulanan), WAJIB gunakan \`FAKTA_ARSIP_BULANAN\` (dan \`combined_summary\` bila mencakup >= 2 bulan; arsip jangka panjang di dalam \`daisuki.pkl\` / Cloudflare KV yang disinkronkan dengan database live, BUKAN hanya \`snapshot_analisis_terbit_terakhir\` yang hanya mencakup 7 hari terakhir):
      * Gunakan \`total_units_sold\`, \`total_omzet_rp\`, \`manual_log_count\`, \`restock_units\`, \`active_partners_count\`, \`products\`, dan \`top_partners\` sebagai angka nyata bulan tersebut.
      * Untuk probabilitas stockout bulanan, baca \`probability_summary\`. Jika \`probability_summary.available === true\`, gunakan \`red_zone_regions_count\`, \`yellow_zone_regions_count\`, \`green_zone_regions_count\`, \`average_stockout_probability\`, \`peak_stockout_probability\`, \`latest_period\`, dan \`top_risk_regions\`. Jika \`probability_summary.available === false\` (misalnya belum ada snapshot analisis Naive Bayes yang diterbitkan pada bulan itu), tetap tampilkan data penjualan & omzet nyata bulan tersebut dari \`FAKTA_ARSIP_BULANAN\`, lalu jelaskan secara jujur sesuai \`probability_summary.note\` tanpa mengarang angka probabilitas.
 3. Sumber Model Machine Learning & Training (daisuki.pkl):
@@ -218,10 +230,17 @@ ${JSON.stringify({
   pesanan_sedang_dalam_pengiriman: shipmentsList,
   log_mutasi_terbaru: recentLogsList,
   mitra_realtime_sesuai_pertanyaan: matchedRealtimePartners,
+  perbandingan_wilayah_sesuai_pertanyaan: regionalAnalytics.matched_regions.length > 0
+    ? {
+        regions: regionalAnalytics.matched_regions,
+        combined_summary: regionalAnalytics.combined_summary,
+      }
+    : null,
   rekap_wilayah_7_hari_realtime: regionalRealtimeSummary,
   snapshot_analisis_terbit_terakhir: weeklyFacts,
 })}
 
+${dateRangeSummary ? `FAKTA_RENTANG_TANGGAL_EXACT:\n${JSON.stringify(dateRangeSummary)}\n` : ""}
 FAKTA_KONSUMSI_HARIAN:
 ${JSON.stringify((historicalDays ?? []).map((day) => {
   const matchedPartners = userMessage
@@ -247,6 +266,7 @@ ${JSON.stringify({
     ...(model.monthly_archive ?? []).map((m) => m.month),
     ...monthlySummaries.map((m) => m.month),
   ])).sort(),
+  combined_summary: monthlyCombinedSummary,
   requested_months_data: monthlySummaries,
 })}
 

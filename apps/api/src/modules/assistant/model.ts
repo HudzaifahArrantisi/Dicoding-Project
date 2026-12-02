@@ -39,8 +39,14 @@ type WorkerReply = ModelResult & { id: string; error?: string };
 type Pending = { resolve: (result: ModelResult) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> };
 type Worker = { send: (records: ModelRecord[], message?: string, partnerId?: string, adminAccess?: boolean) => Promise<ModelResult>; stop: () => void; isDead: boolean };
 
-const BRIDGE_URL = (process.env.RAG_BRIDGE_URL ?? "").trim().replace(/\/+$/, "");
-const BRIDGE_TOKEN = process.env.RAG_BRIDGE_TOKEN?.trim() ?? "";
+function bridgeUrl(): string {
+  return (process.env.RAG_BRIDGE_URL ?? "").trim().replace(/\/+$/, "");
+}
+
+function bridgeToken(): string {
+  return (process.env.RAG_BRIDGE_TOKEN ?? "").trim();
+}
+
 const BRIDGE_TIMEOUT_MS = Number(process.env.RAG_BRIDGE_TIMEOUT_MS) || 8_000;
 const BRIDGE_HEALTH_TIMEOUT_MS = Number(process.env.RAG_BRIDGE_HEALTH_TIMEOUT_MS) || 20_000;
 const hasPythonRuntime = typeof Bun !== "undefined" && typeof Bun.spawn === "function";
@@ -54,17 +60,20 @@ const COLD_WORKER_TIMEOUT_MS = 30_000;
 const READY_WORKER_TIMEOUT_MS = 8_000;
 
 function bridgeHeaders(): Record<string, string> {
-  return BRIDGE_TOKEN ? { Authorization: `Bearer ${BRIDGE_TOKEN}` } : {};
+  const token = bridgeToken();
+  return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
 type BridgeHealth = { available?: boolean; retrieval_ready?: boolean; risk_available?: boolean };
 
 /** Cek kesiapan bridge. Batas waktunya longgar karena Space gratis perlu bangun dari tidur. */
 async function pingBridgeHealth(): Promise<BridgeHealth | null> {
+  const url = bridgeUrl();
+  if (!url) return null;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), BRIDGE_HEALTH_TIMEOUT_MS);
   try {
-    const response = await fetch(`${BRIDGE_URL}/health`, { headers: bridgeHeaders(), signal: controller.signal });
+    const response = await fetch(`${url}/health`, { headers: bridgeHeaders(), signal: controller.signal });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     return (await response.json()) as BridgeHealth;
   } catch (error) {
@@ -90,7 +99,7 @@ function createRemoteWorker(): Worker {
       const timer = setTimeout(() => controller.abort(), BRIDGE_TIMEOUT_MS);
       let response: Response;
       try {
-        response = await fetch(`${BRIDGE_URL}${predicting ? "/predict" : "/understand"}`, {
+        response = await fetch(`${bridgeUrl()}${predicting ? "/predict" : "/understand"}`, {
           method: "POST",
           headers: { "Content-Type": "application/json", ...bridgeHeaders() },
           body: JSON.stringify(
@@ -338,7 +347,7 @@ function createWorker() {
 }
 
 function getOrStartWorker(): Worker | null {
-  if (BRIDGE_URL) {
+  if (bridgeUrl()) {
     if (!currentWorker || currentWorker.isDead) currentWorker = createRemoteWorker();
     return currentWorker;
   }
@@ -398,8 +407,9 @@ export async function understandAdminMessage(message: string): Promise<ModelResu
 }
 
 export function warmMitraModelWorker(): void {
-  if (BRIDGE_URL) {
-    console.log(`[ASSISTANT MODEL] Mode Hugging Face: ${BRIDGE_URL}`);
+  const url = bridgeUrl();
+  if (url) {
+    console.log(`[ASSISTANT MODEL] Mode Hugging Face: ${url}`);
     void pingBridgeHealth()
       .then((health) => {
         if (!health) return;
@@ -437,9 +447,10 @@ export function reloadMitraModelWorker(): void {
   lastWorkerFailureTime = 0;
   cachedWorkerBundle = null;
   lastBundleCheck = 0;
-  if (BRIDGE_URL) {
+  const url = bridgeUrl();
+  if (url) {
     // Space memuat ulang daisuki.pkl terbaru dari Model repo sebelum melayani lagi.
-    void fetch(`${BRIDGE_URL}/reload`, { method: "POST", headers: bridgeHeaders() })
+    void fetch(`${url}/reload`, { method: "POST", headers: bridgeHeaders() })
       .then((response) => {
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         console.log("[ASSISTANT MODEL] Bridge RAG memuat ulang model terbaru");

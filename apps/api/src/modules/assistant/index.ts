@@ -16,7 +16,7 @@ import { isStaleCatalogExcerpt, retailPriceReply } from "./retail-price-reply";
 import { composeAdminFallbackReply } from "./admin-compose";
 import { understandAdminMessage, understandMitraMessage, predictMitraStocks, type ModelResult } from "./model";
 import { withinModelBudget } from "./model-budget";
-import { exactStockLogReply, historicalComparisonReply, historicalPartnerDayReply, historicalTopReply, loadExactStockLogs,
+import { exactStockLogReply, historicalComparisonReply, historicalPartnerDayReply, historicalTopReply, loadDateRangeConsumption, loadExactStockLogs,
   loadHistoricalConsumption, loadMonthlyHistoricalSummaries, parseExactLogRequest, resolveAdminFollowUpMessage } from "./historical-consumption";
 import { loadPartnerDailyFacts, loadPublishedAnalysisArchive } from "./archived-analysis";
 import { approvedModelContextReply, composeKnowledgeReply, knowledgeIntent, loadCompanyKnowledge, selectPublicRagMemory } from "./company-knowledge";
@@ -789,8 +789,9 @@ export const assistantModule = new Elysia({ prefix: "/assistant" })
       .slice(0, 6)
       .map((item) => item.id);
     const exactLogRequest = parseExactLogRequest(effectiveMessage, new Date(), knownPartners);
-    const [historicalDays, exactLogs, partnerRecentLogs] = await Promise.all([
+    const [historicalDays, dateRangeSummary, exactLogs, partnerRecentLogs] = await Promise.all([
       exactLogRequest ? Promise.resolve([]) : loadHistoricalConsumption(effectiveMessage),
+      exactLogRequest ? Promise.resolve(null) : loadDateRangeConsumption(effectiveMessage),
       exactLogRequest ? loadExactStockLogs(exactLogRequest) : Promise.resolve(null),
       loadPartnerRecentLogs(matchedPartnerIds, 25),
     ]);
@@ -837,9 +838,13 @@ export const assistantModule = new Elysia({ prefix: "/assistant" })
     const approvedAdminContextReply = approvedModelContextReply(message, knowledgeExcerpts);
     const fallback = priceReply ? { ...baseFallback, reply: priceReply }
       : approvedAdminContextReply ? { ...baseFallback, reply: approvedAdminContextReply } : baseFallback;
-    const exactHistoricalReply = exactLogs ? exactStockLogReply(exactLogs) : historicalTopReply(message, historicalDays)
-      ?? historicalComparisonReply(message, historicalDays)
-      ?? historicalPartnerDayReply(message, historicalDays);
+    const exactHistoricalReply = exactLogs
+      ? exactStockLogReply(exactLogs)
+      : dateRangeSummary
+        ? null
+        : historicalTopReply(message, historicalDays)
+          ?? historicalComparisonReply(message, historicalDays)
+          ?? historicalPartnerDayReply(message, historicalDays);
 
     // 5. LLM Prompt
     let llmReply: string | null = null;
@@ -856,6 +861,7 @@ export const assistantModule = new Elysia({ prefix: "/assistant" })
       model,
       knowledgeExcerpts,
       historicalDays,
+      dateRangeSummary,
       monthlySummaries,
       partnerRecentLogs,
       companyData,

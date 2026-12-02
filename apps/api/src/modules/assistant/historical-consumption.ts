@@ -1,6 +1,7 @@
 import { RETAIL_PRICE_OTHER, RETAIL_PRICE_SEBLAK } from "@daisuki/shared";
 import { sql } from "../../db/client";
 import { partnerNameSimilarity, type MonthlyArchiveEntry } from "./worker-classifier";
+import { extractMentionedRegions, normalizeRegionGroup } from "./region-analytics";
 
 const months = ["januari", "februari", "maret", "april", "mei", "juni", "juli", "agustus", "september", "oktober", "november", "desember"];
 const monthPattern = "januari|jan|februari|feb|maret|mar|april|apr|mei|juni|jun|juli|jul|agustus|agu|september|sep|oktober|okt|november|nov|desember|des";
@@ -726,4 +727,317 @@ export async function loadMonthlyHistoricalSummaries(
     // Bulan berjalan atau bulan yang belum ada di arsip model diambil langsung dari PostgreSQL.
     return loadMonthlySummaryFromDb(ym);
   }));
+}
+
+export interface HistoricalDateRange {
+  startDate: string;
+  endDate: string;
+  totalDays: number;
+}
+
+export interface DateRangeRegionSummary {
+  region: string;
+  partner_count: number;
+  sold_units: number;
+  omzet_rp: number;
+  top_partners: Array<{
+    partner_name: string;
+    city: string;
+    sold_units: number;
+    omzet_rp: number;
+  }>;
+}
+
+export interface HistoricalDateRangeSummary {
+  source: "live_postgres_date_range";
+  start_date: string;
+  end_date: string;
+  total_days: number;
+  combined_total_units_sold: number;
+  combined_total_omzet_rp: number;
+  manual_log_count: number;
+  restock_units: number;
+  active_partners_count: number;
+  products: Array<{ product_name: string; sold_units: number; omzet_rp: number }>;
+  top_partners: Array<{
+    partner_name: string;
+    city: string;
+    region: string;
+    sold_units: number;
+    omzet_rp: number;
+    logs_count: number;
+  }>;
+  regions: DateRangeRegionSummary[];
+  matched_regions?: DateRangeRegionSummary[];
+  matched_regions_combined?: {
+    regions: string[];
+    combined_partner_count: number;
+    combined_units: number;
+    combined_omzet_rp: number;
+    highest_revenue_region: string | null;
+    revenue_gap_rp: number | null;
+  };
+}
+
+function buildValidYmd(year: number, month1To12: number, day: number): string | null {
+  if (month1To12 < 1 || month1To12 > 12 || day < 1 || day > 31) return null;
+  const dt = new Date(Date.UTC(year, month1To12 - 1, day));
+  if (
+    dt.getUTCFullYear() !== year ||
+    dt.getUTCMonth() !== month1To12 - 1 ||
+    dt.getUTCDate() !== day
+  ) {
+    return null;
+  }
+  return `${year}-${String(month1To12).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
+export function requestedHistoricalDateRange(
+  message: string,
+  now = new Date(),
+): HistoricalDateRange | null {
+  const lower = message.toLowerCase();
+  const wibYear = Number(
+    new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Jakarta", year: "numeric" }).format(now),
+  );
+  const sep = "(?:sampai(?:\\s+dengan)?|s\\/d|sd|hingga|ke|-)";
+
+  let startDate: string | null = null;
+  let endDate: string | null = null;
+
+  // 1. ISO date range: 2026-11-01 sampai 2026-12-02
+  const isoMatch = lower.match(new RegExp(`\\b(\\d{4}-\\d{2}-\\d{2})\\s*${sep}\\s*(\\d{4}-\\d{2}-\\d{2})\\b`, "i"));
+  if (isoMatch) {
+    startDate = isoMatch[1] ?? null;
+    endDate = isoMatch[2] ?? null;
+  }
+
+  // 2. Same-month range: "10 sampai 25 november 2026" or "tanggal 10 - 25 nov"
+  if (!startDate || !endDate) {
+    const sameMonthMatch = lower.match(
+      new RegExp(`\\b(\\d{1,2})\\s*${sep}\\s*(\\d{1,2})\\s+([a-z]{3,12})(?:\\s+(20\\d{2}))?\\b`, "i"),
+    );
+    if (sameMonthMatch) {
+      const mIdx = matchMonthIndex(sameMonthMatch[3] ?? "");
+      if (mIdx >= 0) {
+        const yr = Number(sameMonthMatch[4] ?? wibYear);
+        startDate = buildValidYmd(yr, mIdx + 1, Number(sameMonthMatch[1]));
+        endDate = buildValidYmd(yr, mIdx + 1, Number(sameMonthMatch[2]));
+      }
+    }
+  }
+
+  // 3. Cross-month range: "1 nov sampai 2 desember" / "1 novemvber s/d 2 desebr 2026"
+  if (!startDate || !endDate) {
+    const crossMonthMatch = lower.match(
+      new RegExp(
+        `\\b(\\d{1,2})\\s+([a-z]{3,12})(?:\\s+(20\\d{2}))?\\s*${sep}\\s*(?:tanggal\\s+|tgl\\s+)?(\\d{1,2})\\s+([a-z]{3,12})(?:\\s+(20\\d{2}))?\\b`,
+        "i",
+      ),
+    );
+    if (crossMonthMatch) {
+      const m1 = matchMonthIndex(crossMonthMatch[2] ?? "");
+      const m2 = matchMonthIndex(crossMonthMatch[5] ?? "");
+      if (m1 >= 0 && m2 >= 0) {
+        const y2 = Number(crossMonthMatch[6] ?? crossMonthMatch[3] ?? wibYear);
+        const y1 = crossMonthMatch[3]
+          ? Number(crossMonthMatch[3])
+          : m1 > m2
+            ? y2 - 1
+            : y2;
+        startDate = buildValidYmd(y1, m1 + 1, Number(crossMonthMatch[1]));
+        endDate = buildValidYmd(y2, m2 + 1, Number(crossMonthMatch[4]));
+      }
+    }
+  }
+
+  if (!startDate || !endDate) return null;
+  const startMs = Date.parse(`${startDate}T00:00:00Z`);
+  const endMs = Date.parse(`${endDate}T00:00:00Z`);
+  if (Number.isNaN(startMs) || Number.isNaN(endMs) || endMs < startMs) return null;
+  const totalDays = Math.floor((endMs - startMs) / 86_400_000) + 1;
+  if (totalDays < 2 || totalDays > 366) return null;
+  return { startDate, endDate, totalDays };
+}
+
+export async function loadDateRangeConsumption(
+  message: string,
+  now = new Date(),
+): Promise<HistoricalDateRangeSummary | null> {
+  const range = requestedHistoricalDateRange(message, now);
+  if (!range) return null;
+
+  const endNextDate = new Date(Date.parse(`${range.endDate}T00:00:00Z`) + 86_400_000)
+    .toISOString()
+    .slice(0, 10);
+  const startIso = `${range.startDate}T00:00:00+07:00`;
+  const endExclusiveIso = `${endNextDate}T00:00:00+07:00`;
+
+  const rows = await sql<Array<{
+    partner_id: string;
+    partner_name: string;
+    city: string | null;
+    province: string | null;
+    product_name: string;
+    sku: string;
+    sold_units: number;
+    omzet_rp: string;
+    manual_logs: number;
+    restock_units: number;
+  }>>`
+    SELECT
+      p.id::text AS partner_id,
+      p.name AS partner_name,
+      p.regency_name AS city,
+      p.province_name AS province,
+      pr.name AS product_name,
+      pr.sku AS sku,
+      COALESCE(SUM(CASE WHEN sl.source = 'manual_update' AND sl.qty_before > sl.qty_after THEN sl.qty_before - sl.qty_after ELSE 0 END), 0)::int AS sold_units,
+      COALESCE(SUM(CASE WHEN sl.source = 'manual_update' AND sl.qty_before > sl.qty_after
+        THEN (sl.qty_before - sl.qty_after) * CASE WHEN pr.sku = 'DSK-SB-001' THEN ${RETAIL_PRICE_SEBLAK}::bigint ELSE ${RETAIL_PRICE_OTHER}::bigint END
+        ELSE 0 END), 0)::text AS omzet_rp,
+      COUNT(*) FILTER (WHERE sl.source = 'manual_update' AND sl.qty_before > sl.qty_after)::int AS manual_logs,
+      COALESCE(SUM(CASE WHEN sl.source = 'order_received' AND sl.qty_after > sl.qty_before THEN sl.qty_after - sl.qty_before ELSE 0 END), 0)::int AS restock_units
+    FROM stock_logs sl
+    JOIN partners p ON p.id = sl.partner_id
+    JOIN products pr ON pr.id = sl.product_id
+    WHERE sl.created_at >= ${startIso}::timestamptz
+      AND sl.created_at < ${endExclusiveIso}::timestamptz
+      AND pr.sku IN ('DSK-SB-001', 'DSK-BR-002', 'DSK-MK-003', 'DSK-KP-004')
+    GROUP BY p.id, p.name, p.regency_name, p.province_name, pr.name, pr.sku
+  `;
+
+  let combinedUnits = 0;
+  let combinedOmzet = 0;
+  let manualLogCount = 0;
+  let restockUnits = 0;
+
+  const productMap = new Map<string, { product_name: string; sold_units: number; omzet_rp: number }>();
+  const partnerMap = new Map<
+    string,
+    { partner_name: string; city: string; region: string; sold_units: number; omzet_rp: number; logs_count: number }
+  >();
+  const regionMap = new Map<
+    string,
+    {
+      region: string;
+      sold_units: number;
+      omzet_rp: number;
+      partners: Map<string, { partner_name: string; city: string; sold_units: number; omzet_rp: number }>;
+    }
+  >();
+
+  for (const row of rows) {
+    const sold = Number(row.sold_units ?? 0);
+    const omzet = Number(row.omzet_rp ?? 0);
+    const logs = Number(row.manual_logs ?? 0);
+    const restock = Number(row.restock_units ?? 0);
+    combinedUnits += sold;
+    combinedOmzet += omzet;
+    manualLogCount += logs;
+    restockUnits += restock;
+
+    const prod = productMap.get(row.product_name) ?? {
+      product_name: row.product_name,
+      sold_units: 0,
+      omzet_rp: 0,
+    };
+    prod.sold_units += sold;
+    prod.omzet_rp += omzet;
+    productMap.set(row.product_name, prod);
+
+    const region = normalizeRegionGroup(row.city, row.province, row.partner_name);
+    const cityLabel = row.city && row.city !== "-" ? row.city : region;
+
+    const part = partnerMap.get(row.partner_id) ?? {
+      partner_name: row.partner_name,
+      city: cityLabel,
+      region,
+      sold_units: 0,
+      omzet_rp: 0,
+      logs_count: 0,
+    };
+    part.sold_units += sold;
+    part.omzet_rp += omzet;
+    part.logs_count += logs;
+    partnerMap.set(row.partner_id, part);
+
+    const reg = regionMap.get(region) ?? {
+      region,
+      sold_units: 0,
+      omzet_rp: 0,
+      partners: new Map(),
+    };
+    reg.sold_units += sold;
+    reg.omzet_rp += omzet;
+    const regPart = reg.partners.get(row.partner_id) ?? {
+      partner_name: row.partner_name,
+      city: cityLabel,
+      sold_units: 0,
+      omzet_rp: 0,
+    };
+    regPart.sold_units += sold;
+    regPart.omzet_rp += omzet;
+    reg.partners.set(row.partner_id, regPart);
+    regionMap.set(region, reg);
+  }
+
+  const products = Array.from(productMap.values()).sort((a, b) => b.omzet_rp - a.omzet_rp);
+  const allPartners = Array.from(partnerMap.values())
+    .filter((p) => p.sold_units > 0 || p.logs_count > 0)
+    .sort((a, b) => b.omzet_rp - a.omzet_rp || b.sold_units - a.sold_units);
+
+  const allRegions: DateRangeRegionSummary[] = Array.from(regionMap.values())
+    .map((reg) => ({
+      region: reg.region,
+      partner_count: reg.partners.size,
+      sold_units: reg.sold_units,
+      omzet_rp: reg.omzet_rp,
+      top_partners: Array.from(reg.partners.values())
+        .sort((a, b) => b.omzet_rp - a.omzet_rp || b.sold_units - a.sold_units)
+        .slice(0, 5),
+    }))
+    .sort((a, b) => b.omzet_rp - a.omzet_rp || b.sold_units - a.sold_units);
+
+  const mentionedRegions = extractMentionedRegions(
+    message,
+    allRegions.map((r) => r.region),
+  );
+  const matchedRegions = mentionedRegions
+    .map((name) => allRegions.find((r) => r.region === name))
+    .filter((item): item is DateRangeRegionSummary => Boolean(item));
+
+  let matchedRegionsCombined: HistoricalDateRangeSummary["matched_regions_combined"];
+  if (matchedRegions.length > 0) {
+    const byRev = [...matchedRegions].sort((a, b) => b.omzet_rp - a.omzet_rp);
+    matchedRegionsCombined = {
+      regions: matchedRegions.map((r) => r.region),
+      combined_partner_count: matchedRegions.reduce((s, r) => s + r.partner_count, 0),
+      combined_units: matchedRegions.reduce((s, r) => s + r.sold_units, 0),
+      combined_omzet_rp: matchedRegions.reduce((s, r) => s + r.omzet_rp, 0),
+      highest_revenue_region: byRev[0]?.region ?? null,
+      revenue_gap_rp:
+        matchedRegions.length >= 2 && byRev[0] && byRev[byRev.length - 1]
+          ? byRev[0].omzet_rp - byRev[byRev.length - 1]!.omzet_rp
+          : null,
+    };
+  }
+
+  return {
+    source: "live_postgres_date_range",
+    start_date: range.startDate,
+    end_date: range.endDate,
+    total_days: range.totalDays,
+    combined_total_units_sold: combinedUnits,
+    combined_total_omzet_rp: combinedOmzet,
+    manual_log_count: manualLogCount,
+    restock_units: restockUnits,
+    active_partners_count: allPartners.length,
+    products,
+    top_partners: allPartners.slice(0, 10),
+    regions: allRegions.slice(0, 12).map((r) => ({ ...r, top_partners: r.top_partners.slice(0, 3) })),
+    ...(matchedRegions.length > 0
+      ? { matched_regions: matchedRegions, matched_regions_combined: matchedRegionsCombined }
+      : {}),
+  };
 }

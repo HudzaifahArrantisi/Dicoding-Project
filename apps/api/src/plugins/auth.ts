@@ -79,13 +79,13 @@ function readNamedCookie(raw: string, name: string): string | null {
   return value && /^[A-Za-z0-9_-]{43}$/.test(value) ? value : null;
 }
 
-function cookieToken(headers: Record<string, string | undefined>): string | null {
+export function cookieToken(headers: Record<string, string | undefined>): string | null {
   const raw = headers.cookie ?? headers.Cookie ?? "";
   if (!raw) return null;
   if (isHttpsHeaders(headers)) {
     return readNamedCookie(raw, secureCookieName);
   }
-  return readNamedCookie(raw, secureCookieName) ?? readNamedCookie(raw, plainCookieName);
+  return readNamedCookie(raw, plainCookieName) ?? readNamedCookie(raw, secureCookieName);
 }
 
 export function sessionCookie(

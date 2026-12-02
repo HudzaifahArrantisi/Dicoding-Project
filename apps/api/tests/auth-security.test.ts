@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { getAuthUser, sessionCookie, validCsrf } from "../src/plugins/auth";
+import { cookieToken, getAuthUser, sessionCookie, validCsrf } from "../src/plugins/auth";
 
 describe("session boundary", () => {
   it("does not authenticate an old bearer token without a session cookie", async () => {
@@ -38,5 +38,22 @@ describe("session boundary", () => {
     expect(cookie.startsWith("__Host-daisuki_session=")).toBe(true);
     expect(cookie).toContain("Secure");
     expect(cookie).toContain("HttpOnly");
+  });
+
+  it("prefers fresh daisuki_session over stale __Host-daisuki_session on HTTP requests", () => {
+    const staleToken = "a".repeat(43);
+    const freshToken = "b".repeat(43);
+    const httpHeaders = {
+      origin: "http://localhost:3000",
+      cookie: `__Host-daisuki_session=${staleToken}; daisuki_session=${freshToken}`,
+    };
+    expect(cookieToken(httpHeaders)).toBe(freshToken);
+
+    const httpsHeaders = {
+      origin: "https://daisuki.my.id",
+      "x-forwarded-proto": "https",
+      cookie: `__Host-daisuki_session=${staleToken}; daisuki_session=${freshToken}`,
+    };
+    expect(cookieToken(httpsHeaders)).toBe(staleToken);
   });
 });
