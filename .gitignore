@@ -60,6 +60,9 @@ ai/data/mainbrain/context_embeddings/*.md
 .release-rag/
 
 # Tool AI, IDE, cache OS, dan output run lokal
+.agents/
+.agent/
+skills-lock.json
 .commandcode/
 .claude/
 .vscode/
