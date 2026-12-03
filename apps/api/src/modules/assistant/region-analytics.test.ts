@@ -2,9 +2,10 @@ import { describe, expect, it } from "bun:test";
 import {
   buildRegionalAnalytics,
   extractMentionedRegions,
+  hasAnyRegionMention,
   normalizeRegionGroup,
 } from "./region-analytics";
-import { requestedHistoricalDateRange } from "./historical-consumption";
+import { loadMonthlyHistoricalSummaries, requestedHistoricalDateRange } from "./historical-consumption";
 import { buildAdminRagPrompt } from "./admin-prompt";
 import type { AdminContext } from "./admin-context";
 
@@ -119,6 +120,56 @@ describe("region-analytics", () => {
     expect(res.combined_summary?.combined_estimated_revenue_7d).toBe(7_200_000);
     expect(res.combined_summary?.revenue_gap_rp).toBe(1_300_000);
     expect(res.combined_summary?.highest_revenue_region?.top_partner).toBe("Kopken Cijeruk Jakarta");
+  });
+
+  it("detects region mentions and populates matched_regions in monthly archive when regions exist", async () => {
+    expect(hasAnyRegionMention("berapa total omset daerah wilayah jakarta pada bulan nov??")).toBe(true);
+    expect(hasAnyRegionMention("berapa total omset bulan nov??")).toBe(false);
+
+    const summaries = await loadMonthlyHistoricalSummaries(
+      "berapa total omset daerah wilayah jakarta pada bulan nov??",
+      [
+        {
+          month: "2026-11",
+          month_label: "November 2026",
+          source: "daisuki.pkl",
+          total_units_sold: 1000,
+          total_omzet_rp: 25_000_000,
+          manual_log_count: 50,
+          restock_units: 400,
+          restock_log_count: 10,
+          total_log_count: 60,
+          active_partners_count: 10,
+          products: [],
+          top_partners: [],
+          regions: [
+            {
+              region: "DKI Jakarta",
+              partner_count: 6,
+              sold_units: 700,
+              omzet_rp: 18_000_000,
+              top_partners: [
+                { partner_name: "Hotel Nirwana Jakarta Utara", city: "Kota Jakarta Utara", sold_units: 390, omzet_rp: 9_995_000 },
+              ],
+            },
+            {
+              region: "Bekasi",
+              partner_count: 4,
+              sold_units: 300,
+              omzet_rp: 7_000_000,
+              top_partners: [],
+            },
+          ],
+          probability_summary: { available: false },
+        },
+      ],
+      new Date("2026-12-03T18:50:00+07:00"),
+    );
+
+    expect(summaries).toHaveLength(1);
+    expect(summaries[0]?.matched_regions).toHaveLength(1);
+    expect(summaries[0]?.matched_regions?.[0]?.region).toBe("DKI Jakarta");
+    expect(summaries[0]?.matched_regions?.[0]?.omzet_rp).toBe(18_000_000);
   });
 });
 

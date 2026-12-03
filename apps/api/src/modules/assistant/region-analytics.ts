@@ -101,6 +101,11 @@ const REGION_ALIASES: Array<{ canonical: string; patterns: RegExp[] }> = [
   { canonical: "Solo", patterns: [/\bsolo\b/i, /\bsurakarta\b/i] },
 ];
 
+export function hasAnyRegionMention(message: string): boolean {
+  const lower = message.toLowerCase();
+  return REGION_ALIASES.some((alias) => alias.patterns.some((pattern) => pattern.test(lower)));
+}
+
 export function extractMentionedRegions(
   message: string,
   availableRegions: string[],

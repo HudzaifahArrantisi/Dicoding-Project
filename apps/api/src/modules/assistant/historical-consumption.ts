@@ -1,7 +1,7 @@
 import { RETAIL_PRICE_OTHER, RETAIL_PRICE_SEBLAK } from "@daisuki/shared";
 import { sql } from "../../db/client";
-import { partnerNameSimilarity, type MonthlyArchiveEntry } from "./worker-classifier";
-import { extractMentionedRegions, normalizeRegionGroup } from "./region-analytics";
+import { partnerNameSimilarity, type MonthlyArchiveEntry, type MonthlyRegionEntry } from "./worker-classifier";
+import { extractMentionedRegions, hasAnyRegionMention, normalizeRegionGroup } from "./region-analytics";
 
 const months = ["januari", "februari", "maret", "april", "mei", "juni", "juli", "agustus", "september", "oktober", "november", "desember"];
 const monthPattern = "januari|jan|februari|feb|maret|mar|april|apr|mei|juni|jun|juli|jul|agustus|agu|september|sep|oktober|okt|november|nov|desember|des";
@@ -564,7 +564,7 @@ function monthRangeUtc(ym: string): { startIso: string; endIso: string; label: s
   return { startIso, endIso, label };
 }
 
-async function loadMonthlySummaryFromDb(ym: string): Promise<MonthlyArchiveEntry> {
+async function loadMonthlySummaryFromDb(ym: string, message = ""): Promise<MonthlyArchiveEntry> {
   const { startIso, endIso, label } = monthRangeUtc(ym);
   const [productRows, partnerRows, probRows] = await Promise.all([
     sql<Array<{
@@ -593,12 +593,16 @@ async function loadMonthlySummaryFromDb(ym: string): Promise<MonthlyArchiveEntry
     `,
     sql<Array<{
       partner_name: string;
+      city: string | null;
+      province: string | null;
       units_sold: number;
       omzet_rp: string;
       log_count: number;
     }>>`
       SELECT
         pa.name AS partner_name,
+        pa.regency_name AS city,
+        pa.province_name AS province,
         COALESCE(SUM(GREATEST(sl.qty_before - sl.qty_after, 0))
           FILTER (WHERE sl.source = 'manual_update' AND sl.qty_before > sl.qty_after), 0)::int AS units_sold,
         COALESCE(SUM(GREATEST(sl.qty_before - sl.qty_after, 0) *
@@ -610,7 +614,7 @@ async function loadMonthlySummaryFromDb(ym: string): Promise<MonthlyArchiveEntry
       JOIN products pr ON pr.id = sl.product_id
       WHERE sl.created_at >= ${startIso}::timestamptz AND sl.created_at < ${endIso}::timestamptz
         AND pr.name IN ('Seblak Jadul Instan', 'Basreng Daun Jeruk', 'Makaroni Daun Jeruk', 'Keripik Pisang Rasa Coklat')
-      GROUP BY pa.id, pa.name
+      GROUP BY pa.id, pa.name, pa.regency_name, pa.province_name
       ORDER BY units_sold DESC, log_count DESC, pa.name
     `,
     sql<Array<{
@@ -654,6 +658,56 @@ async function loadMonthlySummaryFromDb(ym: string): Promise<MonthlyArchiveEntry
     omzet_rp: Number(row.omzet_rp),
     log_count: Number(row.log_count),
   }));
+
+  const regionAccMap = new Map<
+    string,
+    {
+      region: string;
+      sold_units: number;
+      omzet_rp: number;
+      partners: Array<{ partner_name: string; city: string; sold_units: number; omzet_rp: number }>;
+    }
+  >();
+  for (const row of partnerRows) {
+    const partnerName = String(row.partner_name);
+    const region = normalizeRegionGroup(row.city, row.province, partnerName);
+    const cityLabel = row.city && row.city !== "-" ? String(row.city) : region;
+    const units = Number(row.units_sold ?? 0);
+    const omzet = Number(row.omzet_rp ?? 0);
+    const reg = regionAccMap.get(region) ?? {
+      region,
+      sold_units: 0,
+      omzet_rp: 0,
+      partners: [],
+    };
+    reg.sold_units += units;
+    reg.omzet_rp += omzet;
+    reg.partners.push({
+      partner_name: partnerName,
+      city: cityLabel,
+      sold_units: units,
+      omzet_rp: omzet,
+    });
+    regionAccMap.set(region, reg);
+  }
+  const allRegions: MonthlyRegionEntry[] = Array.from(regionAccMap.values())
+    .map((reg) => ({
+      region: reg.region,
+      partner_count: reg.partners.length,
+      sold_units: reg.sold_units,
+      omzet_rp: reg.omzet_rp,
+      top_partners: [...reg.partners]
+        .sort((a, b) => b.omzet_rp - a.omzet_rp || b.sold_units - a.sold_units)
+        .slice(0, 5),
+    }))
+    .sort((a, b) => b.omzet_rp - a.omzet_rp || b.sold_units - a.sold_units);
+
+  const mentionedRegions = message
+    ? extractMentionedRegions(message, allRegions.map((r) => r.region))
+    : [];
+  const matchedRegions = mentionedRegions
+    .map((name) => allRegions.find((r) => r.region === name))
+    .filter((entry): entry is MonthlyRegionEntry => Boolean(entry));
 
   let probability_summary: MonthlyArchiveEntry["probability_summary"] = {
     available: false,
@@ -701,6 +755,8 @@ async function loadMonthlySummaryFromDb(ym: string): Promise<MonthlyArchiveEntry
     active_partners_count: partnersList.length,
     products,
     top_partners: partnersList.slice(0, 10),
+    regions: allRegions.slice(0, 12).map((r) => ({ ...r, top_partners: r.top_partners.slice(0, 3) })),
+    ...(matchedRegions.length > 0 ? { matched_regions: matchedRegions } : {}),
     probability_summary,
   };
 }
@@ -717,15 +773,27 @@ export async function loadMonthlyHistoricalSummaries(
   for (const entry of modelArchive ?? []) {
     if (entry?.month) archiveMap.set(entry.month, entry);
   }
+  const needsRegionDetail = hasAnyRegionMention(message);
 
   return Promise.all(requested.map(async (ym) => {
     const cached = archiveMap.get(ym);
-    // Bulan lampau yang sudah tersimpan di otak model (daisuki.pkl / Cloudflare KV) langsung dipakai tanpa scan ulang.
-    if (cached && ym < currentYm) {
-      return { ...cached, source: "daisuki.pkl/cloudflare-kv" };
+    // Bulan lampau yang sudah tersimpan di otak model (daisuki.pkl / Cloudflare KV) langsung dipakai tanpa scan ulang,
+    // kecuali jika pertanyaan meminta agregat wilayah spesifik sementara cache arsip lama belum menyimpan field regions.
+    if (cached && ym < currentYm && (!needsRegionDetail || (cached.regions?.length ?? 0) > 0)) {
+      const cachedRegions = cached.regions ?? [];
+      const matched = needsRegionDetail && cachedRegions.length > 0
+        ? extractMentionedRegions(message, cachedRegions.map((r) => r.region))
+            .map((name) => cachedRegions.find((r) => r.region === name))
+            .filter((entry): entry is MonthlyRegionEntry => Boolean(entry))
+        : [];
+      return {
+        ...cached,
+        ...(matched.length > 0 ? { matched_regions: matched } : {}),
+        source: "daisuki.pkl/cloudflare-kv",
+      };
     }
-    // Bulan berjalan atau bulan yang belum ada di arsip model diambil langsung dari PostgreSQL.
-    return loadMonthlySummaryFromDb(ym);
+    // Bulan berjalan atau bulan/wilayah yang belum ada di arsip model diambil langsung dari PostgreSQL.
+    return loadMonthlySummaryFromDb(ym, message);
   }));
 }
 

@@ -23,7 +23,8 @@
   "devDependencies": {
     "bun-types": "latest",
     "drizzle-kit": "^0.31.11",
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "wrangler": "^4.70.0"
   },
   "module": "src/index.js"
 }

@@ -5,6 +5,19 @@ export interface WorkerClassifier {
   vocabulary: Record<string, number>;
 }
 
+export interface MonthlyRegionEntry {
+  region: string;
+  partner_count: number;
+  sold_units: number;
+  omzet_rp: number;
+  top_partners: Array<{
+    partner_name: string;
+    city: string;
+    sold_units: number;
+    omzet_rp: number;
+  }>;
+}
+
 export interface MonthlyArchiveEntry {
   month: string;
   month_label: string;
@@ -19,6 +32,8 @@ export interface MonthlyArchiveEntry {
   active_partners_count: number;
   products: Array<{ product_name: string; units_sold: number; omzet_rp: number }>;
   top_partners: Array<{ partner_name: string; units_sold: number; omzet_rp: number; log_count: number }>;
+  regions?: MonthlyRegionEntry[];
+  matched_regions?: MonthlyRegionEntry[];
   probability_summary: {
     available: boolean;
     note?: string;
