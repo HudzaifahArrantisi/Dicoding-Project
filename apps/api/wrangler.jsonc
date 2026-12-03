@@ -6,6 +6,9 @@
   "compatibility_flags": [
     "nodejs_compat"
   ],
+  "ai": {
+    "binding": "AI"
+  },
   "kv_namespaces": [
     {
       "binding": "DAISUKI_MODEL",
@@ -29,26 +32,27 @@
     }
   ],
   "vars": {
+    "API_NODE_NAME": "daisuki-api",
     "GITHUB_ACTIONS_REPOSITORY": "HudzaifahArrantisi/Dicoding-Project",
     "LLM_BASE_URL": "https://rfngsre.abc-tunnel.us/v1",
     "LLM_ENABLED": "true",
     "LLM_MODEL": "cmc/stealth/glyph-cluster:free",
+    "LLM_ROUTING_MODE": "round_robin",
+    "OPENROUTER_BASE_URL": "https://openrouter.ai/api/v1",
+    "OPENROUTER_MODEL": "openrouter/free",
+    "CF_AI_MODEL": "@cf/meta/llama-3.3-70b-instruct-fp8-fast,@cf/meta/llama-4-scout-17b-16e-instruct,@cf/aisingapore/gemma-sea-lion-v4-27b-it",
     "NODE_ENV": "production",
     "WEB_ORIGIN": "https://daisuki.my.id",
     "GRAPH_ORIGIN": "https://graph.daisuki.my.id"
   },
+  // Route publik api.daisuki.my.id/* dipegang oleh Gateway Load Balancer (apps/api-lb).
+  // Node 1 (Primary) ini diakses internal via Service Binding API_NODE_1.
   "workers_dev": true,
-  "routes": [
-    {
-      "pattern": "api.daisuki.my.id/*",
-      "zone_name": "daisuki.my.id"
-    }
-  ],
   "observability": {
     "enabled": true
   },
   // Waktu cron Workers mengikuti UTC. Jadwal di index.ts memakai Asia/Jakarta
-  // (UTC+7), jadi digeser tujuh jam ke belakang.
+  // (UTC+7), jadi digeser tujuh jam ke belakang:
   //   05.00 WIB Senin  -> 22.00 UTC Minggu
   //   09.00 WIB harian -> 02.00 UTC
   "triggers": {

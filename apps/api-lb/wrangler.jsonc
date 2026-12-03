@@ -1,0 +1,33 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "daisuki-api-lb",
+  "main": "src/index.ts",
+  "compatibility_date": "2025-09-02",
+  "workers_dev": true,
+  "routes": [
+    {
+      "pattern": "api.daisuki.my.id/*",
+      "zone_name": "daisuki.my.id"
+    }
+  ],
+  "services": [
+    {
+      "binding": "API_NODE_1",
+      "service": "daisuki-api"
+    },
+    {
+      "binding": "API_NODE_2",
+      "service": "daisuki-api-2"
+    },
+    {
+      "binding": "API_NODE_3",
+      "service": "daisuki-api-3"
+    }
+  ],
+  "vars": {
+    "LB_COOLDOWN_MS": "15000"
+  },
+  "observability": {
+    "enabled": true
+  }
+}

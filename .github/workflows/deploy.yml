@@ -87,11 +87,22 @@ jobs:
           done
       - name: Install dependencies
         run: bun install --frozen-lockfile
-      - name: Deploy API Worker
+      - name: Deploy API Node 1 (Primary + DO + Crons)
         working-directory: apps/api
         run: bunx wrangler@4.95.0 deploy --config wrangler.jsonc
-      - name: Smoke test API health
-        run: curl -fsS --retry 3 --retry-delay 3 --retry-all-errors https://api.daisuki.my.id/v1/health
+      - name: Deploy API Node 2 (Replica)
+        working-directory: apps/api
+        run: bunx wrangler@4.95.0 deploy --config wrangler.node2.jsonc
+      - name: Deploy API Node 3 (Replica)
+        working-directory: apps/api
+        run: bunx wrangler@4.95.0 deploy --config wrangler.node3.jsonc
+      - name: Deploy API Edge Load Balancer (api.daisuki.my.id)
+        working-directory: apps/api-lb
+        run: bunx wrangler@4.95.0 deploy --config wrangler.jsonc
+      - name: Smoke test API health & LB status
+        run: |
+          curl -fsS --retry 3 --retry-delay 3 --retry-all-errors https://api.daisuki.my.id/v1/health
+          curl -fsS --retry 3 --retry-delay 3 --retry-all-errors https://api.daisuki.my.id/v1/lb/status
 
   graph:
     name: Deploy Graph Worker

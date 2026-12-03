@@ -1,14 +1,41 @@
 import { afterEach, expect, test } from "bun:test";
-import { checkLlmHealth, generateLlmReply } from "./llm-client";
+import { withRequestDatabase } from "../../db/client";
+import {
+  checkLlmHealth,
+  generateLlmReply,
+  getLastLlmProvider,
+  getLlmPoolSnapshot,
+  resetLlmRouterState,
+} from "./llm-client";
 
 const originalFetch = globalThis.fetch;
-const original = Object.fromEntries(
-  ["LLM_ENABLED", "LLM_API_KEY", "LLM_BASE_URL", "LLM_TUNNEL_URL", "LLM_MODEL", "LLM_TIMEOUT_MS", "LLM_LOCAL_TIMEOUT_MS", "LLM_TUNNEL_TIMEOUT_MS"]
-    .map((key) => [key, process.env[key]]),
-);
+const trackedEnvKeys = [
+  "LLM_ENABLED",
+  "LLM_API_KEY",
+  "LLM_BASE_URL",
+  "LLM_TUNNEL_URL",
+  "LLM_MODEL",
+  "LLM_TIMEOUT_MS",
+  "LLM_LOCAL_TIMEOUT_MS",
+  "LLM_TUNNEL_TIMEOUT_MS",
+  "LLM_ROUTING_MODE",
+  "LLM_PROVIDER_TIMEOUT_MS",
+  "LLM_PROVIDER_COOLDOWN_MS",
+  "OPENROUTER_API_KEY",
+  "OPENROUTER_BASE_URL",
+  "OPENROUTER_MODEL",
+  "CF_AI_ENABLED",
+  "CF_AI_MODEL",
+  "CF_AI_MODELS",
+  "CF_AI_ACCOUNT_ID",
+  "CF_AI_API_TOKEN",
+  "OPENROUTER_MODELS",
+];
+const original = Object.fromEntries(trackedEnvKeys.map((key) => [key, process.env[key]]));
 
 afterEach(() => {
   globalThis.fetch = originalFetch;
+  resetLlmRouterState();
   for (const [key, value] of Object.entries(original)) {
     if (value === undefined) delete process.env[key];
     else process.env[key] = value;
@@ -187,4 +214,176 @@ test("checkLlmHealth dengan testModel=true langsung menguji model lewat /chat/co
   expect(status.model_name).toBe("cmd");
   expect(status.endpoint_host).toBe("localhost:20128");
   expect(calledUrls).toEqual(["http://localhost:20128/v1/chat/completions"]);
+});
+
+
+test("round-robin membagi giliran ke Tunnel, OpenRouter, dan Cloudflare Workers AI", async () => {
+  process.env.LLM_ENABLED = "true";
+  process.env.LLM_API_KEY = "tunnel-key";
+  process.env.LLM_BASE_URL = "https://tunnel-rr.test/v1";
+  process.env.LLM_TUNNEL_URL = "";
+  process.env.LLM_MODEL = "tunnel-model";
+  process.env.OPENROUTER_API_KEY = "or-key";
+  process.env.OPENROUTER_BASE_URL = "https://openrouter.test/api/v1";
+  process.env.OPENROUTER_MODEL = "openrouter/free";
+  process.env.CF_AI_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
+  process.env.LLM_ROUTING_MODE = "round_robin";
+
+  const seen: string[] = [];
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input);
+    seen.push(url);
+    if (url.startsWith("https://tunnel-rr.test")) {
+      return new Response(JSON.stringify({ choices: [{ message: { content: "Dari Tunnel" } }] }), { status: 200 });
+    }
+    return new Response(JSON.stringify({ choices: [{ message: { content: "Dari OpenRouter" } }] }), { status: 200 });
+  }) as typeof fetch;
+
+  const mockAi = {
+    async run(model: string) {
+      seen.push(`workers-ai:${model}`);
+      return { response: "Dari Cloudflare AI", usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 } };
+    },
+  };
+
+  await withRequestDatabase(
+    async () => {
+      expect(await generateLlmReply({ systemPrompt: "sys", userMessage: "q1" })).toBe("Dari Tunnel");
+      expect(getLastLlmProvider()?.provider).toBe("tunnel");
+
+      expect(await generateLlmReply({ systemPrompt: "sys", userMessage: "q2" })).toBe("Dari OpenRouter");
+      expect(getLastLlmProvider()?.provider).toBe("openrouter");
+
+      expect(await generateLlmReply({ systemPrompt: "sys", userMessage: "q3" })).toBe("Dari Cloudflare AI");
+      expect(getLastLlmProvider()?.provider).toBe("cloudflare_ai");
+
+      expect(await generateLlmReply({ systemPrompt: "sys", userMessage: "q4" })).toBe("Dari Tunnel");
+      expect(getLastLlmProvider()?.provider).toBe("tunnel");
+    },
+    { workersAi: mockAi },
+  );
+
+  expect(seen).toEqual([
+    "https://tunnel-rr.test/v1/chat/completions",
+    "https://openrouter.test/api/v1/chat/completions",
+    "workers-ai:@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+    "https://tunnel-rr.test/v1/chat/completions",
+  ]);
+});
+
+test("failover otomatis + cooldown saat Tunnel kena 429 berpindah ke OpenRouter", async () => {
+  process.env.LLM_ENABLED = "true";
+  process.env.LLM_API_KEY = "tunnel-key";
+  process.env.LLM_BASE_URL = "https://tunnel-429.test/v1";
+  process.env.LLM_TUNNEL_URL = "";
+  process.env.OPENROUTER_API_KEY = "or-key";
+  process.env.OPENROUTER_BASE_URL = "https://openrouter.test/api/v1";
+  process.env.LLM_PROVIDER_COOLDOWN_MS = "60000";
+
+  const called: string[] = [];
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input);
+    called.push(url);
+    if (url.startsWith("https://tunnel-429.test")) {
+      return new Response("Too Many Requests", { status: 429 });
+    }
+    return new Response(JSON.stringify({ choices: [{ message: { content: "Fallback OpenRouter OK" } }] }), { status: 200 });
+  }) as typeof fetch;
+
+  // Request 1: giliran Tunnel -> 429 -> otomatis fallback ke OpenRouter & Tunnel masuk cooldown
+  expect(await generateLlmReply({ systemPrompt: "sys", userMessage: "p1" })).toBe("Fallback OpenRouter OK");
+  expect(getLastLlmProvider()?.provider).toBe("openrouter");
+
+  const snapshot = getLlmPoolSnapshot();
+  expect(snapshot.strategy).toBe("round_robin_failover");
+  expect(snapshot.providers.find((p) => p.id === "tunnel")?.in_cooldown).toBe(true);
+
+  // Request 2: OpenRouter langsung dipanggil (Tunnel di-skip karena sedang cooldown)
+  expect(await generateLlmReply({ systemPrompt: "sys", userMessage: "p2" })).toBe("Fallback OpenRouter OK");
+  expect(called).toEqual([
+    "https://tunnel-429.test/v1/chat/completions",
+    "https://openrouter.test/api/v1/chat/completions",
+    "https://openrouter.test/api/v1/chat/completions",
+  ]);
+});
+
+test("checkLlmHealth tetap aktif selama salah satu provider di pool sehat", async () => {
+  process.env.LLM_ENABLED = "true";
+  process.env.LLM_API_KEY = "tunnel-key";
+  process.env.LLM_BASE_URL = "https://tunnel-down.test/v1";
+  process.env.LLM_TUNNEL_URL = "";
+  process.env.OPENROUTER_API_KEY = "or-key";
+  process.env.OPENROUTER_BASE_URL = "https://openrouter-ok.test/api/v1";
+
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input);
+    if (url.startsWith("https://tunnel-down.test")) {
+      throw new Error("ECONNREFUSED");
+    }
+    return new Response(JSON.stringify({ data: [] }), { status: 200 });
+  }) as typeof fetch;
+
+  const status = await checkLlmHealth(true);
+  expect(status.active).toBe(true);
+  expect(status.provider_name).toBe("openrouter");
+  expect(status.active_providers).toEqual(["tunnel", "openrouter"]);
+});
+
+
+test("Cloudflare AI merotasi 3 model dan auto-failover ke model berikutnya saat satu model gagal", async () => {
+  process.env.LLM_ENABLED = "true";
+  process.env.LLM_API_KEY = "";
+  process.env.LLM_BASE_URL = "";
+  process.env.OPENROUTER_API_KEY = "";
+  process.env.CF_AI_MODEL =
+    "@cf/meta/llama-3.3-70b-instruct-fp8-fast,@cf/meta/llama-4-scout-17b-16e-instruct,@cf/aisingapore/gemma-sea-lion-v4-27b-it";
+
+  const calledModels: string[] = [];
+  let failFirstScout = true;
+  const mockAi = {
+    async run(model: string) {
+      calledModels.push(model);
+      if (model === "@cf/meta/llama-4-scout-17b-16e-instruct" && failFirstScout) {
+        failFirstScout = false;
+        throw new Error("model busy");
+      }
+      return { response: `OK:${model}` };
+    },
+  };
+
+  await withRequestDatabase(
+    async () => {
+      // Giliran 1 -> model #1 (llama-3.3)
+      expect(await generateLlmReply({ systemPrompt: "sys", userMessage: "m1" })).toBe(
+        "OK:@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+      );
+      expect(getLastLlmProvider()?.model).toBe("@cf/meta/llama-3.3-70b-instruct-fp8-fast");
+
+      // Giliran 2 -> model #2 (llama-4-scout) gagal -> otomatis fallback ke model #3 (gemma-sea-lion)
+      expect(await generateLlmReply({ systemPrompt: "sys", userMessage: "m2" })).toBe(
+        "OK:@cf/aisingapore/gemma-sea-lion-v4-27b-it",
+      );
+      expect(getLastLlmProvider()?.model).toBe("@cf/aisingapore/gemma-sea-lion-v4-27b-it");
+
+      // Giliran 3 -> model #3 (gemma-sea-lion)
+      expect(await generateLlmReply({ systemPrompt: "sys", userMessage: "m3" })).toBe(
+        "OK:@cf/aisingapore/gemma-sea-lion-v4-27b-it",
+      );
+
+      const snapshot = getLlmPoolSnapshot();
+      expect(snapshot.providers[0]?.models).toEqual([
+        "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+        "@cf/meta/llama-4-scout-17b-16e-instruct",
+        "@cf/aisingapore/gemma-sea-lion-v4-27b-it",
+      ]);
+    },
+    { workersAi: mockAi },
+  );
+
+  expect(calledModels).toEqual([
+    "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+    "@cf/meta/llama-4-scout-17b-16e-instruct",
+    "@cf/aisingapore/gemma-sea-lion-v4-27b-it",
+    "@cf/aisingapore/gemma-sea-lion-v4-27b-it",
+  ]);
 });

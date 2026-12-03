@@ -9,9 +9,13 @@ export type ModelKv = { get(key: string, type: "json"): Promise<unknown> };
 export type RealtimeHubStub = {
   fetch(input: Request | string, init?: RequestInit): Promise<Response>;
 };
+export type WorkersAiBinding = {
+  run(model: string, input: Record<string, unknown>): Promise<unknown>;
+};
 export type WorkerRequestBindings = {
   modelKv?: ModelKv;
   realtimeHub?: RealtimeHubStub;
+  workersAi?: WorkersAiBinding;
   waitUntil?: (promise: Promise<unknown>) => void;
 };
 type RequestDatabase = {
@@ -19,6 +23,7 @@ type RequestDatabase = {
   db: Database;
   modelKv?: ModelKv;
   realtimeHub?: RealtimeHubStub;
+  workersAi?: WorkersAiBinding;
   waitUntil?: (promise: Promise<unknown>) => void;
 };
 
@@ -54,6 +59,10 @@ export function currentRealtimeHub(): RealtimeHubStub | undefined {
   return requestDatabase.getStore()?.realtimeHub;
 }
 
+export function currentWorkersAi(): WorkersAiBinding | undefined {
+  return requestDatabase.getStore()?.workersAi;
+}
+
 export function currentWaitUntil(): ((promise: Promise<unknown>) => void) | undefined {
   return requestDatabase.getStore()?.waitUntil;
 }
@@ -71,6 +80,7 @@ export async function withRequestDatabase<T>(
       db: drizzle(client),
       modelKv: resolved.modelKv,
       realtimeHub: resolved.realtimeHub,
+      workersAi: resolved.workersAi,
       waitUntil: resolved.waitUntil,
     },
     run,

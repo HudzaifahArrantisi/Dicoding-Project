@@ -17,7 +17,7 @@
 
 import { app } from "./app";
 import { createScheduledAnalysisDraft, remindPendingAnalysisRuns } from "./lib/analysis-runs";
-import { withRequestDatabase, type ModelKv, type RealtimeHubStub } from "./db/client";
+import { withRequestDatabase, type ModelKv, type RealtimeHubStub, type WorkersAiBinding } from "./db/client";
 import { InventoryRealtimeHub } from "./realtime";
 
 export { InventoryRealtimeHub };
@@ -38,6 +38,7 @@ type DurableObjectNamespaceLike = {
 type WorkerEnv = {
   DAISUKI_MODEL?: ModelKv;
   INVENTORY_REALTIME?: DurableObjectNamespaceLike;
+  AI?: WorkersAiBinding;
 };
 
 function getRealtimeHubStub(env: WorkerEnv): RealtimeHubStub | undefined {
@@ -51,6 +52,7 @@ export default {
     return withRequestDatabase(async () => app.fetch(request), {
       modelKv: env.DAISUKI_MODEL,
       realtimeHub,
+      workersAi: env.AI,
       waitUntil: ctx?.waitUntil ? (promise) => ctx.waitUntil(promise) : undefined,
     });
   },
@@ -79,6 +81,7 @@ export default {
         {
           modelKv: env.DAISUKI_MODEL,
           realtimeHub,
+          workersAi: env.AI,
           waitUntil: ctx?.waitUntil ? (promise) => ctx.waitUntil(promise) : undefined,
         },
       );
