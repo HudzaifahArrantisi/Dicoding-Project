@@ -21,6 +21,7 @@ import {
   AssistantQuotaError,
   deleteMitraChatSession,
   endMitraAssistantSession,
+  getMitraAiModels,
   getMitraAiStatus,
   getMitraChatQuota,
   getMitraChatSession,
@@ -28,12 +29,14 @@ import {
   reopenMitraChatSession,
   type AssistantAiStatus,
   type AssistantQuotaStatus,
+  type LlmModelCatalog,
   type MitraChatHistoryItem,
   type MitraChatSession,
   type MitraStockVisualization,
   type MitraTour,
 } from '@/lib/api/assistant'
 import { AiStatusBadge } from '@/components/inventory/ai-status-badge'
+import { ChatModelSelector } from '@/components/inventory/chat-model-selector'
 import { ChatQuotaBar } from '@/components/inventory/chat-quota-bar'
 import { AssistantMessageText } from '@/components/inventory/mitra-ai-assistant'
 import { ChatToolChart } from '@/components/inventory/chat-tools'
@@ -110,6 +113,36 @@ export function MitraChatRoom({
   const [quota, setQuota] = useState<AssistantQuotaStatus | null>(null)
   const [aiStatus, setAiStatus] = useState<AssistantAiStatus | null>(null)
   const [checkingAi, setCheckingAi] = useState(true)
+  const [modelCatalog, setModelCatalog] = useState<LlmModelCatalog | null>(null)
+  const [loadingCatalog, setLoadingCatalog] = useState(false)
+  const [modelChoice, setModelChoice] = useState<string>(() => {
+    try {
+      return window.localStorage.getItem('daisuki_ai_model_choice') || 'auto:default'
+    } catch {
+      return 'auto:default'
+    }
+  })
+
+  async function refreshModelCatalog(force = false) {
+    setLoadingCatalog(true)
+    try {
+      const latest = await getMitraAiModels(force)
+      setModelCatalog(latest)
+    } catch {
+      // Gunakan fallback catalog bawaan komponen
+    } finally {
+      setLoadingCatalog(false)
+    }
+  }
+
+  function handleModelChoiceChange(nextId: string) {
+    setModelChoice(nextId)
+    try {
+      window.localStorage.setItem('daisuki_ai_model_choice', nextId)
+    } catch {
+      // Abaikan jika storage diblokir browser
+    }
+  }
   const feedRef = useRef<HTMLDivElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const activeSessionIdRef = useRef(sessionId)
@@ -147,6 +180,7 @@ export function MitraChatRoom({
 
   useEffect(() => {
     void refreshAiStatus(false)
+    void refreshModelCatalog(false)
     const interval = window.setInterval(() => {
       if (document.visibilityState === 'visible') {
         void refreshAiStatus(false)
@@ -290,7 +324,7 @@ export function MitraChatRoom({
     setPendingSessionIds((current) => new Set(current).add(requestSessionId))
 
     try {
-      const result = await askMitraAssistant(message, requestSessionId)
+      const result = await askMitraAssistant(message, requestSessionId, modelChoice)
       if (result.quota) {
         setQuota(result.quota)
       }
@@ -944,6 +978,19 @@ export function MitraChatRoom({
                 >
                   {busy ? <Loader2 className="size-4 animate-spin" /> : <ArrowUp className="size-5" />}
                 </button>
+              </div>
+              <div className="flex items-center justify-between gap-2 px-1.5 pt-1.5 text-[11px] text-ink-400 select-none">
+                <ChatModelSelector
+                  value={modelChoice}
+                  onChange={handleModelChoiceChange}
+                  catalog={modelCatalog}
+                  loadingCatalog={loadingCatalog}
+                  onRefreshCatalog={() => void refreshModelCatalog(true)}
+                  disabled={busy || Boolean(togglingSessionId)}
+                />
+                <span className={`tabular-nums transition-colors duration-150 ${draft.length > 500 ? 'font-medium text-warn-fg' : 'text-ink-400'}`}>
+                  {draft.length > 0 ? `${draft.length}/600` : ''}
+                </span>
               </div>
             </form>
           )}

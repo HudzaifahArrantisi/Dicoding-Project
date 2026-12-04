@@ -32,6 +32,31 @@ export class AssistantQuotaError extends Error {
   }
 }
 
+export interface LlmModelOption {
+  id: string
+  label: string
+  description: string
+  mode: 'default' | 'round_robin' | 'orchestrator' | 'provider' | 'model'
+  provider?: 'tunnel' | 'openrouter' | 'cloudflare_ai'
+  model?: string
+  group: 'mode' | 'daisuki' | 'openrouter' | 'cloudflare'
+}
+
+export interface LlmProviderCatalogGroup {
+  id: 'tunnel' | 'openrouter' | 'cloudflare_ai'
+  group: 'daisuki' | 'openrouter' | 'cloudflare'
+  name: string
+  description: string
+  available: boolean
+  models: LlmModelOption[]
+}
+
+export interface LlmModelCatalog {
+  modes: LlmModelOption[]
+  providers: LlmProviderCatalogGroup[]
+  fetched_at: string
+}
+
 export interface AssistantAiStatus {
   active: boolean
   llm_status: 'ok' | 'timeout' | 'error' | 'disabled'
@@ -40,6 +65,11 @@ export interface AssistantAiStatus {
   endpoint_host?: string | null
   checked_at: string
   message: string
+  provider_name?: 'tunnel' | 'openrouter' | 'cloudflare_ai'
+  active_providers?: Array<'tunnel' | 'openrouter' | 'cloudflare_ai'>
+  routing_mode?: 'default' | 'round_robin' | 'orchestrator' | 'direct'
+  orchestrator_providers?: Array<'tunnel' | 'openrouter' | 'cloudflare_ai'>
+  model_options?: LlmModelOption[]
 }
 
 export interface MitraAssistantReply {
@@ -109,6 +139,13 @@ export async function getMitraAiStatus(refresh = false): Promise<AssistantAiStat
   return response.ai_status
 }
 
+export async function getMitraAiModels(refresh = false): Promise<LlmModelCatalog> {
+  const response = await apiClient.get<{ catalog: LlmModelCatalog }>(
+    refresh ? '/assistant/mitra/models?refresh=1' : '/assistant/mitra/models',
+  )
+  return response.catalog
+}
+
 export function deleteMitraChatSession(sessionId: string): Promise<{ status: string }> {
   return apiClient.delete<{ status: string }>(`/assistant/mitra/sessions/${encodeURIComponent(sessionId)}`)
 }
@@ -117,11 +154,19 @@ export function reopenMitraChatSession(sessionId: string): Promise<{ status: str
   return apiClient.post<{ status: string; session_id: string }>(`/assistant/mitra/sessions/${encodeURIComponent(sessionId)}/reopen`, {})
 }
 
-export async function askMitraAssistant(message: string, sessionId?: string): Promise<MitraAssistantReply> {
+export async function askMitraAssistant(
+  message: string,
+  sessionId?: string,
+  modelChoice?: string,
+): Promise<MitraAssistantReply> {
   const response = await apiFetch('/assistant/mitra/chat', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
-    body: JSON.stringify({ message, session_id: sessionId }),
+    body: JSON.stringify({
+      message,
+      session_id: sessionId,
+      ...(modelChoice ? { model_choice: modelChoice } : {}),
+    }),
   })
   if (!response.ok) {
     const body = (await response.json().catch(() => null)) as {
@@ -197,6 +242,13 @@ export async function getAdminAiStatus(refresh = false): Promise<AssistantAiStat
   return response.ai_status
 }
 
+export async function getAdminAiModels(refresh = false): Promise<LlmModelCatalog> {
+  const response = await apiClient.get<{ catalog: LlmModelCatalog }>(
+    refresh ? '/assistant/admin/models?refresh=1' : '/assistant/admin/models',
+  )
+  return response.catalog
+}
+
 export function deleteAdminChatSession(sessionId: string): Promise<{ status: string }> {
   return apiClient.delete<{ status: string }>(`/assistant/admin/sessions/${encodeURIComponent(sessionId)}`)
 }
@@ -205,11 +257,19 @@ export function reopenAdminChatSession(sessionId: string): Promise<{ status: str
   return apiClient.post<{ status: string; session_id: string }>(`/assistant/admin/sessions/${encodeURIComponent(sessionId)}/reopen`, {})
 }
 
-export async function askAdminAssistant(message: string, sessionId?: string): Promise<MitraAssistantReply> {
+export async function askAdminAssistant(
+  message: string,
+  sessionId?: string,
+  modelChoice?: string,
+): Promise<MitraAssistantReply> {
   const response = await apiFetch('/assistant/admin/chat', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
-    body: JSON.stringify({ message, session_id: sessionId }),
+    body: JSON.stringify({
+      message,
+      session_id: sessionId,
+      ...(modelChoice ? { model_choice: modelChoice } : {}),
+    }),
   })
   if (!response.ok) {
     const body = (await response.json().catch(() => null)) as {

@@ -1,8 +1,39 @@
 import { currentWorkersAi, type WorkersAiBinding } from "../../db/client";
 
-type LlmRequest = { systemPrompt: string; userMessage: string; timeoutMs?: number };
+type LlmRequest = {
+  systemPrompt: string;
+  userMessage: string;
+  timeoutMs?: number;
+  modelChoice?: string;
+};
 export type LlmCallStatus = "ok" | "timeout" | "error" | "disabled";
 export type LlmProviderId = "tunnel" | "openrouter" | "cloudflare_ai";
+export type LlmRoutingChoiceMode = "default" | "round_robin" | "orchestrator" | "provider" | "model";
+
+export interface LlmModelOption {
+  id: string;
+  label: string;
+  description: string;
+  mode: LlmRoutingChoiceMode;
+  provider?: LlmProviderId;
+  model?: string;
+  group: "mode" | "daisuki" | "openrouter" | "cloudflare";
+}
+
+export interface LlmProviderCatalogGroup {
+  id: LlmProviderId;
+  group: "daisuki" | "openrouter" | "cloudflare";
+  name: string;
+  description: string;
+  available: boolean;
+  models: LlmModelOption[];
+}
+
+export interface LlmModelCatalog {
+  modes: LlmModelOption[];
+  providers: LlmProviderCatalogGroup[];
+  fetched_at: string;
+}
 
 export interface LlmTokenUsage {
   prompt_tokens: number;
@@ -21,12 +52,17 @@ export interface AssistantAiStatus {
   message: string;
   provider_name?: LlmProviderId;
   active_providers?: LlmProviderId[];
+  routing_mode?: "default" | "round_robin" | "orchestrator" | "direct";
+  orchestrator_providers?: LlmProviderId[];
+  model_options?: LlmModelOption[];
 }
 
 export interface LlmProviderSummary {
   provider: LlmProviderId;
   model: string;
   endpointHost: string | null;
+  mode?: "default" | "round_robin" | "orchestrator" | "direct";
+  contributors?: Array<{ provider: LlmProviderId; model: string; role?: "planner" | "executor" }>;
 }
 
 type TunnelProviderConfig = {
@@ -63,12 +99,22 @@ const DEFAULT_CF_AI_MODELS = [
   "@cf/meta/llama-4-scout-17b-16e-instruct",
   "@cf/aisingapore/gemma-sea-lion-v4-27b-it",
 ];
+const CURATED_CF_AI_FREE_MODELS: Array<{ id: string; desc: string }> = [
+  { id: "@cf/meta/llama-3.3-70b-instruct-fp8-fast", desc: "Meta Llama 3.3 70B FP8 cepat & akurat untuk analisis data." },
+  { id: "@cf/meta/llama-4-scout-17b-16e-instruct", desc: "Meta Llama 4 Scout 17B MoE responsif & modern." },
+  { id: "@cf/aisingapore/gemma-sea-lion-v4-27b-it", desc: "Gemma SEA-LION 27B khusus bahasa Asia Tenggara & Indonesia." },
+  { id: "@cf/meta/llama-3.1-8b-instruct", desc: "Meta Llama 3.1 8B ringan & sangat hemat Neurons." },
+  { id: "@cf/meta/llama-3.2-3b-instruct", desc: "Meta Llama 3.2 3B ultra-ringan untuk jawaban cepat." },
+  { id: "@cf/qwen/qwen2.5-coder-32b-instruct", desc: "Qwen 2.5 32B kuat untuk logika terstruktur & tabel." },
+];
 const DEFAULT_COOLDOWN_MS = 60_000;
+const CATALOG_CACHE_TTL_MS = 10 * 60_000;
 
 let lastLlmStatus: LlmCallStatus = "disabled";
 let lastLlmUsage: LlmTokenUsage | null = null;
 let lastLlmProvider: LlmProviderSummary | null = null;
 let lastHealthSnapshot: { status: AssistantAiStatus; expiresAt: number } | null = null;
+let cachedCatalog: { catalog: LlmModelCatalog; expiresAt: number } | null = null;
 let rrCursor = 0;
 const providerModelCursor = new Map<LlmProviderId, number>();
 const providerCooldownUntil = new Map<LlmProviderId, number>();
@@ -81,6 +127,7 @@ export function resetLlmRouterState(): void {
   lastLlmUsage = null;
   lastLlmProvider = null;
   lastHealthSnapshot = null;
+  cachedCatalog = null;
 }
 
 export function getLastLlmStatus(): LlmCallStatus {
@@ -183,8 +230,265 @@ function configuredProviders(): LlmProviderConfig[] {
   return providers;
 }
 
-function primaryModelOf(provider: LlmProviderConfig): string {
-  return provider.id === "tunnel" ? provider.model : provider.models[0];
+export function getRoutingModeOptions(hasMultipleProviders: boolean): LlmModelOption[] {
+  const modes: LlmModelOption[] = [
+    {
+      id: "auto:default",
+      label: "Default Model",
+      description: "Menggunakan model utama Daisuki seperti biasa dengan failover otomatis.",
+      mode: "default",
+      group: "mode",
+    },
+    {
+      id: "auto:round_robin",
+      label: "Round-Robin (Bergantian)",
+      description: "Memutar semua provider & model aktif secara bergantian dengan cooldown & failover.",
+      mode: "round_robin",
+      group: "mode",
+    },
+    {
+      id: "auto:orchestrator",
+      label: "Orchestrator (Plan + Eksekusi)",
+      description: hasMultipleProviders
+        ? "AI Planner menyusun rencana jawaban, lalu AI Executor mengeksekusi jawaban final terbaik."
+        : "Menjalankan 2 tahap: AI Planner menyusun rencana lalu AI Executor menyusun jawaban final.",
+      mode: "orchestrator",
+      group: "mode",
+    },
+  ];
+  return modes;
+}
+
+export function getConfiguredModelOptions(): LlmModelOption[] {
+  const providers = configuredProviders();
+  const options: LlmModelOption[] = [...getRoutingModeOptions(providers.length >= 2)];
+  for (const provider of providers) {
+    if (provider.id === "tunnel") {
+      options.push({
+        id: `model:tunnel:${provider.model}`,
+        label: provider.model,
+        description: "Model utama server lokal Daisuki via Tunnel.",
+        mode: "model",
+        provider: "tunnel",
+        model: provider.model,
+        group: "daisuki",
+      });
+    } else if (provider.id === "openrouter") {
+      for (const model of provider.models) {
+        options.push({
+          id: `model:openrouter:${model}`,
+          label: model,
+          description: "Model gratis via OpenRouter API.",
+          mode: "model",
+          provider: "openrouter",
+          model,
+          group: "openrouter",
+        });
+      }
+    } else {
+      const mergedCf = [...new Set([...provider.models, ...CURATED_CF_AI_FREE_MODELS.map((m) => m.id)])];
+      for (const model of mergedCf) {
+        const shortName = model.split("/").pop() ?? model;
+        const curated = CURATED_CF_AI_FREE_MODELS.find((m) => m.id === model);
+        options.push({
+          id: `model:cloudflare_ai:${model}`,
+          label: shortName,
+          description: curated?.desc ?? "Inferensi edge cepat via Cloudflare Workers AI.",
+          mode: "model",
+          provider: "cloudflare_ai",
+          model,
+          group: "cloudflare",
+        });
+      }
+    }
+  }
+  return options;
+}
+
+async function fetchJsonWithTimeout(url: string, headers: Record<string, string>, timeoutMs = 5_000): Promise<unknown | null> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, { method: "GET", headers, signal: controller.signal });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function discoverOpenRouterFreeModels(provider?: OpenRouterProviderConfig): Promise<LlmModelOption[]> {
+  const configuredModels = provider?.models ?? parseModelList(
+    process.env.OPENROUTER_MODELS ?? process.env.OPENROUTER_MODEL,
+    ["~recursive/flint-latest:free", DEFAULT_OPENROUTER_MODEL],
+  );
+  const endpoint = provider?.endpoint ?? (process.env.OPENROUTER_BASE_URL?.trim() || DEFAULT_OPENROUTER_BASE_URL).replace(/\/+$/, "");
+
+  const baseModels: LlmModelOption[] = configuredModels.map((model) => ({
+    id: `model:openrouter:${model}`,
+    label: model,
+    description: model === "openrouter/free"
+      ? "Router otomatis model gratis OpenRouter."
+      : "Model gratis terkonfigurasi di OpenRouter.",
+    mode: "model",
+    provider: "openrouter",
+    model,
+    group: "openrouter",
+  }));
+
+  const headers: Record<string, string> = { Accept: "application/json" };
+  if (provider?.apiKey) headers.Authorization = `Bearer ${provider.apiKey}`;
+
+  const raw = await fetchJsonWithTimeout(`${endpoint}/models`, headers, 6_000);
+  if (!raw || typeof raw !== "object" || !Array.isArray((raw as { data?: unknown }).data)) {
+    return baseModels;
+  }
+
+  const seen = new Set(configuredModels);
+  const discovered: LlmModelOption[] = [];
+  for (const item of (raw as { data: Array<Record<string, unknown>> }).data) {
+    const id = typeof item.id === "string" ? item.id.trim() : "";
+    if (!id || seen.has(id)) continue;
+    const pricing = item.pricing as { prompt?: string | number; completion?: string | number } | undefined;
+    const isZeroCost =
+      pricing !== undefined &&
+      Number(pricing.prompt) === 0 &&
+      Number(pricing.completion) === 0;
+    const isFree = id.endsWith(":free") || id === "openrouter/free" || isZeroCost;
+    if (!isFree) continue;
+    seen.add(id);
+    const displayName = typeof item.name === "string" && item.name.trim() ? item.name.trim() : id;
+    discovered.push({
+      id: `model:openrouter:${id}`,
+      label: displayName.replace(/\s*\(free\)\s*$/i, ""),
+      description: id,
+      mode: "model",
+      provider: "openrouter",
+      model: id,
+      group: "openrouter",
+    });
+    if (discovered.length >= 60) break;
+  }
+
+  return [...baseModels, ...discovered];
+}
+
+async function discoverTunnelModels(provider?: TunnelProviderConfig): Promise<LlmModelOption[]> {
+  const defaultModel = provider?.model ?? getConfiguredLlmModelName();
+  const base: LlmModelOption[] = [
+    {
+      id: `model:tunnel:${defaultModel}`,
+      label: defaultModel,
+      description: "Model utama server lokal Daisuki via Tunnel.",
+      mode: "model",
+      provider: "tunnel",
+      model: defaultModel,
+      group: "daisuki",
+    },
+  ];
+  const endpoint = provider?.endpoints[0];
+  if (!provider || !endpoint) return base;
+
+  const raw = await fetchJsonWithTimeout(
+    `${endpoint}/models`,
+    {
+      Authorization: `Bearer ${provider.apiKey}`,
+      Accept: "application/json",
+    },
+    4_000,
+  );
+  if (!raw || typeof raw !== "object" || !Array.isArray((raw as { data?: unknown }).data)) {
+    return base;
+  }
+
+  const seen = new Set([provider.model]);
+  const extra: LlmModelOption[] = [];
+  for (const item of (raw as { data: Array<Record<string, unknown>> }).data) {
+    const id = typeof item.id === "string" ? item.id.trim() : "";
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    extra.push({
+      id: `model:tunnel:${id}`,
+      label: id,
+      description: "Model tersedia di server lokal Tunnel Daisuki.",
+      mode: "model",
+      provider: "tunnel",
+      model: id,
+      group: "daisuki",
+    });
+    if (extra.length >= 30) break;
+  }
+  return [...base, ...extra];
+}
+
+export async function getAvailableModelCatalog(forceRefresh = false): Promise<LlmModelCatalog> {
+  if (!forceRefresh && cachedCatalog && Date.now() < cachedCatalog.expiresAt) {
+    return cachedCatalog.catalog;
+  }
+
+  const providers = configuredProviders();
+  const tunnelProvider = providers.find((p): p is TunnelProviderConfig => p.id === "tunnel");
+  const openRouterProvider = providers.find((p): p is OpenRouterProviderConfig => p.id === "openrouter");
+  const cfProvider = providers.find((p): p is CloudflareAiProviderConfig => p.id === "cloudflare_ai");
+
+  const [tunnelModels, openRouterModels] = await Promise.all([
+    discoverTunnelModels(tunnelProvider),
+    discoverOpenRouterFreeModels(openRouterProvider),
+  ]);
+
+  const configuredCfModels = cfProvider?.models ?? parseModelList(
+    process.env.CF_AI_MODELS ?? process.env.CF_AI_MODEL,
+    DEFAULT_CF_AI_MODELS,
+  );
+  const cfModels: LlmModelOption[] = [...new Set([...configuredCfModels, ...CURATED_CF_AI_FREE_MODELS.map((m) => m.id)])].map((model) => {
+    const shortName = model.split("/").pop() ?? model;
+    const curated = CURATED_CF_AI_FREE_MODELS.find((m) => m.id === model);
+    return {
+      id: `model:cloudflare_ai:${model}`,
+      label: shortName,
+      description: curated?.desc ?? "Model gratis Cloudflare Workers AI.",
+      mode: "model",
+      provider: "cloudflare_ai",
+      model,
+      group: "cloudflare",
+    };
+  });
+
+  const catalog: LlmModelCatalog = {
+    modes: getRoutingModeOptions(providers.length >= 2),
+    providers: [
+      {
+        id: "tunnel",
+        group: "daisuki",
+        name: "Daisuki AI (Tunnel)",
+        description: "Server model lokal Daisuki via Tunnel",
+        available: Boolean(tunnelProvider),
+        models: tunnelModels,
+      },
+      {
+        id: "cloudflare_ai",
+        group: "cloudflare",
+        name: "Cloudflare AI",
+        description: "Model gratis Cloudflare Workers AI (Llama, Gemma, Qwen)",
+        available: Boolean(cfProvider),
+        models: cfModels,
+      },
+      {
+        id: "openrouter",
+        group: "openrouter",
+        name: "OpenRouter (Free)",
+        description: "Semua model :free aktif dari OpenRouter",
+        available: Boolean(openRouterProvider),
+        models: openRouterModels,
+      },
+    ],
+    fetched_at: new Date().toISOString(),
+  };
+
+  cachedCatalog = { catalog, expiresAt: Date.now() + CATALOG_CACHE_TTL_MS };
+  return catalog;
 }
 
 export function getLlmPoolSnapshot() {
@@ -222,6 +526,10 @@ function providerHost(provider: LlmProviderConfig): string | null {
   return provider.binding ? "workers-ai.cloudflare.internal" : extractEndpointHost(provider.endpoint);
 }
 
+function primaryModelOf(provider: LlmProviderConfig): string {
+  return provider.id === "tunnel" ? provider.model : provider.models[0];
+}
+
 function buildAiStatus(
   status: LlmCallStatus,
   options?: {
@@ -231,6 +539,8 @@ function buildAiStatus(
     modelName?: string;
     providerName?: LlmProviderId;
     activeProviders?: LlmProviderId[];
+    routingMode?: "default" | "round_robin" | "orchestrator" | "direct";
+    orchestratorProviders?: LlmProviderId[];
   },
 ): AssistantAiStatus {
   const modelName = options?.modelName ?? getConfiguredLlmModelName();
@@ -252,8 +562,11 @@ function buildAiStatus(
     endpoint_host: endpointHost,
     checked_at: new Date().toISOString(),
     message,
+    model_options: getConfiguredModelOptions(),
     ...(options?.providerName ? { provider_name: options.providerName } : {}),
     ...(options?.activeProviders ? { active_providers: options.activeProviders } : {}),
+    ...(options?.routingMode ? { routing_mode: options.routingMode } : {}),
+    ...(options?.orchestratorProviders ? { orchestrator_providers: options.orchestratorProviders } : {}),
   };
 }
 
@@ -266,6 +579,8 @@ function recordLlmStatus(
     modelName?: string;
     providerName?: LlmProviderId;
     activeProviders?: LlmProviderId[];
+    routingMode?: "default" | "round_robin" | "orchestrator" | "direct";
+    orchestratorProviders?: LlmProviderId[];
   },
 ): void {
   lastLlmStatus = status;
@@ -762,7 +1077,307 @@ async function callWorkersAiBinding(params: {
   }
 }
 
-export async function generateLlmReply({ systemPrompt, userMessage, timeoutMs }: LlmRequest): Promise<string | null> {
+type ParsedModelChoice =
+  | { kind: "default" }
+  | { kind: "round_robin" }
+  | { kind: "orchestrator" }
+  | { kind: "provider"; provider: LlmProviderId; model?: string };
+
+function parseModelChoice(choice?: string): ParsedModelChoice {
+  const trimmed = choice?.trim();
+  if (trimmed === "auto:default" || trimmed === "default") {
+    return { kind: "default" };
+  }
+  if (!trimmed || trimmed === "auto:round_robin" || trimmed === "round_robin") {
+    return { kind: "round_robin" };
+  }
+  if (trimmed === "auto:orchestrator" || trimmed === "orchestrator") {
+    return { kind: "orchestrator" };
+  }
+  if (trimmed.startsWith("model:")) {
+    const rest = trimmed.slice(6);
+    const sep = rest.indexOf(":");
+    if (sep > 0) {
+      const provider = rest.slice(0, sep) as LlmProviderId;
+      const model = rest.slice(sep + 1).trim();
+      if (provider === "tunnel" || provider === "openrouter" || provider === "cloudflare_ai") {
+        return { kind: "provider", provider, model: model || undefined };
+      }
+    }
+  }
+  if (trimmed.startsWith("provider:")) {
+    const provider = trimmed.slice(9).trim() as LlmProviderId;
+    if (provider === "tunnel" || provider === "openrouter" || provider === "cloudflare_ai") {
+      return { kind: "provider", provider };
+    }
+  }
+  return { kind: "round_robin" };
+}
+
+function prioritizeProviders(
+  providers: LlmProviderConfig[],
+  preferred: LlmProviderId,
+): LlmProviderConfig[] {
+  const match = providers.find((p) => p.id === preferred);
+  if (!match) return providers;
+  return [match, ...providers.filter((p) => p.id !== preferred)];
+}
+
+function prioritizeModelList(models: string[], preferred?: string): string[] {
+  if (!preferred) return models;
+  if (models.includes(preferred)) {
+    return [preferred, ...models.filter((m) => m !== preferred)];
+  }
+  return [preferred, ...models];
+}
+
+function sumUsage(usages: Array<LlmTokenUsage | null>): LlmTokenUsage | null {
+  const valid = usages.filter((u): u is LlmTokenUsage => Boolean(u));
+  if (!valid.length) return null;
+  const prompt = valid.reduce((acc, u) => acc + u.prompt_tokens, 0);
+  const completion = valid.reduce((acc, u) => acc + u.completion_tokens, 0);
+  const total = valid.reduce((acc, u) => acc + u.total_tokens, 0);
+  return {
+    prompt_tokens: prompt,
+    completion_tokens: completion,
+    total_tokens: total,
+    source: "provider",
+  };
+}
+
+async function invokeProvider(params: {
+  provider: LlmProviderConfig;
+  systemPrompt: string;
+  userMessage: string;
+  optionalMaxTokens: { max_tokens?: number };
+  deadline: number;
+  multiProvider: boolean;
+  activeProviders: LlmProviderId[];
+  providerTimeoutDefault: number;
+  preferredModel?: string;
+  routingMode: "default" | "round_robin" | "orchestrator" | "direct";
+  recordStatus?: boolean;
+}): Promise<{
+  provider: LlmProviderId;
+  model: string;
+  endpointHost: string | null;
+  content: string;
+  usage: LlmTokenUsage | null;
+  latencyMs: number;
+} | null> {
+  const { provider, systemPrompt, userMessage, optionalMaxTokens, deadline, multiProvider, activeProviders, providerTimeoutDefault } = params;
+  const shouldRecord = params.recordStatus !== false;
+  const remaining = deadline - Date.now();
+  if (remaining <= 0) {
+    if (shouldRecord) recordLlmStatus("timeout", { activeProviders, routingMode: params.routingMode });
+    return null;
+  }
+
+  if (provider.id === "tunnel") {
+    const modelName = params.preferredModel || provider.model;
+    for (const [index, endpoint] of provider.endpoints.entries()) {
+      const innerRemaining = deadline - Date.now();
+      if (innerRemaining <= 0) {
+        if (shouldRecord) recordLlmStatus("timeout", { activeProviders, routingMode: params.routingMode });
+        break;
+      }
+      const localTimeout = Math.max(1, Number(process.env.LLM_LOCAL_TIMEOUT_MS) || 60_000);
+      const tunnelTimeout = Math.max(1, Number(process.env.LLM_TUNNEL_TIMEOUT_MS) || 45_000);
+      const attemptTimeout = Math.min(
+        innerRemaining,
+        index === 0 && provider.endpoints.length > 1
+          ? localTimeout
+          : index > 0
+            ? tunnelTimeout
+            : multiProvider
+              ? providerTimeoutDefault
+              : innerRemaining,
+      );
+      const attemptStartedAt = Date.now();
+      try {
+        const parsed = await callOpenAiCompatibleEndpoint({
+          endpoint,
+          apiKey: provider.apiKey,
+          model: modelName,
+          systemPrompt,
+          userMessage,
+          optionalMaxTokens,
+          attemptTimeout,
+          stream: true,
+        });
+        clearProviderCooldown(provider.id);
+        const latencyMs = Date.now() - attemptStartedAt;
+        const endpointHost = extractEndpointHost(endpoint);
+        if (shouldRecord) {
+          lastLlmUsage = parsed.usage;
+          lastLlmProvider = { provider: provider.id, model: modelName, endpointHost, mode: params.routingMode };
+          recordLlmStatus("ok", {
+            latencyMs,
+            endpointHost,
+            modelName,
+            providerName: provider.id,
+            activeProviders,
+            routingMode: params.routingMode,
+          });
+        }
+        return { provider: provider.id, model: modelName, endpointHost, content: parsed.content, usage: parsed.usage, latencyMs };
+      } catch (error) {
+        console.warn(
+          `[ASSISTANT] LLM tunnel endpoint ${index + 1} gagal:`,
+          error instanceof Error ? error.message : "Error",
+        );
+        if (shouldRecord) {
+          recordLlmStatus(error instanceof Error && error.message === "LLM timeout" ? "timeout" : "error", {
+            endpointHost: extractEndpointHost(endpoint),
+            modelName,
+            providerName: provider.id,
+            activeProviders,
+            routingMode: params.routingMode,
+          });
+        }
+      }
+    }
+    markProviderFailure(provider.id, multiProvider);
+    return null;
+  }
+
+  if (provider.id === "openrouter") {
+    const endpointHost = extractEndpointHost(provider.endpoint);
+    const baseModels = params.preferredModel
+      ? prioritizeModelList(provider.models, params.preferredModel)
+      : rotateModelsForProvider(provider.id, provider.models);
+    for (const modelName of baseModels) {
+      const innerRemaining = deadline - Date.now();
+      if (innerRemaining <= 0) {
+        if (shouldRecord) recordLlmStatus("timeout", { activeProviders, routingMode: params.routingMode });
+        break;
+      }
+      const attemptTimeout = Math.min(innerRemaining, multiProvider ? providerTimeoutDefault : innerRemaining);
+      const attemptStartedAt = Date.now();
+      try {
+        const parsed = await callOpenAiCompatibleEndpoint({
+          endpoint: provider.endpoint,
+          apiKey: provider.apiKey,
+          model: modelName,
+          systemPrompt,
+          userMessage,
+          optionalMaxTokens,
+          attemptTimeout,
+          stream: false,
+          extraHeaders: {
+            "HTTP-Referer": "https://daisuki.my.id",
+            "X-Title": "Daisuki Inventory",
+          },
+        });
+        clearProviderCooldown(provider.id);
+        const latencyMs = Date.now() - attemptStartedAt;
+        if (shouldRecord) {
+          lastLlmUsage = parsed.usage;
+          lastLlmProvider = { provider: provider.id, model: modelName, endpointHost, mode: params.routingMode };
+          recordLlmStatus("ok", {
+            latencyMs,
+            endpointHost,
+            modelName,
+            providerName: provider.id,
+            activeProviders,
+            routingMode: params.routingMode,
+          });
+        }
+        return { provider: provider.id, model: modelName, endpointHost, content: parsed.content, usage: parsed.usage, latencyMs };
+      } catch (error) {
+        console.warn(
+          `[ASSISTANT] LLM OpenRouter (${modelName}) gagal:`,
+          error instanceof Error ? error.message : "Error",
+        );
+        if (shouldRecord) {
+          recordLlmStatus(error instanceof Error && error.message === "LLM timeout" ? "timeout" : "error", {
+            endpointHost,
+            modelName,
+            providerName: provider.id,
+            activeProviders,
+            routingMode: params.routingMode,
+          });
+        }
+      }
+    }
+    markProviderFailure(provider.id, multiProvider);
+    return null;
+  }
+
+  // Cloudflare Workers AI
+  const endpointHost = providerHost(provider);
+  const cfCandidateModels = params.preferredModel
+    ? prioritizeModelList(provider.models, params.preferredModel)
+    : rotateModelsForProvider(provider.id, provider.models);
+  for (const modelName of cfCandidateModels) {
+    const innerRemaining = deadline - Date.now();
+    if (innerRemaining <= 0) {
+      if (shouldRecord) recordLlmStatus("timeout", { activeProviders, routingMode: params.routingMode });
+      break;
+    }
+    const attemptTimeout = Math.min(innerRemaining, multiProvider ? providerTimeoutDefault : innerRemaining);
+    const attemptStartedAt = Date.now();
+    try {
+      const parsed = provider.binding
+        ? await callWorkersAiBinding({
+            binding: provider.binding,
+            model: modelName,
+            systemPrompt,
+            userMessage,
+            optionalMaxTokens,
+            attemptTimeout,
+          })
+        : await callOpenAiCompatibleEndpoint({
+            endpoint: provider.endpoint!,
+            apiKey: provider.apiToken!,
+            model: modelName,
+            systemPrompt,
+            userMessage,
+            optionalMaxTokens,
+            attemptTimeout,
+            stream: false,
+          });
+      clearProviderCooldown(provider.id);
+      const latencyMs = Date.now() - attemptStartedAt;
+      if (shouldRecord) {
+        lastLlmUsage = parsed.usage;
+        lastLlmProvider = { provider: provider.id, model: modelName, endpointHost, mode: params.routingMode };
+        recordLlmStatus("ok", {
+          latencyMs,
+          endpointHost,
+          modelName,
+          providerName: provider.id,
+          activeProviders,
+          routingMode: params.routingMode,
+        });
+      }
+      return { provider: provider.id, model: modelName, endpointHost, content: parsed.content, usage: parsed.usage, latencyMs };
+    } catch (error) {
+      console.warn(
+        `[ASSISTANT] LLM Cloudflare AI (${modelName}) gagal:`,
+        error instanceof Error ? error.message : "Error",
+      );
+      if (shouldRecord) {
+        recordLlmStatus(error instanceof Error && error.message === "LLM timeout" ? "timeout" : "error", {
+          endpointHost,
+          modelName,
+          providerName: provider.id,
+          activeProviders,
+          routingMode: params.routingMode,
+        });
+      }
+    }
+  }
+  markProviderFailure(provider.id, multiProvider);
+  return null;
+}
+
+export async function generateLlmReply({
+  systemPrompt,
+  userMessage,
+  timeoutMs,
+  modelChoice,
+}: LlmRequest): Promise<string | null> {
   lastLlmUsage = null;
   lastLlmProvider = null;
 
@@ -781,207 +1396,144 @@ export async function generateLlmReply({ systemPrompt, userMessage, timeoutMs }:
   const deadline = Date.now() + timeout;
   const multiProvider = providers.length > 1;
   const activeProviders = providers.map((p) => p.id);
-  const ordered = orderProvidersForTurn(providers);
   const providerTimeoutDefault = Math.max(1, Number(process.env.LLM_PROVIDER_TIMEOUT_MS) || 35_000);
+  const choice = parseModelChoice(modelChoice);
 
-  for (const provider of ordered) {
-    const remaining = deadline - Date.now();
-    if (remaining <= 0) {
-      recordLlmStatus("timeout", { activeProviders });
-      break;
+  // Mode Orchestrator (Plan + Eksekusi):
+  // Tahap 1: AI Planner menyusun rencana analisis/jawaban terstruktur.
+  // Tahap 2: AI Executor mengeksekusi rencana tersebut dengan fakta sistem menjadi jawaban final.
+  if (choice.kind === "orchestrator") {
+    const orchestratorStartedAt = Date.now();
+    const plannerDeadline = Math.min(deadline, Date.now() + Math.max(8_000, Math.floor(timeout * 0.4)));
+
+    // Urutan prioritas Planner: Cloudflare AI / OpenRouter (cepat untuk menyusun plan) lalu Tunnel
+    const plannerOrder: LlmProviderConfig[] = [
+      ...providers.filter((p) => p.id === "cloudflare_ai"),
+      ...providers.filter((p) => p.id === "openrouter"),
+      ...providers.filter((p) => p.id === "tunnel"),
+    ];
+
+    const plannerSystemPrompt = [
+      "Anda adalah AI Planner untuk Daisuki Inventory.",
+      "Tugas Anda HANYA menyusun rencana singkat (maksimal 5 poin) bagaimana menjawab pertanyaan pengguna secara akurat berdasarkan KONTEKS_SISTEM.",
+      "Sebutkan: (1) inti pertanyaan, (2) fakta/angka kunci dari KONTEKS_SISTEM yang harus dikutip, (3) format penyajian terbaik (paragraf/poin/tabel).",
+      "Jangan menulis jawaban akhir ke pengguna; cukup tulis rencana singkat dalam bahasa Indonesia.",
+      "",
+      `KONTEKS_SISTEM (ringkasan):\n${systemPrompt.slice(0, 5000)}`,
+    ].join("\n");
+
+    let planResult: Awaited<ReturnType<typeof invokeProvider>> = null;
+    for (const plannerProvider of plannerOrder) {
+      planResult = await invokeProvider({
+        provider: plannerProvider,
+        systemPrompt: plannerSystemPrompt,
+        userMessage: `Susun rencana jawaban untuk pertanyaan: ${userMessage}`,
+        optionalMaxTokens: { max_tokens: Math.min(optionalMaxTokens.max_tokens ?? 350, 350) },
+        deadline: plannerDeadline,
+        multiProvider,
+        activeProviders,
+        providerTimeoutDefault: Math.min(providerTimeoutDefault, 20_000),
+        routingMode: "orchestrator",
+        recordStatus: false,
+      });
+      if (planResult) break;
     }
 
-    if (provider.id === "tunnel") {
-      let tunnelSucceeded = false;
-      for (const [index, endpoint] of provider.endpoints.entries()) {
-        const innerRemaining = deadline - Date.now();
-        if (innerRemaining <= 0) {
-          recordLlmStatus("timeout", { activeProviders });
-          break;
-        }
-        const localTimeout = Math.max(1, Number(process.env.LLM_LOCAL_TIMEOUT_MS) || 60_000);
-        const tunnelTimeout = Math.max(1, Number(process.env.LLM_TUNNEL_TIMEOUT_MS) || 45_000);
-        const attemptTimeout = Math.min(
-          innerRemaining,
-          index === 0 && provider.endpoints.length > 1
-            ? localTimeout
-            : index > 0
-              ? tunnelTimeout
-              : multiProvider
-                ? providerTimeoutDefault
-                : innerRemaining,
-        );
-        const attemptStartedAt = Date.now();
-        try {
-          const parsed = await callOpenAiCompatibleEndpoint({
-            endpoint,
-            apiKey: provider.apiKey,
-            model: provider.model,
-            systemPrompt,
-            userMessage,
-            optionalMaxTokens,
-            attemptTimeout,
-            stream: true,
-          });
-          clearProviderCooldown(provider.id);
-          lastLlmUsage = parsed.usage;
-          const endpointHost = extractEndpointHost(endpoint);
-          lastLlmProvider = { provider: provider.id, model: provider.model, endpointHost };
-          recordLlmStatus("ok", {
-            latencyMs: Date.now() - attemptStartedAt,
-            endpointHost,
-            modelName: provider.model,
-            providerName: provider.id,
-            activeProviders,
-          });
-          tunnelSucceeded = true;
-          return parsed.content;
-        } catch (error) {
-          console.warn(
-            `[ASSISTANT] LLM tunnel endpoint ${index + 1} gagal:`,
-            error instanceof Error ? error.message : "Error",
-          );
-          if (error instanceof Error && error.message === "LLM timeout") {
-            recordLlmStatus("timeout", {
-              endpointHost: extractEndpointHost(endpoint),
-              modelName: provider.model,
-              providerName: provider.id,
-              activeProviders,
-            });
-            continue;
-          }
-          recordLlmStatus("error", {
-            endpointHost: extractEndpointHost(endpoint),
-            modelName: provider.model,
-            providerName: provider.id,
-            activeProviders,
-          });
-        }
-      }
-      if (!tunnelSucceeded) {
-        markProviderFailure(provider.id, multiProvider);
-      }
-      continue;
-    }
+    // Urutan prioritas Executor: usahakan memakai provider berbeda dari Planner (mis. Tunnel -> OpenRouter -> Cloudflare AI)
+    const executorOrder: LlmProviderConfig[] = planResult && providers.length > 1
+      ? [
+          ...providers.filter((p) => p.id !== planResult!.provider),
+          ...providers.filter((p) => p.id === planResult!.provider),
+        ]
+      : [...providers];
 
-    if (provider.id === "openrouter") {
-      const endpointHost = extractEndpointHost(provider.endpoint);
-      const candidateModels = rotateModelsForProvider(provider.id, provider.models);
-      let openRouterSucceeded = false;
-      for (const modelName of candidateModels) {
-        const innerRemaining = deadline - Date.now();
-        if (innerRemaining <= 0) {
-          recordLlmStatus("timeout", { activeProviders });
-          break;
-        }
-        const attemptTimeout = Math.min(innerRemaining, multiProvider ? providerTimeoutDefault : innerRemaining);
-        const attemptStartedAt = Date.now();
-        try {
-          const parsed = await callOpenAiCompatibleEndpoint({
-            endpoint: provider.endpoint,
-            apiKey: provider.apiKey,
-            model: modelName,
-            systemPrompt,
-            userMessage,
-            optionalMaxTokens,
-            attemptTimeout,
-            stream: false,
-            extraHeaders: {
-              "HTTP-Referer": "https://daisuki.my.id",
-              "X-Title": "Daisuki Inventory",
-            },
-          });
-          clearProviderCooldown(provider.id);
-          lastLlmUsage = parsed.usage;
-          lastLlmProvider = { provider: provider.id, model: modelName, endpointHost };
-          recordLlmStatus("ok", {
-            latencyMs: Date.now() - attemptStartedAt,
-            endpointHost,
-            modelName,
-            providerName: provider.id,
-            activeProviders,
-          });
-          openRouterSucceeded = true;
-          return parsed.content;
-        } catch (error) {
-          console.warn(
-            `[ASSISTANT] LLM OpenRouter (${modelName}) gagal:`,
-            error instanceof Error ? error.message : "Error",
-          );
-          recordLlmStatus(error instanceof Error && error.message === "LLM timeout" ? "timeout" : "error", {
-            endpointHost,
-            modelName,
-            providerName: provider.id,
-            activeProviders,
-          });
-        }
-      }
-      if (!openRouterSucceeded) {
-        markProviderFailure(provider.id, multiProvider);
-      }
-      continue;
-    }
+    const executorUserMessage = planResult
+      ? [
+          `Pertanyaan pengguna: ${userMessage}`,
+          "",
+          `RENCANA_JAWABAN_PLANNER:\n${planResult.content}`,
+          "",
+          "Eksekusi rencana di atas menjadi jawaban final yang akurat, rapi, dan alami dalam bahasa Indonesia (tanpa menyebut adanya planner/orchestrator).",
+        ].join("\n")
+      : userMessage;
 
-    // Cloudflare Workers AI (rotasi multi-model + failover antar model CF)
-    const endpointHost = providerHost(provider);
-    const cfCandidateModels = rotateModelsForProvider(provider.id, provider.models);
-    let cfSucceeded = false;
-    for (const modelName of cfCandidateModels) {
-      const innerRemaining = deadline - Date.now();
-      if (innerRemaining <= 0) {
-        recordLlmStatus("timeout", { activeProviders });
-        break;
-      }
-      const attemptTimeout = Math.min(innerRemaining, multiProvider ? providerTimeoutDefault : innerRemaining);
-      const attemptStartedAt = Date.now();
-      try {
-        const parsed = provider.binding
-          ? await callWorkersAiBinding({
-              binding: provider.binding,
-              model: modelName,
-              systemPrompt,
-              userMessage,
-              optionalMaxTokens,
-              attemptTimeout,
-            })
-          : await callOpenAiCompatibleEndpoint({
-              endpoint: provider.endpoint!,
-              apiKey: provider.apiToken!,
-              model: modelName,
-              systemPrompt,
-              userMessage,
-              optionalMaxTokens,
-              attemptTimeout,
-              stream: false,
-            });
-        clearProviderCooldown(provider.id);
-        lastLlmUsage = parsed.usage;
-        lastLlmProvider = { provider: provider.id, model: modelName, endpointHost };
+    for (const executorProvider of executorOrder) {
+      const execResult = await invokeProvider({
+        provider: executorProvider,
+        systemPrompt,
+        userMessage: executorUserMessage,
+        optionalMaxTokens,
+        deadline,
+        multiProvider,
+        activeProviders,
+        providerTimeoutDefault,
+        routingMode: "orchestrator",
+        recordStatus: false,
+      });
+      if (execResult) {
+        const contributors: Array<{ provider: LlmProviderId; model: string; role: "planner" | "executor" }> = [
+          ...(planResult ? [{ provider: planResult.provider, model: planResult.model, role: "planner" as const }] : []),
+          { provider: execResult.provider, model: execResult.model, role: "executor" as const },
+        ];
+        lastLlmUsage = sumUsage([planResult?.usage ?? null, execResult.usage]);
+        lastLlmProvider = {
+          provider: execResult.provider,
+          model: planResult ? `orchestrator(${planResult.provider}->${execResult.provider})` : execResult.model,
+          endpointHost: execResult.endpointHost,
+          mode: "orchestrator",
+          contributors,
+        };
         recordLlmStatus("ok", {
-          latencyMs: Date.now() - attemptStartedAt,
-          endpointHost,
-          modelName,
-          providerName: provider.id,
+          latencyMs: Date.now() - orchestratorStartedAt,
+          endpointHost: execResult.endpointHost,
+          modelName: planResult ? "Orchestrator (Plan + Eksekusi)" : execResult.model,
+          providerName: execResult.provider,
           activeProviders,
+          routingMode: "orchestrator",
+          orchestratorProviders: contributors.map((c) => c.provider),
         });
-        cfSucceeded = true;
-        return parsed.content;
-      } catch (error) {
-        console.warn(
-          `[ASSISTANT] LLM Cloudflare AI (${modelName}) gagal:`,
-          error instanceof Error ? error.message : "Error",
-        );
-        recordLlmStatus(error instanceof Error && error.message === "LLM timeout" ? "timeout" : "error", {
-          endpointHost,
-          modelName,
-          providerName: provider.id,
-          activeProviders,
-        });
+        return execResult.content;
       }
     }
-    if (!cfSucceeded) {
-      markProviderFailure(provider.id, multiProvider);
-    }
+
+    recordLlmStatus("error", { activeProviders, routingMode: "orchestrator" });
+    return null;
+  }
+
+  // Mode Default Model (prioritas utama seperti sekarang: Tunnel -> OpenRouter -> Cloudflare AI),
+  // Pilihan Model Spesifik, atau Round-Robin
+  const ordered =
+    choice.kind === "default"
+      ? [...providers]
+      : choice.kind === "provider"
+        ? prioritizeProviders(providers, choice.provider)
+        : orderProvidersForTurn(providers);
+  const routingMode: "default" | "round_robin" | "direct" =
+    choice.kind === "default"
+      ? "default"
+      : choice.kind === "provider"
+        ? "direct"
+        : "round_robin";
+
+  for (const [idx, provider] of ordered.entries()) {
+    const preferredModel =
+      choice.kind === "provider" && idx === 0 && provider.id === choice.provider
+        ? choice.model
+        : undefined;
+    const result = await invokeProvider({
+      provider,
+      systemPrompt,
+      userMessage,
+      optionalMaxTokens,
+      deadline,
+      multiProvider,
+      activeProviders,
+      providerTimeoutDefault,
+      preferredModel,
+      routingMode,
+      recordStatus: true,
+    });
+    if (result) return result.content;
   }
 
   return null;

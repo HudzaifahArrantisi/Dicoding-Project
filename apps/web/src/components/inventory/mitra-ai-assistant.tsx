@@ -13,14 +13,17 @@ import {
   AssistantQuotaError,
   clearMitraAssistantHistory,
   endMitraAssistantSession,
+  getMitraAiModels,
   getMitraAssistantHistoryWithQuota,
   getMitraChatQuota,
   rateMitraAssistantAnswer,
   type AssistantQuotaStatus,
+  type LlmModelCatalog,
   type MitraAssistantReply,
   type MitraTour,
 } from '@/lib/api/assistant'
 import { ChatQuotaBar } from '@/components/inventory/chat-quota-bar'
+import { ChatModelSelector } from '@/components/inventory/chat-model-selector'
 
 type ChatMessage = { id: number; author: 'mitra' | 'assistant'; text: string; source?: 'llm' | 'fallback'; tour?: MitraTour; tourLabel?: string; interactionId?: string; feedback?: -1 | 1 | null }
 
@@ -388,6 +391,42 @@ export function MitraAiAssistant({ onStartTour }: { onStartTour: (tour: MitraTou
     feedRef.current?.scrollTo({ top: feedRef.current.scrollHeight, behavior: 'smooth' })
   }, [messages, busy])
 
+  const [modelCatalog, setModelCatalog] = useState<LlmModelCatalog | null>(null)
+  const [loadingCatalog, setLoadingCatalog] = useState(false)
+  const [modelChoice, setModelChoice] = useState<string>(() => {
+    try {
+      return window.localStorage.getItem('daisuki_ai_model_choice') || 'auto:default'
+    } catch {
+      return 'auto:default'
+    }
+  })
+
+  async function refreshModelCatalog(force = false) {
+    setLoadingCatalog(true)
+    try {
+      const latest = await getMitraAiModels(force)
+      setModelCatalog(latest)
+    } catch {
+      // Gunakan fallback catalog bawaan komponen
+    } finally {
+      setLoadingCatalog(false)
+    }
+  }
+
+  useEffect(() => {
+    if (!open || modelCatalog) return
+    void refreshModelCatalog(false)
+  }, [open, modelCatalog])
+
+  function handleModelChoiceChange(selectedId: string) {
+    setModelChoice(selectedId)
+    try {
+      window.localStorage.setItem('daisuki_ai_model_choice', selectedId)
+    } catch {
+      // Abaikan jika storage diblokir browser
+    }
+  }
+
   async function send(raw: string) {
     const text = raw.trim()
     if (!text || busy || quotaExhausted) return
@@ -396,7 +435,7 @@ export function MitraAiAssistant({ onStartTour }: { onStartTour: (tour: MitraTou
     setMessages((current) => [...current, { id: nextId.current++, author: 'mitra', text }])
     setBusy(true)
     try {
-      const result: MitraAssistantReply = await askMitraAssistant(text, sessionId.current)
+      const result: MitraAssistantReply = await askMitraAssistant(text, sessionId.current, modelChoice)
       if (result.quota) {
         setQuota(result.quota)
       }
@@ -691,6 +730,17 @@ export function MitraAiAssistant({ onStartTour }: { onStartTour: (tour: MitraTou
                 {error}
               </p>
             ) : null}
+
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <ChatModelSelector
+                value={modelChoice}
+                onChange={handleModelChoiceChange}
+                catalog={modelCatalog}
+                loadingCatalog={loadingCatalog}
+                onRefreshCatalog={() => void refreshModelCatalog(true)}
+                disabled={busy}
+              />
+            </div>
 
             {/* Form Input Pesan Modern */}
             <form

@@ -3,6 +3,8 @@ import { withRequestDatabase } from "../../db/client";
 import {
   checkLlmHealth,
   generateLlmReply,
+  getAvailableModelCatalog,
+  getConfiguredModelOptions,
   getLastLlmProvider,
   getLlmPoolSnapshot,
   resetLlmRouterState,
@@ -386,4 +388,148 @@ test("Cloudflare AI merotasi 3 model dan auto-failover ke model berikutnya saat 
     "@cf/aisingapore/gemma-sea-lion-v4-27b-it",
     "@cf/aisingapore/gemma-sea-lion-v4-27b-it",
   ]);
+});
+
+
+test("pilihan model spesifik (modelChoice) memprioritaskan provider & model yang dipilih user", async () => {
+  process.env.LLM_ENABLED = "true";
+  process.env.LLM_API_KEY = "tunnel-key";
+  process.env.LLM_BASE_URL = "https://tunnel.test/v1";
+  process.env.LLM_TUNNEL_URL = "";
+  process.env.OPENROUTER_API_KEY = "or-key";
+  process.env.OPENROUTER_BASE_URL = "https://openrouter.test/api/v1";
+  process.env.OPENROUTER_MODEL = "~recursive/flint-latest:free,openrouter/free";
+
+  const seen: Array<{ url: string; model: string }> = [];
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const body = JSON.parse(String(init?.body)) as { model: string };
+    seen.push({ url: String(input), model: body.model });
+    return new Response(JSON.stringify({ choices: [{ message: { content: `OK:${body.model}` } }] }), { status: 200 });
+  }) as typeof fetch;
+
+  const reply = await generateLlmReply({
+    systemPrompt: "sys",
+    userMessage: "tes",
+    modelChoice: "model:openrouter:~recursive/flint-latest:free",
+  });
+  expect(reply).toBe("OK:~recursive/flint-latest:free");
+  expect(getLastLlmProvider()).toMatchObject({
+    provider: "openrouter",
+    model: "~recursive/flint-latest:free",
+    mode: "direct",
+  });
+  expect(seen).toEqual([
+    { url: "https://openrouter.test/api/v1/chat/completions", model: "~recursive/flint-latest:free" },
+  ]);
+});
+
+test("mode Orchestrator menjalankan 2 tahap: AI Planner lalu AI Executor", async () => {
+  process.env.LLM_ENABLED = "true";
+  process.env.LLM_API_KEY = "tunnel-key";
+  process.env.LLM_BASE_URL = "https://tunnel-orch.test/v1";
+  process.env.LLM_TUNNEL_URL = "";
+  process.env.LLM_MODEL = "glyph-cluster:free";
+  process.env.OPENROUTER_API_KEY = "or-key";
+  process.env.OPENROUTER_BASE_URL = "https://openrouter-orch.test/api/v1";
+  process.env.OPENROUTER_MODEL = "~recursive/flint-latest:free";
+  process.env.CF_AI_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
+
+  let executorSawPlan = false;
+  globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+    const body = JSON.parse(String(init?.body)) as { messages: Array<{ role: string; content: string }> };
+    if (body.messages.some((m) => m.content.includes("RENCANA_JAWABAN_PLANNER"))) {
+      executorSawPlan = true;
+      return new Response(
+        JSON.stringify({ choices: [{ message: { content: "Jawaban Final Executor" } }], usage: { total_tokens: 40 } }),
+        { status: 200 },
+      );
+    }
+    return new Response(JSON.stringify({ choices: [{ message: { content: "Fallback" } }] }), { status: 200 });
+  }) as typeof fetch;
+
+  const mockAi = {
+    async run() {
+      return { response: "1. Cek stok\n2. Tampilkan tabel", usage: { total_tokens: 20 } };
+    },
+  };
+
+  await withRequestDatabase(
+    async () => {
+      const options = getConfiguredModelOptions();
+      expect(options.some((o) => o.id === "auto:default")).toBe(true);
+      expect(options.some((o) => o.id === "auto:round_robin")).toBe(true);
+      expect(options.some((o) => o.id === "auto:orchestrator")).toBe(true);
+
+      const reply = await generateLlmReply({
+        systemPrompt: "konteks",
+        userMessage: "bandingkan stok",
+        modelChoice: "auto:orchestrator",
+      });
+      expect(reply).toBe("Jawaban Final Executor");
+      expect(executorSawPlan).toBe(true);
+      const meta = getLastLlmProvider();
+      expect(meta?.mode).toBe("orchestrator");
+      expect(meta?.contributors).toEqual([
+        { provider: "cloudflare_ai", model: "@cf/meta/llama-3.3-70b-instruct-fp8-fast", role: "planner" },
+        { provider: "tunnel", model: "glyph-cluster:free", role: "executor" },
+      ]);
+    },
+    { workersAi: mockAi },
+  );
+});
+
+test("mode Default Model selalu memakai provider utama dan getAvailableModelCatalog menemukan model free", async () => {
+  process.env.LLM_ENABLED = "true";
+  process.env.LLM_API_KEY = "tunnel-key";
+  process.env.LLM_BASE_URL = "https://tunnel-cat.test/v1";
+  process.env.LLM_TUNNEL_URL = "";
+  process.env.LLM_MODEL = "glyph-cluster:free";
+  process.env.OPENROUTER_API_KEY = "or-key";
+  process.env.OPENROUTER_BASE_URL = "https://openrouter-cat.test/api/v1";
+  process.env.OPENROUTER_MODEL = "openrouter/free";
+  process.env.CF_AI_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
+
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input);
+    if (url === "https://tunnel-cat.test/v1/models") {
+      return new Response(JSON.stringify({ data: [{ id: "glyph-cluster:free" }, { id: "local-extra" }] }), { status: 200 });
+    }
+    if (url === "https://openrouter-cat.test/api/v1/models") {
+      return new Response(
+        JSON.stringify({
+          data: [
+            { id: "meta-llama/llama-3.3-70b-instruct:free", name: "Llama 3.3 70B (free)", pricing: { prompt: "0", completion: "0" } },
+            { id: "openai/gpt-4o", name: "GPT-4o (paid)", pricing: { prompt: "0.005", completion: "0.015" } },
+          ],
+        }),
+        { status: 200 },
+      );
+    }
+    return new Response(JSON.stringify({ choices: [{ message: { content: "Default Tunnel OK" } }] }), { status: 200 });
+  }) as typeof fetch;
+
+  const mockAi = { async run() { return { response: "CF" }; } };
+
+  await withRequestDatabase(
+    async () => {
+      const catalog = await getAvailableModelCatalog(true);
+      expect(catalog.modes.map((m) => m.id)).toEqual(["auto:default", "auto:round_robin", "auto:orchestrator"]);
+
+      const tunnelGroup = catalog.providers.find((p) => p.id === "tunnel");
+      expect(tunnelGroup?.models.map((m) => m.model)).toEqual(["glyph-cluster:free", "local-extra"]);
+
+      const orGroup = catalog.providers.find((p) => p.id === "openrouter");
+      expect(orGroup?.models.map((m) => m.model)).toEqual(["openrouter/free", "meta-llama/llama-3.3-70b-instruct:free"]);
+
+      const cfGroup = catalog.providers.find((p) => p.id === "cloudflare_ai");
+      expect(cfGroup?.models.length).toBeGreaterThanOrEqual(6);
+
+      // Mode default selalu memilih Tunnel dua kali berturut-turut (tidak rotasi)
+      expect(await generateLlmReply({ systemPrompt: "sys", userMessage: "1", modelChoice: "auto:default" })).toBe("Default Tunnel OK");
+      expect(getLastLlmProvider()?.provider).toBe("tunnel");
+      expect(await generateLlmReply({ systemPrompt: "sys", userMessage: "2", modelChoice: "auto:default" })).toBe("Default Tunnel OK");
+      expect(getLastLlmProvider()?.provider).toBe("tunnel");
+    },
+    { workersAi: mockAi },
+  );
 });

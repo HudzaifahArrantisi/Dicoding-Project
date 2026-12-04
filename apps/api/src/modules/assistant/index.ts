@@ -21,7 +21,15 @@ import { exactStockLogReply, historicalComparisonReply, historicalPartnerDayRepl
 import { loadPartnerDailyFacts, loadPublishedAnalysisArchive } from "./archived-analysis";
 import { approvedModelContextReply, composeKnowledgeReply, knowledgeIntent, loadCompanyKnowledge, selectPublicRagMemory } from "./company-knowledge";
 import { isAssistantIdentityQuestion } from "./identity";
-import { AI_UNAVAILABLE_REPLY, checkLlmHealth, generateLlmReply, getCurrentAiStatusSnapshot, getLastLlmStatus, getLastLlmUsage } from "./llm-client";
+import {
+  AI_UNAVAILABLE_REPLY,
+  checkLlmHealth,
+  generateLlmReply,
+  getAvailableModelCatalog,
+  getCurrentAiStatusSnapshot,
+  getLastLlmStatus,
+  getLastLlmUsage,
+} from "./llm-client";
 import { rewriteMitraQuery } from "./query-rewrite";
 import { buildMitraRagPrompt, isGroundedLlmReply } from "./rag-prompt";
 import { isCrossTenantQuestion, shouldRefuseMitraMessage, TENANT_SCOPE_REPLY } from "./guardrails";
@@ -271,6 +279,16 @@ export const assistantModule = new Elysia({ prefix: "/assistant" })
     const aiStatus = await checkLlmHealth(force, force);
     return { ai_status: aiStatus };
   },
+).get(
+  "/mitra/models",
+  async ({ headers, query, set }) => {
+    const user = await getAuthUser(headers);
+    if (!user) { set.status = 401; return { error: "Unauthorized" }; }
+    if (!isMitra(user)) { set.status = 403; return { error: "Akses hanya untuk mitra" }; }
+    const force = query?.refresh === "1" || query?.refresh === "true";
+    const catalog = await getAvailableModelCatalog(force);
+    return { catalog };
+  },
 ).post(
   "/mitra/chat",
   async ({ body, headers, set }) => {
@@ -411,6 +429,7 @@ export const assistantModule = new Elysia({ prefix: "/assistant" })
         llmReply = await generateLlmReply({
           systemPrompt,
           userMessage: needsOperationalFacts ? `Pesan asli: ${message}\nMaksud mandiri: ${standaloneQuery}` : message,
+          modelChoice: body.model_choice,
         });
         grounded = Boolean(
           llmReply &&
@@ -475,7 +494,7 @@ export const assistantModule = new Elysia({ prefix: "/assistant" })
       releaseInFlightChatLock(user.userId);
     }
   },
-  { body: t.Object({ message: t.String({ minLength: 1, maxLength: 500 }), session_id: t.String({ format: "uuid" }) }, { additionalProperties: false }) },
+  { body: t.Object({ message: t.String({ minLength: 1, maxLength: 500 }), session_id: t.String({ format: "uuid" }), model_choice: t.Optional(t.String({ maxLength: 160 })) }, { additionalProperties: false }) },
 ).patch(
   "/mitra/chat/:id/feedback",
   async ({ headers, params, body, set }) => {
@@ -723,6 +742,16 @@ export const assistantModule = new Elysia({ prefix: "/assistant" })
     const aiStatus = await checkLlmHealth(force, force);
     return { ai_status: aiStatus };
   },
+).get(
+  "/admin/models",
+  async ({ headers, query, set }) => {
+    const user = await getAuthUser(headers);
+    if (!user) { set.status = 401; return { error: "Unauthorized" }; }
+    if (!isAdmin(user)) { set.status = 403; return { error: "Akses hanya untuk admin" }; }
+    const force = query?.refresh === "1" || query?.refresh === "true";
+    const catalog = await getAvailableModelCatalog(force);
+    return { catalog };
+  },
 ).post(
   "/admin/chat",
   async ({ body, headers, set }) => {
@@ -878,6 +907,7 @@ export const assistantModule = new Elysia({ prefix: "/assistant" })
         llmReply = await generateLlmReply({
           systemPrompt,
           userMessage: message,
+          modelChoice: body.model_choice,
         });
         grounded = Boolean(llmReply && llmReply.trim().length > 0);
       } catch (error) {
@@ -943,7 +973,7 @@ export const assistantModule = new Elysia({ prefix: "/assistant" })
       releaseInFlightChatLock(user.userId);
     }
   },
-  { body: t.Object({ message: t.String({ minLength: 1, maxLength: 500 }), session_id: t.String({ format: "uuid" }) }, { additionalProperties: false }) },
+  { body: t.Object({ message: t.String({ minLength: 1, maxLength: 500 }), session_id: t.String({ format: "uuid" }), model_choice: t.Optional(t.String({ maxLength: 160 })) }, { additionalProperties: false }) },
 ).patch(
   "/admin/chat/:id/feedback",
   async ({ headers, params, body, set }) => {

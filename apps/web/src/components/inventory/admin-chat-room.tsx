@@ -20,6 +20,7 @@ import {
   AssistantQuotaError,
   deleteAdminChatSession,
   endAdminAssistantSession,
+  getAdminAiModels,
   getAdminAiStatus,
   getAdminChatQuota,
   getAdminChatSession,
@@ -27,10 +28,12 @@ import {
   reopenAdminChatSession,
   type AssistantAiStatus,
   type AssistantQuotaStatus,
+  type LlmModelCatalog,
   type MitraChatHistoryItem,
   type MitraChatSession,
 } from '@/lib/api/assistant'
 import { AiStatusBadge } from '@/components/inventory/ai-status-badge'
+import { ChatModelSelector } from '@/components/inventory/chat-model-selector'
 import { ChatQuotaBar } from '@/components/inventory/chat-quota-bar'
 import { AssistantMessageText } from '@/components/inventory/mitra-ai-assistant'
 
@@ -86,6 +89,36 @@ export function AdminChatRoom({
   const [quota, setQuota] = useState<AssistantQuotaStatus | null>(null)
   const [aiStatus, setAiStatus] = useState<AssistantAiStatus | null>(null)
   const [checkingAi, setCheckingAi] = useState(true)
+  const [modelCatalog, setModelCatalog] = useState<LlmModelCatalog | null>(null)
+  const [loadingCatalog, setLoadingCatalog] = useState(false)
+  const [modelChoice, setModelChoice] = useState<string>(() => {
+    try {
+      return window.localStorage.getItem('daisuki_ai_model_choice') || 'auto:default'
+    } catch {
+      return 'auto:default'
+    }
+  })
+
+  async function refreshModelCatalog(force = false) {
+    setLoadingCatalog(true)
+    try {
+      const latest = await getAdminAiModels(force)
+      setModelCatalog(latest)
+    } catch {
+      // Gunakan fallback catalog bawaan komponen
+    } finally {
+      setLoadingCatalog(false)
+    }
+  }
+
+  function handleModelChoiceChange(nextId: string) {
+    setModelChoice(nextId)
+    try {
+      window.localStorage.setItem('daisuki_ai_model_choice', nextId)
+    } catch {
+      // Abaikan jika storage diblokir browser
+    }
+  }
   const feedRef = useRef<HTMLDivElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const sessionCacheRef = useRef(new Map<string, { messages: Message[]; summary: string | null }>())
@@ -120,6 +153,7 @@ export function AdminChatRoom({
 
   useEffect(() => {
     void refreshAiStatus(false)
+    void refreshModelCatalog(false)
     const interval = window.setInterval(() => {
       if (document.visibilityState === 'visible') {
         void refreshAiStatus(false)
@@ -258,7 +292,7 @@ export function AdminChatRoom({
     setBusy(true)
 
     try {
-      const result = await askAdminAssistant(message, sessionId)
+      const result = await askAdminAssistant(message, sessionId, modelChoice)
       if (result.quota) {
         setQuota(result.quota)
       }
@@ -847,13 +881,20 @@ export function AdminChatRoom({
                 </button>
               </div>
 
-              <div className="flex items-center justify-between px-2.5 pt-1 text-[11px] text-ink-400 select-none">
-                <span className="hidden sm:inline">
-                  Tekan <kbd className="rounded border border-line bg-surface/80 px-1 py-0.5 font-mono text-[10px] text-ink-600 shadow-2xs">Enter ↵</kbd> untuk kirim, <kbd className="rounded border border-line bg-surface/80 px-1 py-0.5 font-mono text-[10px] text-ink-600 shadow-2xs">Shift+Enter</kbd> baris baru
-                </span>
-                <span className="sm:hidden text-ink-400">
-                  {busy ? 'Sedang menganalisis...' : 'Asisten Admin Daisuki'}
-                </span>
+              <div className="flex flex-wrap items-center justify-between gap-2 px-1.5 pt-1.5 text-[11px] text-ink-400 select-none">
+                <div className="flex items-center gap-2.5">
+                  <ChatModelSelector
+                    value={modelChoice}
+                    onChange={handleModelChoiceChange}
+                    catalog={modelCatalog}
+                    loadingCatalog={loadingCatalog}
+                    onRefreshCatalog={() => void refreshModelCatalog(true)}
+                    disabled={busy || Boolean(togglingSessionId)}
+                  />
+                  <span className="hidden md:inline">
+                    <kbd className="rounded border border-line bg-surface/80 px-1 py-0.5 font-mono text-[10px] text-ink-600 shadow-2xs">Enter ↵</kbd> kirim · <kbd className="rounded border border-line bg-surface/80 px-1 py-0.5 font-mono text-[10px] text-ink-600 shadow-2xs">Shift+Enter</kbd> baris baru
+                  </span>
+                </div>
                 <span className={`tabular-nums transition-colors duration-150 ${draft.length > 500 ? 'font-medium text-warn-fg' : 'text-ink-400'}`}>
                   {draft.length > 0 ? `${draft.length}/600` : ''}
                 </span>

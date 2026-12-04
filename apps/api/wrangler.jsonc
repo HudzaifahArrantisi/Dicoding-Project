@@ -39,7 +39,7 @@
     "LLM_MODEL": "cmc/stealth/glyph-cluster:free",
     "LLM_ROUTING_MODE": "round_robin",
     "OPENROUTER_BASE_URL": "https://openrouter.ai/api/v1",
-    "OPENROUTER_MODEL": "openrouter/free",
+    "OPENROUTER_MODEL": "~recursive/flint-latest:free,openrouter/free",
     "CF_AI_MODEL": "@cf/meta/llama-3.3-70b-instruct-fp8-fast,@cf/meta/llama-4-scout-17b-16e-instruct,@cf/aisingapore/gemma-sea-lion-v4-27b-it",
     "NODE_ENV": "production",
     "WEB_ORIGIN": "https://daisuki.my.id",
