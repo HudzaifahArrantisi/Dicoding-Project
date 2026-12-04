@@ -42,6 +42,15 @@ export interface LlmTokenUsage {
   source: "provider" | "estimated";
 }
 
+export interface TunnelHealthStatus {
+  active: boolean;
+  llm_status: LlmCallStatus;
+  latency_ms: number | null;
+  endpoint_host: string | null;
+  checked_at: string;
+  message: string;
+}
+
 export interface AssistantAiStatus {
   active: boolean;
   llm_status: LlmCallStatus;
@@ -55,6 +64,7 @@ export interface AssistantAiStatus {
   routing_mode?: "default" | "round_robin" | "orchestrator" | "direct";
   orchestrator_providers?: LlmProviderId[];
   model_options?: LlmModelOption[];
+  tunnel_status?: TunnelHealthStatus;
 }
 
 export interface LlmProviderSummary {
@@ -114,6 +124,7 @@ let lastLlmStatus: LlmCallStatus = "disabled";
 let lastLlmUsage: LlmTokenUsage | null = null;
 let lastLlmProvider: LlmProviderSummary | null = null;
 let lastHealthSnapshot: { status: AssistantAiStatus; expiresAt: number } | null = null;
+let lastTunnelHealthSnapshot: { status: TunnelHealthStatus; expiresAt: number } | null = null;
 let cachedCatalog: { catalog: LlmModelCatalog; expiresAt: number } | null = null;
 let rrCursor = 0;
 const providerModelCursor = new Map<LlmProviderId, number>();
@@ -127,6 +138,7 @@ export function resetLlmRouterState(): void {
   lastLlmUsage = null;
   lastLlmProvider = null;
   lastHealthSnapshot = null;
+  lastTunnelHealthSnapshot = null;
   cachedCatalog = null;
 }
 
@@ -563,6 +575,7 @@ function buildAiStatus(
     checked_at: new Date().toISOString(),
     message,
     model_options: getConfiguredModelOptions(),
+    ...(lastTunnelHealthSnapshot ? { tunnel_status: lastTunnelHealthSnapshot.status } : {}),
     ...(options?.providerName ? { provider_name: options.providerName } : {}),
     ...(options?.activeProviders ? { active_providers: options.activeProviders } : {}),
     ...(options?.routingMode ? { routing_mode: options.routingMode } : {}),
@@ -756,6 +769,65 @@ async function probeEndpoint(
   };
 }
 
+function recordTunnelHealth(status: TunnelHealthStatus): TunnelHealthStatus {
+  lastTunnelHealthSnapshot = {
+    status,
+    expiresAt: Date.now() + (status.active ? 30_000 : 12_000),
+  };
+  return status;
+}
+
+export async function checkTunnelHealth(force = false, testModel = false): Promise<TunnelHealthStatus> {
+  if (!force && lastTunnelHealthSnapshot && Date.now() < lastTunnelHealthSnapshot.expiresAt) {
+    return lastTunnelHealthSnapshot.status;
+  }
+  const tunnelProvider = configuredProviders().find((p): p is TunnelProviderConfig => p.id === "tunnel");
+  if (!tunnelProvider) {
+    return recordTunnelHealth({
+      active: false,
+      llm_status: "disabled",
+      latency_ms: null,
+      endpoint_host: null,
+      checked_at: new Date().toISOString(),
+      message: "Tunnel Daisuki lokal belum dikonfigurasi.",
+    });
+  }
+
+  let latestFailure: TunnelHealthStatus = {
+    active: false,
+    llm_status: "error",
+    latency_ms: null,
+    endpoint_host: extractEndpointHost(tunnelProvider.endpoints[0]),
+    checked_at: new Date().toISOString(),
+    message: "Tunnel Daisuki lokal sedang offline.",
+  };
+
+  for (const endpoint of tunnelProvider.endpoints) {
+    const endpointHost = extractEndpointHost(endpoint);
+    const probe = await probeEndpoint(endpoint, tunnelProvider.model, tunnelProvider.apiKey, testModel);
+    if (probe.ok) {
+      return recordTunnelHealth({
+        active: true,
+        llm_status: "ok",
+        latency_ms: probe.latencyMs,
+        endpoint_host: endpointHost,
+        checked_at: new Date().toISOString(),
+        message: `Tunnel Daisuki aktif (${probe.latencyMs} ms).`,
+      });
+    }
+    latestFailure = {
+      active: false,
+      llm_status: probe.status,
+      latency_ms: probe.latencyMs,
+      endpoint_host: endpointHost,
+      checked_at: new Date().toISOString(),
+      message: probe.detail ?? "Tunnel Daisuki lokal tidak merespons.",
+    };
+  }
+
+  return recordTunnelHealth(latestFailure);
+}
+
 export async function checkLlmHealth(
   force = false,
   testModel = false,
@@ -777,6 +849,12 @@ export async function checkLlmHealth(
     choice.kind === "provider"
       ? prioritizeProviders(providers, choice.provider)
       : providers;
+
+  // Jika user sedang menguji provider non-tunnel (mis. OpenRouter / CF AI), tetap cek status Tunnel lokal secara paralel
+  const tunnelHealthPromise =
+    choice.kind === "provider" && choice.provider !== "tunnel"
+      ? checkTunnelHealth(force, false)
+      : null;
 
   let latestFailure: {
     status: LlmCallStatus;
@@ -801,10 +879,19 @@ export async function checkLlmHealth(
 
     if (provider.id === "tunnel") {
       const modelName = preferredModel || provider.model;
+      let tunnelLastErr: TunnelHealthStatus | null = null;
       for (const endpoint of provider.endpoints) {
         const endpointHost = extractEndpointHost(endpoint);
         const probe = await probeEndpoint(endpoint, modelName, provider.apiKey, testModel);
         if (probe.ok) {
+          recordTunnelHealth({
+            active: true,
+            llm_status: "ok",
+            latency_ms: probe.latencyMs,
+            endpoint_host: endpointHost,
+            checked_at: new Date().toISOString(),
+            message: `Tunnel Daisuki aktif (${probe.latencyMs} ms).`,
+          });
           recordLlmStatus("ok", {
             latencyMs: probe.latencyMs,
             endpointHost,
@@ -814,6 +901,14 @@ export async function checkLlmHealth(
           });
           return lastHealthSnapshot!.status;
         }
+        tunnelLastErr = {
+          active: false,
+          llm_status: probe.status,
+          latency_ms: probe.latencyMs,
+          endpoint_host: endpointHost,
+          checked_at: new Date().toISOString(),
+          message: probe.detail ?? "Tunnel Daisuki lokal tidak merespons.",
+        };
         latestFailure = {
           status: probe.status,
           latencyMs: probe.latencyMs,
@@ -823,6 +918,7 @@ export async function checkLlmHealth(
           detail: probe.detail,
         };
       }
+      if (tunnelLastErr) recordTunnelHealth(tunnelLastErr);
       continue;
     }
 
@@ -834,6 +930,7 @@ export async function checkLlmHealth(
         "X-Title": "Daisuki Inventory",
       });
       if (probe.ok) {
+        if (tunnelHealthPromise) await tunnelHealthPromise;
         recordLlmStatus("ok", {
           latencyMs: probe.latencyMs,
           endpointHost,
@@ -859,6 +956,7 @@ export async function checkLlmHealth(
     const cfPrimaryModel = cfModelsToProbe[0];
     if (provider.binding) {
       if (!testModel) {
+        if (tunnelHealthPromise) await tunnelHealthPromise;
         recordLlmStatus("ok", {
           latencyMs: 0,
           endpointHost: "workers-ai.cloudflare.internal",
@@ -878,6 +976,7 @@ export async function checkLlmHealth(
           });
           const parsed = parseWorkersAiResult(raw);
           if (parsed.content) {
+            if (tunnelHealthPromise) await tunnelHealthPromise;
             recordLlmStatus("ok", {
               latencyMs: Date.now() - startedAt,
               endpointHost: "workers-ai.cloudflare.internal",
@@ -905,6 +1004,7 @@ export async function checkLlmHealth(
       const endpointHost = extractEndpointHost(provider.endpoint);
       const probe = await probeChatCompletion(provider.endpoint, cfPrimaryModel, provider.apiToken);
       if (probe.ok) {
+        if (tunnelHealthPromise) await tunnelHealthPromise;
         recordLlmStatus("ok", {
           latencyMs: probe.latencyMs,
           endpointHost,
@@ -925,6 +1025,7 @@ export async function checkLlmHealth(
     }
   }
 
+  if (tunnelHealthPromise) await tunnelHealthPromise;
   recordLlmStatus(latestFailure.status, {
     latencyMs: latestFailure.latencyMs,
     endpointHost: latestFailure.endpointHost,

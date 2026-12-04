@@ -998,6 +998,7 @@ export function MitraChatRoom({
                   value={modelChoice}
                   onChange={handleModelChoiceChange}
                   catalog={modelCatalog}
+                  tunnelStatus={aiStatus?.tunnel_status}
                   loadingCatalog={loadingCatalog}
                   onRefreshCatalog={() => void refreshModelCatalog(true)}
                   disabled={busy || Boolean(togglingSessionId)}

@@ -15,7 +15,12 @@ import {
   Shuffle,
   Sparkles,
 } from 'lucide-react'
-import type { LlmModelCatalog, LlmModelOption, LlmProviderCatalogGroup } from '@/lib/api/assistant'
+import type {
+  LlmModelCatalog,
+  LlmModelOption,
+  LlmProviderCatalogGroup,
+  TunnelHealthStatus,
+} from '@/lib/api/assistant'
 
 const FALLBACK_CATALOG: LlmModelCatalog = {
   modes: [
@@ -209,6 +214,7 @@ export function ChatModelSelector({
   value,
   onChange,
   catalog,
+  tunnelStatus,
   loadingCatalog = false,
   onRefreshCatalog,
   disabled = false,
@@ -217,6 +223,7 @@ export function ChatModelSelector({
   value: string
   onChange: (nextId: string) => void
   catalog?: LlmModelCatalog | null
+  tunnelStatus?: TunnelHealthStatus | null
   loadingCatalog?: boolean
   onRefreshCatalog?: () => void
   disabled?: boolean
@@ -381,12 +388,19 @@ export function ChatModelSelector({
               {resolvedCatalog.providers.map((provider) => {
                 const isActive = activeProviderId === provider.id
                 const hasSelectedChild = provider.models.some((m) => m.id === selected.id)
+                const isTunnel = provider.id === 'tunnel'
+                const tunnelDotClass = !tunnelStatus
+                  ? 'bg-zinc-400'
+                  : tunnelStatus.active
+                    ? 'bg-[var(--color-ok)]'
+                    : 'bg-[var(--color-crit)]'
                 return (
                   <button
                     key={provider.id}
                     type="button"
                     onClick={() => handleSelectProvider(provider.id)}
                     aria-expanded={isActive}
+                    title={isTunnel && tunnelStatus ? tunnelStatus.message : provider.description}
                     className={`flex min-h-10 w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left transition-colors sm:min-h-8 ${
                       isActive
                         ? 'bg-ink-900 text-white'
@@ -402,15 +416,35 @@ export function ChatModelSelector({
                       <span className="truncate text-xs font-medium">
                         {SHORT_PROVIDER_NAME[provider.id]}
                       </span>
+                      {isTunnel ? (
+                        <span
+                          className={`size-1.5 shrink-0 rounded-full ${tunnelDotClass}`}
+                          aria-label={tunnelStatus?.active ? 'Tunnel aktif' : 'Tunnel offline'}
+                        />
+                      ) : null}
                     </span>
                     <span className="flex shrink-0 items-center gap-1">
-                      <span
-                        className={`text-[10px] tabular-nums ${
-                          isActive ? 'text-white/75' : 'text-muted'
-                        }`}
-                      >
-                        {provider.models.length}
-                      </span>
+                      {isTunnel && tunnelStatus ? (
+                        <span
+                          className={`text-[10px] font-medium ${
+                            isActive
+                              ? 'text-white/80'
+                              : tunnelStatus.active
+                                ? 'text-[var(--color-ok-fg)]'
+                                : 'text-[var(--color-crit-fg)]'
+                          }`}
+                        >
+                          {tunnelStatus.active ? 'Aktif' : 'Offline'}
+                        </span>
+                      ) : (
+                        <span
+                          className={`text-[10px] tabular-nums ${
+                            isActive ? 'text-white/75' : 'text-muted'
+                          }`}
+                        >
+                          {provider.models.length}
+                        </span>
+                      )}
                       <ChevronRight
                         className={`size-3.5 ${isActive ? 'text-white' : 'text-ink-400'}`}
                         aria-hidden="true"
@@ -440,9 +474,29 @@ export function ChatModelSelector({
                     {SHORT_PROVIDER_NAME[activeProvider.id]}
                   </span>
                 </div>
-                <span className="shrink-0 text-[10px] text-muted tabular-nums">
-                  {filteredModels.length} model
-                </span>
+                {activeProvider.id === 'tunnel' && tunnelStatus ? (
+                  <span
+                    className={`inline-flex shrink-0 items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-medium ${
+                      tunnelStatus.active
+                        ? 'bg-[var(--color-ok-bg)] text-[var(--color-ok-fg)]'
+                        : 'bg-[var(--color-crit-bg)] text-[var(--color-crit-fg)]'
+                    }`}
+                  >
+                    <span
+                      className={`size-1.5 rounded-full ${
+                        tunnelStatus.active ? 'bg-[var(--color-ok)]' : 'bg-[var(--color-crit)]'
+                      }`}
+                      aria-hidden="true"
+                    />
+                    {tunnelStatus.active
+                      ? `Aktif${typeof tunnelStatus.latency_ms === 'number' && tunnelStatus.latency_ms > 0 ? ` · ${tunnelStatus.latency_ms}ms` : ''}`
+                      : 'Offline'}
+                  </span>
+                ) : (
+                  <span className="shrink-0 text-[10px] text-muted tabular-nums">
+                    {filteredModels.length} model
+                  </span>
+                )}
               </div>
 
               {activeProvider.models.length > 6 ? (

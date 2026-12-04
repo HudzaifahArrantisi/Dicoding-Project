@@ -901,6 +901,7 @@ export function AdminChatRoom({
                     value={modelChoice}
                     onChange={handleModelChoiceChange}
                     catalog={modelCatalog}
+                    tunnelStatus={aiStatus?.tunnel_status}
                     loadingCatalog={loadingCatalog}
                     onRefreshCatalog={() => void refreshModelCatalog(true)}
                     disabled={busy || Boolean(togglingSessionId)}

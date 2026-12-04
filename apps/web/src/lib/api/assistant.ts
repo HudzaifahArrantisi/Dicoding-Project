@@ -57,6 +57,15 @@ export interface LlmModelCatalog {
   fetched_at: string
 }
 
+export interface TunnelHealthStatus {
+  active: boolean
+  llm_status: 'ok' | 'timeout' | 'error' | 'disabled'
+  latency_ms?: number | null
+  endpoint_host?: string | null
+  checked_at: string
+  message: string
+}
+
 export interface AssistantAiStatus {
   active: boolean
   llm_status: 'ok' | 'timeout' | 'error' | 'disabled'
@@ -70,6 +79,7 @@ export interface AssistantAiStatus {
   routing_mode?: 'default' | 'round_robin' | 'orchestrator' | 'direct'
   orchestrator_providers?: Array<'tunnel' | 'openrouter' | 'cloudflare_ai'>
   model_options?: LlmModelOption[]
+  tunnel_status?: TunnelHealthStatus
 }
 
 export interface MitraAssistantReply {
