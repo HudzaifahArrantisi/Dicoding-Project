@@ -222,6 +222,7 @@ export const ordersModule = new Elysia({ prefix: "/orders" })
       current_week_start_date: weekWindow.startDate,
       current_week_end_date: weekWindow.endDate,
       current_month_label: weekWindow.monthLabel,
+      today_day: weekWindow.todayDay,
       stock_outflow_by_partner_current_week: user.role === "admin"
         ? outflowRows.map((item) => ({
             partner_id: item.partner_id,

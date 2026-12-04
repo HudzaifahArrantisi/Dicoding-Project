@@ -60,6 +60,7 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { getFinanceSummary, getFinanceWeeklyHistory, type FinanceSummary, type FinanceWeeklyHistory } from '@/lib/api/orders'
+import { getWeekProgressInfo } from '@/lib/week-progress'
 import {
   EmptyState,
   ErrorState,
@@ -3502,15 +3503,26 @@ function AdminDashboard() {
                   onClick={() => setWeeklyHistoryOpen(true)}
                   className="group min-w-0 cursor-pointer rounded-xl border border-line bg-surface shadow-xs p-4 text-left transition-colors hover:border-[#E04F33]/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900 sm:p-5"
                 >
-                  <p className="text-xs font-semibold uppercase tracking-wide text-muted sm:text-sm">
-                    Estimasi penjualan minggu ini (Minggu {finance.data.current_week})
-                  </p>
-                  <strong className="num mt-3 block break-words font-display text-3xl font-bold leading-tight tabular-nums text-ink-900 sm:text-4xl">
-                    {Number(finance.data.sales_estimate_current_week).toLocaleString('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 })}
-                  </strong>
-                  <span className="mt-2 block text-xs font-medium tabular-nums text-muted">
-                    {finance.data.stock_outflow_units_current_week.toLocaleString('id-ID')} pcs keluar · Tanggal {Number(finance.data.current_week_start_date.slice(8))}–{Number(finance.data.current_week_end_date.slice(8))} {finance.data.current_month_label}
-                  </span>
+                  {(() => {
+                    const weekProgress = getWeekProgressInfo(
+                      finance.data.current_week_start_date,
+                      finance.data.current_week_end_date,
+                      finance.data.today_day,
+                    )
+                    return (
+                      <>
+                        <p className="text-xs font-semibold uppercase tracking-wide text-muted sm:text-sm">
+                          Estimasi penjualan minggu ini (Minggu {finance.data.current_week} · {weekProgress.dayProgressLabel})
+                        </p>
+                        <strong className="num mt-3 block break-words font-display text-3xl font-bold leading-tight tabular-nums text-ink-900 sm:text-4xl">
+                          {Number(finance.data.sales_estimate_current_week).toLocaleString('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 })}
+                        </strong>
+                        <span className="mt-2 block text-xs font-medium tabular-nums text-muted">
+                          {finance.data.stock_outflow_units_current_week.toLocaleString('id-ID')} pcs keluar · Berjalan {weekProgress.elapsedRangeLabel} {finance.data.current_month_label} (periode {weekProgress.startDay}–{weekProgress.endDay})
+                        </span>
+                      </>
+                    )
+                  })()}
                   <span className="mt-3 inline-flex items-center gap-1 text-[11px] font-semibold text-[#E04F33]">
                     Lihat riwayat mingguan <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
                   </span>
@@ -3805,30 +3817,40 @@ function WeeklySalesHistoryModal({
                   </div>
                 </div>
                 <ul className="space-y-2">
-                  {data.weeks.map((week) => (
-                    <li
-                      key={week.week}
-                      className={`rounded-lg border p-3 ${week.is_current ? 'border-ink-900 bg-ink-50' : 'border-line bg-surface'} ${week.is_future ? 'opacity-60' : ''}`}
-                    >
-                      <div className="flex items-center justify-between gap-3">
-                        <span className="text-sm font-semibold text-ink-900">
-                          Minggu {week.week}
-                          <span className="font-normal text-muted"> ·Tanggal {Number(week.start_date.slice(8))}–{Number(week.end_date.slice(8))}</span>
-                        </span>
-                        {week.is_current ? (
-                          <span className="rounded-full bg-ink-900 px-2 py-0.5 text-[10px] font-semibold text-white">Minggu ini</span>
-                        ) : week.is_future ? (
-                          <span className="text-[11px] text-muted">Belum berjalan</span>
-                        ) : null}
-                      </div>
-                      <div className="mt-1 flex items-baseline justify-between gap-3">
-                        <strong className="num font-display text-lg tabular-nums text-ink-900">{currency(week.gross)}</strong>
-                        <span className="text-xs tabular-nums text-ink-700">
-                          {week.units.toLocaleString('id-ID')} pcs · {week.partner_count} mitra
-                        </span>
-                      </div>
-                    </li>
-                  ))}
+                  {data.weeks.map((week) => {
+                    const weekProgress = week.is_current
+                      ? getWeekProgressInfo(week.start_date, week.end_date, data.today_day)
+                      : null
+                    return (
+                      <li
+                        key={week.week}
+                        className={`rounded-lg border p-3 ${week.is_current ? 'border-ink-900 bg-ink-50' : 'border-line bg-surface'} ${week.is_future ? 'opacity-60' : ''}`}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-sm font-semibold text-ink-900">
+                            Minggu {week.week}
+                            <span className="font-normal text-muted">
+                              {' '}· Tanggal {Number(week.start_date.slice(8))}–{Number(week.end_date.slice(8))}
+                              {weekProgress ? ` (berjalan s.d. tgl ${weekProgress.todayDay})` : ''}
+                            </span>
+                          </span>
+                          {weekProgress ? (
+                            <span className="rounded-full bg-ink-900 px-2.5 py-0.5 text-[10px] font-semibold text-white">
+                              Minggu ini · {weekProgress.dayProgressLabel}
+                            </span>
+                          ) : week.is_future ? (
+                            <span className="text-[11px] text-muted">Belum berjalan</span>
+                          ) : null}
+                        </div>
+                        <div className="mt-1 flex items-baseline justify-between gap-3">
+                          <strong className="num font-display text-lg tabular-nums text-ink-900">{currency(week.gross)}</strong>
+                          <span className="text-xs tabular-nums text-ink-700">
+                            {week.units.toLocaleString('id-ID')} pcs · {week.partner_count} mitra
+                          </span>
+                        </div>
+                      </li>
+                    )
+                  })}
                 </ul>
                 <p className="mt-3 text-xs text-muted">
                   Pembagian pekan: 1–7, 8–14, 15–21, dan 22–akhir bulan. Angka berasal dari log pengeluaran stok fisik mitra.

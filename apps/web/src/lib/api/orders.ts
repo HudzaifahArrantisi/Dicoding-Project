@@ -18,6 +18,7 @@ export interface FinanceSummary {
   current_week_start_date: string
   current_week_end_date: string
   current_month_label: string
+  today_day?: number
   stock_outflow_by_partner_current_week: Array<{ partner_id: string; gross: string; units: number }>
   stock_outflow_by_partner_7d: Array<{ partner_id: string; gross_7d: string; units_7d: number }>
 }
