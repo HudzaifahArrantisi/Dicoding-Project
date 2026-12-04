@@ -756,8 +756,14 @@ async function probeEndpoint(
   };
 }
 
-export async function checkLlmHealth(force = false, testModel = false): Promise<AssistantAiStatus> {
-  if (!force && lastHealthSnapshot && Date.now() < lastHealthSnapshot.expiresAt) {
+export async function checkLlmHealth(
+  force = false,
+  testModel = false,
+  modelChoice?: string,
+): Promise<AssistantAiStatus> {
+  const choice = parseModelChoice(modelChoice);
+  const hasExplicitChoice = choice.kind === "provider";
+  if (!force && !hasExplicitChoice && lastHealthSnapshot && Date.now() < lastHealthSnapshot.expiresAt) {
     return lastHealthSnapshot.status;
   }
   const providers = configuredProviders();
@@ -767,6 +773,11 @@ export async function checkLlmHealth(force = false, testModel = false): Promise<
   }
 
   const activeProviders = providers.map((p) => p.id);
+  const targetProviders =
+    choice.kind === "provider"
+      ? prioritizeProviders(providers, choice.provider)
+      : providers;
+
   let latestFailure: {
     status: LlmCallStatus;
     latencyMs: number;
@@ -777,21 +788,27 @@ export async function checkLlmHealth(force = false, testModel = false): Promise<
   } = {
     status: "error",
     latencyMs: 0,
-    endpointHost: providerHost(providers[0]),
-    modelName: primaryModelOf(providers[0]),
-    providerName: providers[0].id,
+    endpointHost: providerHost(targetProviders[0]),
+    modelName: (choice.kind === "provider" && choice.model) || primaryModelOf(targetProviders[0]),
+    providerName: targetProviders[0].id,
   };
 
-  for (const provider of providers) {
+  for (const [idx, provider] of targetProviders.entries()) {
+    const preferredModel =
+      choice.kind === "provider" && idx === 0 && provider.id === choice.provider
+        ? choice.model
+        : undefined;
+
     if (provider.id === "tunnel") {
+      const modelName = preferredModel || provider.model;
       for (const endpoint of provider.endpoints) {
         const endpointHost = extractEndpointHost(endpoint);
-        const probe = await probeEndpoint(endpoint, provider.model, provider.apiKey, testModel);
+        const probe = await probeEndpoint(endpoint, modelName, provider.apiKey, testModel);
         if (probe.ok) {
           recordLlmStatus("ok", {
             latencyMs: probe.latencyMs,
             endpointHost,
-            modelName: provider.model,
+            modelName,
             providerName: provider.id,
             activeProviders,
           });
@@ -801,7 +818,7 @@ export async function checkLlmHealth(force = false, testModel = false): Promise<
           status: probe.status,
           latencyMs: probe.latencyMs,
           endpointHost,
-          modelName: provider.model,
+          modelName,
           providerName: provider.id,
           detail: probe.detail,
         };
@@ -811,7 +828,7 @@ export async function checkLlmHealth(force = false, testModel = false): Promise<
 
     if (provider.id === "openrouter") {
       const endpointHost = extractEndpointHost(provider.endpoint);
-      const modelName = provider.models[0];
+      const modelName = preferredModel || provider.models[0];
       const probe = await probeEndpoint(provider.endpoint, modelName, provider.apiKey, testModel, {
         "HTTP-Referer": "https://daisuki.my.id",
         "X-Title": "Daisuki Inventory",
@@ -838,7 +855,8 @@ export async function checkLlmHealth(force = false, testModel = false): Promise<
     }
 
     // Cloudflare Workers AI
-    const cfPrimaryModel = provider.models[0];
+    const cfModelsToProbe = preferredModel ? prioritizeModelList(provider.models, preferredModel) : provider.models;
+    const cfPrimaryModel = cfModelsToProbe[0];
     if (provider.binding) {
       if (!testModel) {
         recordLlmStatus("ok", {
@@ -850,7 +868,7 @@ export async function checkLlmHealth(force = false, testModel = false): Promise<
         });
         return lastHealthSnapshot!.status;
       }
-      for (const cfModel of provider.models) {
+      for (const cfModel of cfModelsToProbe) {
         const startedAt = Date.now();
         try {
           const raw = await provider.binding.run(cfModel, {

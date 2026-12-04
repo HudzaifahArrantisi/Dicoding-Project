@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
+  ArrowLeft,
   Check,
   ChevronDown,
   ChevronRight,
@@ -21,21 +22,21 @@ const FALLBACK_CATALOG: LlmModelCatalog = {
     {
       id: 'auto:default',
       label: 'Default Model',
-      description: 'Menggunakan model utama Daisuki seperti biasa dengan failover otomatis.',
+      description: 'Model utama Daisuki dengan failover otomatis.',
       mode: 'default',
       group: 'mode',
     },
     {
       id: 'auto:round_robin',
-      label: 'Round-Robin (Bergantian)',
-      description: 'Memutar semua provider & model aktif secara bergantian dengan cooldown & failover.',
+      label: 'Round-Robin',
+      description: 'Bergantian antar semua provider & model aktif.',
       mode: 'round_robin',
       group: 'mode',
     },
     {
       id: 'auto:orchestrator',
-      label: 'Orchestrator (Plan + Eksekusi)',
-      description: 'AI Planner menyusun rencana jawaban, lalu AI Executor mengeksekusi jawaban final terbaik.',
+      label: 'Orchestrator',
+      description: 'Tahap 1 AI Planner lalu tahap 2 AI Executor.',
       mode: 'orchestrator',
       group: 'mode',
     },
@@ -44,14 +45,14 @@ const FALLBACK_CATALOG: LlmModelCatalog = {
     {
       id: 'tunnel',
       group: 'daisuki',
-      name: 'Daisuki AI (Tunnel)',
-      description: 'Server model lokal Daisuki via Tunnel',
+      name: 'Daisuki AI',
+      description: 'Server lokal via Tunnel',
       available: true,
       models: [
         {
           id: 'model:tunnel:cmc/stealth/glyph-cluster:free',
-          label: 'cmc/stealth/glyph-cluster:free',
-          description: 'Model utama server lokal Daisuki via Tunnel.',
+          label: 'glyph-cluster:free',
+          description: 'cmc/stealth/glyph-cluster:free',
           mode: 'model',
           provider: 'tunnel',
           model: 'cmc/stealth/glyph-cluster:free',
@@ -63,13 +64,13 @@ const FALLBACK_CATALOG: LlmModelCatalog = {
       id: 'cloudflare_ai',
       group: 'cloudflare',
       name: 'Cloudflare AI',
-      description: 'Model gratis Cloudflare Workers AI (Llama, Gemma, Qwen)',
+      description: 'Workers AI Free',
       available: true,
       models: [
         {
           id: 'model:cloudflare_ai:@cf/meta/llama-3.3-70b-instruct-fp8-fast',
           label: 'llama-3.3-70b-instruct-fp8-fast',
-          description: 'Meta Llama 3.3 70B FP8 cepat & akurat untuk analisis data.',
+          description: 'Meta Llama 3.3 70B FP8',
           mode: 'model',
           provider: 'cloudflare_ai',
           model: '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
@@ -78,7 +79,7 @@ const FALLBACK_CATALOG: LlmModelCatalog = {
         {
           id: 'model:cloudflare_ai:@cf/meta/llama-4-scout-17b-16e-instruct',
           label: 'llama-4-scout-17b-16e-instruct',
-          description: 'Meta Llama 4 Scout 17B MoE responsif & modern.',
+          description: 'Meta Llama 4 Scout 17B',
           mode: 'model',
           provider: 'cloudflare_ai',
           model: '@cf/meta/llama-4-scout-17b-16e-instruct',
@@ -87,7 +88,7 @@ const FALLBACK_CATALOG: LlmModelCatalog = {
         {
           id: 'model:cloudflare_ai:@cf/aisingapore/gemma-sea-lion-v4-27b-it',
           label: 'gemma-sea-lion-v4-27b-it',
-          description: 'Gemma SEA-LION 27B khusus bahasa Asia Tenggara & Indonesia.',
+          description: 'Gemma SEA-LION 27B',
           mode: 'model',
           provider: 'cloudflare_ai',
           model: '@cf/aisingapore/gemma-sea-lion-v4-27b-it',
@@ -96,7 +97,7 @@ const FALLBACK_CATALOG: LlmModelCatalog = {
         {
           id: 'model:cloudflare_ai:@cf/meta/llama-3.1-8b-instruct',
           label: 'llama-3.1-8b-instruct',
-          description: 'Meta Llama 3.1 8B ringan & sangat hemat Neurons.',
+          description: 'Meta Llama 3.1 8B',
           mode: 'model',
           provider: 'cloudflare_ai',
           model: '@cf/meta/llama-3.1-8b-instruct',
@@ -105,7 +106,7 @@ const FALLBACK_CATALOG: LlmModelCatalog = {
         {
           id: 'model:cloudflare_ai:@cf/meta/llama-3.2-3b-instruct',
           label: 'llama-3.2-3b-instruct',
-          description: 'Meta Llama 3.2 3B ultra-ringan untuk jawaban cepat.',
+          description: 'Meta Llama 3.2 3B',
           mode: 'model',
           provider: 'cloudflare_ai',
           model: '@cf/meta/llama-3.2-3b-instruct',
@@ -114,7 +115,7 @@ const FALLBACK_CATALOG: LlmModelCatalog = {
         {
           id: 'model:cloudflare_ai:@cf/qwen/qwen2.5-coder-32b-instruct',
           label: 'qwen2.5-coder-32b-instruct',
-          description: 'Qwen 2.5 32B kuat untuk logika terstruktur & tabel.',
+          description: 'Qwen 2.5 32B',
           mode: 'model',
           provider: 'cloudflare_ai',
           model: '@cf/qwen/qwen2.5-coder-32b-instruct',
@@ -125,14 +126,14 @@ const FALLBACK_CATALOG: LlmModelCatalog = {
     {
       id: 'openrouter',
       group: 'openrouter',
-      name: 'OpenRouter (Free)',
-      description: 'Semua model :free aktif dari OpenRouter',
+      name: 'OpenRouter',
+      description: 'Model :free OpenRouter',
       available: true,
       models: [
         {
           id: 'model:openrouter:~recursive/flint-latest:free',
-          label: '~recursive/flint-latest:free',
-          description: 'Model gratis terkonfigurasi di OpenRouter.',
+          label: 'flint-latest:free',
+          description: '~recursive/flint-latest:free',
           mode: 'model',
           provider: 'openrouter',
           model: '~recursive/flint-latest:free',
@@ -141,7 +142,7 @@ const FALLBACK_CATALOG: LlmModelCatalog = {
         {
           id: 'model:openrouter:openrouter/free',
           label: 'openrouter/free',
-          description: 'Router otomatis model gratis OpenRouter.',
+          description: 'Router gratis otomatis OpenRouter',
           mode: 'model',
           provider: 'openrouter',
           model: 'openrouter/free',
@@ -153,13 +154,25 @@ const FALLBACK_CATALOG: LlmModelCatalog = {
   fetched_at: '',
 }
 
+const SHORT_MODE_META: Record<string, { title: string; tag: string } | undefined> = {
+  'auto:default': { title: 'Default', tag: 'Utama' },
+  'auto:round_robin': { title: 'Round-Robin', tag: 'Bergantian' },
+  'auto:orchestrator': { title: 'Orchestrator', tag: 'Plan + Exec' },
+}
+
+const SHORT_PROVIDER_NAME: Record<LlmProviderCatalogGroup['id'], string> = {
+  tunnel: 'Daisuki AI',
+  cloudflare_ai: 'Cloudflare AI',
+  openrouter: 'OpenRouter',
+}
+
 function compactLabel(option: LlmModelOption): string {
-  if (option.id === 'auto:default') return 'Default Model'
+  if (option.id === 'auto:default') return 'Default'
   if (option.id === 'auto:round_robin') return 'Round-Robin'
-  if (option.id === 'auto:orchestrator') return 'Orchestrator (Plan+Exec)'
+  if (option.id === 'auto:orchestrator') return 'Orchestrator'
   if (option.group === 'daisuki') {
     const short = option.model?.split('/').pop() ?? option.label
-    return `Tunnel · ${short}`
+    return `Daisuki · ${short}`
   }
   if (option.group === 'openrouter') {
     const short = option.model?.split('/').pop() ?? option.label
@@ -167,6 +180,16 @@ function compactLabel(option: LlmModelOption): string {
   }
   const short = option.model?.split('/').pop()?.replace(/-instruct.*$/, '') ?? option.label
   return `CF AI · ${short}`
+}
+
+function shortModelDisplay(option: LlmModelOption): string {
+  if (option.group === 'cloudflare') {
+    return (option.model?.split('/').pop() ?? option.label).replace(/-instruct$/, '')
+  }
+  if (option.group === 'daisuki') {
+    return option.model?.split('/').pop() ?? option.label
+  }
+  return option.label.replace(/\s*\(free\)\s*$/i, '')
 }
 
 function ModeIcon({ mode }: { mode: LlmModelOption['mode'] }) {
@@ -200,7 +223,7 @@ export function ChatModelSelector({
   align?: 'left' | 'right'
 }) {
   const [open, setOpen] = useState(false)
-  const [expandedProvider, setExpandedProvider] = useState<LlmProviderCatalogGroup['id'] | null>(null)
+  const [activeProviderId, setActiveProviderId] = useState<LlmProviderCatalogGroup['id'] | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
   const containerRef = useRef<HTMLDivElement>(null)
 
@@ -218,8 +241,28 @@ export function ChatModelSelector({
     [allOptions, resolvedCatalog.modes, value],
   )
 
+  const activeProvider = useMemo(
+    () => resolvedCatalog.providers.find((p) => p.id === activeProviderId) ?? null,
+    [resolvedCatalog.providers, activeProviderId],
+  )
+
+  const filteredModels = useMemo(() => {
+    if (!activeProvider) return []
+    const q = searchQuery.trim().toLowerCase()
+    if (!q) return activeProvider.models
+    return activeProvider.models.filter(
+      (m) =>
+        m.label.toLowerCase().includes(q) ||
+        (m.model?.toLowerCase().includes(q) ?? false),
+    )
+  }, [activeProvider, searchQuery])
+
   useEffect(() => {
-    if (!open) return
+    if (!open) {
+      setActiveProviderId(null)
+      setSearchQuery('')
+      return
+    }
     const onPointerDown = (event: MouseEvent) => {
       if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
         setOpen(false)
@@ -236,9 +279,9 @@ export function ChatModelSelector({
     }
   }, [open])
 
-  function toggleProvider(providerId: LlmProviderCatalogGroup['id']) {
+  function handleSelectProvider(id: LlmProviderCatalogGroup['id']) {
     setSearchQuery('')
-    setExpandedProvider((prev) => (prev === providerId ? null : providerId))
+    setActiveProviderId((prev) => (prev === id ? null : id))
   }
 
   return (
@@ -247,13 +290,13 @@ export function ChatModelSelector({
         type="button"
         onClick={() => setOpen((prev) => !prev)}
         disabled={disabled}
-        aria-haspopup="listbox"
+        aria-haspopup="dialog"
         aria-expanded={open}
         title={selected.description}
         className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-line bg-paper px-2.5 py-1 text-xs font-medium text-ink-800 transition-colors hover:bg-ink-100/70 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-8"
       >
         {selected.provider ? <ProviderIcon id={selected.provider} /> : <ModeIcon mode={selected.mode} />}
-        <span className="max-w-[175px] truncate sm:max-w-[230px]">{compactLabel(selected)}</span>
+        <span className="max-w-[175px] truncate sm:max-w-[220px]">{compactLabel(selected)}</span>
         <ChevronDown
           className={`size-3.5 shrink-0 text-ink-500 transition-transform ${open ? 'rotate-180' : ''}`}
           aria-hidden="true"
@@ -263,185 +306,195 @@ export function ChatModelSelector({
       {open ? (
         <div
           role="dialog"
-          aria-label="Pilih metode dan model AI"
-          className={`absolute bottom-full z-40 mb-2 w-[min(92vw,360px)] max-h-[min(72vh,460px)] overflow-y-auto rounded-xl border border-line bg-surface p-2 shadow-xl ${
+          aria-label="Pilih mode dan model AI"
+          className={`absolute bottom-full z-40 mb-2 flex overflow-hidden rounded-xl border border-line bg-surface shadow-xl ${
             align === 'right' ? 'right-0' : 'left-0'
           }`}
         >
-          {/* Bagian 1: Metode Penggunaan */}
-          <div className="flex items-center justify-between px-2 py-1">
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-muted">
-              Metode Penggunaan
-            </span>
-            {onRefreshCatalog ? (
-              <button
-                type="button"
-                onClick={onRefreshCatalog}
-                disabled={loadingCatalog}
-                title="Muat ulang daftar model free terbaru"
-                className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium text-ink-600 hover:bg-paper hover:text-ink-900 disabled:opacity-50"
-              >
-                {loadingCatalog ? (
-                  <Loader2 className="size-3 animate-spin" aria-hidden="true" />
-                ) : (
-                  <RefreshCw className="size-3" aria-hidden="true" />
-                )}
-                <span>Segarkan</span>
-              </button>
-            ) : null}
-          </div>
-
-          <div className="space-y-0.5">
-            {resolvedCatalog.modes.map((opt) => {
-              const isSelected = opt.id === selected.id
-              return (
+          {/* Panel Kiri: Mode + Daftar Provider (Ringkas & Bersih) */}
+          <div
+            className={`w-[min(86vw,224px)] shrink-0 p-1.5 ${
+              activeProvider ? 'hidden sm:block sm:border-r sm:border-line' : 'block'
+            }`}
+          >
+            <div className="flex items-center justify-between px-2 py-1">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-muted">
+                Mode
+              </span>
+              {onRefreshCatalog ? (
                 <button
-                  key={opt.id}
                   type="button"
-                  role="option"
-                  aria-selected={isSelected}
-                  onClick={() => {
-                    onChange(opt.id)
-                    setOpen(false)
-                  }}
-                  className={`flex min-h-11 w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors ${
-                    isSelected ? 'bg-ink-900/6 text-ink-950' : 'text-ink-800 hover:bg-paper'
-                  }`}
+                  onClick={onRefreshCatalog}
+                  disabled={loadingCatalog}
+                  aria-label="Segarkan daftar model"
+                  title="Segarkan daftar model"
+                  className="grid size-6 place-items-center rounded text-ink-500 hover:bg-paper hover:text-ink-900 disabled:opacity-50"
                 >
-                  <div className="mt-0.5">
-                    <ModeIcon mode={opt.mode} />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="truncate text-xs font-semibold">{opt.label}</span>
-                      {isSelected ? <Check className="size-3.5 shrink-0 text-ok-fg" aria-hidden="true" /> : null}
-                    </div>
-                    <p className="mt-0.5 text-[11px] leading-snug text-muted">{opt.description}</p>
-                  </div>
+                  {loadingCatalog ? (
+                    <Loader2 className="size-3 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <RefreshCw className="size-3" aria-hidden="true" />
+                  )}
                 </button>
-              )
-            })}
-          </div>
-
-          {/* Bagian 2: Pilih Detail Model per Provider */}
-          <div className="mt-2 border-t border-line pt-2">
-            <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-muted">
-              Pilih Detail Model per Provider
+              ) : null}
             </div>
-            <div className="space-y-1">
-              {resolvedCatalog.providers.map((provider) => {
-                const isExpanded = expandedProvider === provider.id
-                const hasSelectedChild = provider.models.some((m) => m.id === selected.id)
-                const filteredModels = isExpanded && searchQuery.trim()
-                  ? provider.models.filter((m) => {
-                      const q = searchQuery.trim().toLowerCase()
-                      return (
-                        m.label.toLowerCase().includes(q) ||
-                        (m.model?.toLowerCase().includes(q) ?? false) ||
-                        m.description.toLowerCase().includes(q)
-                      )
-                    })
-                  : provider.models
 
+            <div className="space-y-0.5">
+              {resolvedCatalog.modes.map((opt) => {
+                const isSelected = opt.id === selected.id
+                const meta = SHORT_MODE_META[opt.id]
                 return (
-                  <div key={provider.id} className="rounded-lg border border-line/70 bg-paper/40">
-                    <button
-                      type="button"
-                      onClick={() => toggleProvider(provider.id)}
-                      aria-expanded={isExpanded}
-                      className={`flex min-h-11 w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left transition-colors ${
-                        hasSelectedChild ? 'bg-ink-900/5 text-ink-950' : 'text-ink-800 hover:bg-paper'
-                      }`}
-                    >
-                      <div className="flex min-w-0 items-center gap-2">
+                  <button
+                    key={opt.id}
+                    type="button"
+                    title={opt.description}
+                    onClick={() => {
+                      onChange(opt.id)
+                      setOpen(false)
+                    }}
+                    className={`flex min-h-10 w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left transition-colors sm:min-h-8 ${
+                      isSelected ? 'bg-ink-900/6 font-semibold text-ink-950' : 'text-ink-800 hover:bg-paper'
+                    }`}
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      <ModeIcon mode={opt.mode} />
+                      <span className="truncate text-xs">{meta?.title ?? opt.label}</span>
+                    </span>
+                    <span className="flex shrink-0 items-center gap-1.5">
+                      {meta?.tag ? (
+                        <span className="text-[10px] font-normal text-muted">{meta.tag}</span>
+                      ) : null}
+                      {isSelected ? <Check className="size-3.5 text-ok-fg" aria-hidden="true" /> : null}
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+
+            <div className="my-1.5 border-t border-line" />
+
+            <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-muted">
+              Model
+            </div>
+
+            <div className="space-y-0.5">
+              {resolvedCatalog.providers.map((provider) => {
+                const isActive = activeProviderId === provider.id
+                const hasSelectedChild = provider.models.some((m) => m.id === selected.id)
+                return (
+                  <button
+                    key={provider.id}
+                    type="button"
+                    onClick={() => handleSelectProvider(provider.id)}
+                    aria-expanded={isActive}
+                    className={`flex min-h-10 w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left transition-colors sm:min-h-8 ${
+                      isActive
+                        ? 'bg-ink-900 text-white'
+                        : hasSelectedChild
+                          ? 'bg-ink-900/6 font-semibold text-ink-950'
+                          : 'text-ink-800 hover:bg-paper'
+                    }`}
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      <span className={isActive ? '[&_svg]:text-white' : ''}>
                         <ProviderIcon id={provider.id} />
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5">
-                            <span className="truncate text-xs font-semibold">{provider.name}</span>
-                            {hasSelectedChild ? (
-                              <span className="size-1.5 rounded-full bg-ok" aria-hidden="true" />
-                            ) : null}
-                          </div>
-                          <p className="truncate text-[10px] text-muted">{provider.description}</p>
-                        </div>
-                      </div>
-                      <div className="flex shrink-0 items-center gap-1.5">
-                        <span className="rounded-full bg-surface px-1.5 py-0.5 text-[10px] font-medium text-ink-600 tabular-nums border border-line/70">
-                          {provider.models.length} model
-                        </span>
-                        <ChevronRight
-                          className={`size-3.5 text-ink-500 transition-transform ${isExpanded ? 'rotate-90' : ''}`}
-                          aria-hidden="true"
-                        />
-                      </div>
-                    </button>
-
-                    {isExpanded ? (
-                      <div className="border-t border-line/70 bg-surface px-1.5 py-1.5">
-                        {!provider.available ? (
-                          <p className="mb-1.5 rounded-md bg-warn-bg px-2 py-1 text-[10px] font-medium text-warn-fg">
-                            Belum aktif di env lokal — otomatis aktif di Cloudflare Workers produksi (atau fallback jika dipilih di lokal).
-                          </p>
-                        ) : null}
-                        {provider.models.length > 6 ? (
-                          <div className="relative mb-1.5">
-                            <Search
-                              className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-ink-400"
-                              aria-hidden="true"
-                            />
-                            <input
-                              type="text"
-                              value={searchQuery}
-                              onChange={(e) => setSearchQuery(e.target.value)}
-                              placeholder={`Cari model ${provider.name}...`}
-                              className="min-h-9 w-full rounded-md border border-line bg-paper pl-8 pr-2.5 text-base text-ink-900 placeholder:text-ink-400 focus:border-ink-700 focus:outline-hidden sm:text-xs"
-                            />
-                          </div>
-                        ) : null}
-
-                        {filteredModels.length === 0 ? (
-                          <p className="px-2 py-3 text-center text-[11px] text-muted">
-                            {provider.available
-                              ? 'Tidak ada model yang cocok dengan pencarian.'
-                              : 'Provider belum aktif di server ini.'}
-                          </p>
-                        ) : (
-                          <div className="max-h-48 space-y-0.5 overflow-y-auto">
-                            {filteredModels.map((opt) => {
-                              const isSelected = opt.id === selected.id
-                              return (
-                                <button
-                                  key={opt.id}
-                                  type="button"
-                                  role="option"
-                                  aria-selected={isSelected}
-                                  onClick={() => {
-                                    onChange(opt.id)
-                                    setOpen(false)
-                                  }}
-                                  className={`flex min-h-10 w-full items-start justify-between gap-2 rounded-md px-2 py-1.5 text-left transition-colors ${
-                                    isSelected ? 'bg-ink-900/6 text-ink-950' : 'text-ink-800 hover:bg-paper'
-                                  }`}
-                                >
-                                  <div className="min-w-0 flex-1">
-                                    <span className="block truncate text-xs font-medium">{opt.label}</span>
-                                    <span className="block truncate text-[10px] text-muted">{opt.description}</span>
-                                  </div>
-                                  {isSelected ? (
-                                    <Check className="mt-0.5 size-3.5 shrink-0 text-ok-fg" aria-hidden="true" />
-                                  ) : null}
-                                </button>
-                              )
-                            })}
-                          </div>
-                        )}
-                      </div>
-                    ) : null}
-                  </div>
+                      </span>
+                      <span className="truncate text-xs font-medium">
+                        {SHORT_PROVIDER_NAME[provider.id]}
+                      </span>
+                    </span>
+                    <span className="flex shrink-0 items-center gap-1">
+                      <span
+                        className={`text-[10px] tabular-nums ${
+                          isActive ? 'text-white/75' : 'text-muted'
+                        }`}
+                      >
+                        {provider.models.length}
+                      </span>
+                      <ChevronRight
+                        className={`size-3.5 ${isActive ? 'text-white' : 'text-ink-400'}`}
+                        aria-hidden="true"
+                      />
+                    </span>
+                  </button>
                 )
               })}
             </div>
           </div>
+
+          {/* Panel Kanan (Ke Samping): Detail Model Provider Terpilih */}
+          {activeProvider ? (
+            <div className="flex w-[min(86vw,268px)] max-h-[320px] flex-col p-1.5">
+              <div className="flex items-center justify-between gap-1.5 px-1.5 pb-1.5">
+                <div className="flex min-w-0 items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setActiveProviderId(null)}
+                    aria-label="Kembali ke daftar provider"
+                    className="grid size-7 shrink-0 place-items-center rounded-md text-ink-600 hover:bg-paper sm:hidden"
+                  >
+                    <ArrowLeft className="size-3.5" aria-hidden="true" />
+                  </button>
+                  <ProviderIcon id={activeProvider.id} />
+                  <span className="truncate text-xs font-semibold text-ink-950">
+                    {SHORT_PROVIDER_NAME[activeProvider.id]}
+                  </span>
+                </div>
+                <span className="shrink-0 text-[10px] text-muted tabular-nums">
+                  {filteredModels.length} model
+                </span>
+              </div>
+
+              {activeProvider.models.length > 6 ? (
+                <div className="relative mb-1.5 px-1">
+                  <Search
+                    className="pointer-events-none absolute left-3 top-1/2 size-3 -translate-y-1/2 text-ink-400"
+                    aria-hidden="true"
+                  />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Cari model..."
+                    className="min-h-8 w-full rounded-md border border-line bg-paper pl-7 pr-2 text-base text-ink-900 placeholder:text-ink-400 focus:border-ink-700 focus:outline-hidden sm:text-xs"
+                  />
+                </div>
+              ) : null}
+
+              <div className="min-h-0 flex-1 space-y-0.5 overflow-y-auto px-0.5">
+                {filteredModels.length === 0 ? (
+                  <p className="px-2 py-6 text-center text-xs text-muted">
+                    Model tidak ditemukan
+                  </p>
+                ) : (
+                  filteredModels.map((opt) => {
+                    const isSelected = opt.id === selected.id
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        title={opt.model || opt.description}
+                        onClick={() => {
+                          onChange(opt.id)
+                          setOpen(false)
+                        }}
+                        className={`flex min-h-9 w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left transition-colors sm:min-h-8 ${
+                          isSelected
+                            ? 'bg-ink-900/6 font-semibold text-ink-950'
+                            : 'text-ink-800 hover:bg-paper'
+                        }`}
+                      >
+                        <span className="truncate text-xs">{shortModelDisplay(opt)}</span>
+                        {isSelected ? (
+                          <Check className="size-3.5 shrink-0 text-ok-fg" aria-hidden="true" />
+                        ) : null}
+                      </button>
+                    )
+                  })
+                )}
+              </div>
+            </div>
+          ) : null}
         </div>
       ) : null}
     </div>

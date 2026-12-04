@@ -142,7 +142,19 @@ export function MitraChatRoom({
     } catch {
       // Abaikan jika storage diblokir browser
     }
+    void refreshAiStatus(false, nextId)
   }
+
+  const selectedModelBadgeLabel = (() => {
+    if (modelChoice === 'auto:round_robin') return 'Round-Robin'
+    if (modelChoice === 'auto:orchestrator') return 'Orchestrator'
+    if (modelChoice.startsWith('model:')) {
+      const parts = modelChoice.slice(6).split(':')
+      const rawModel = parts.slice(1).join(':')
+      return rawModel.split('/').pop() || rawModel
+    }
+    return undefined
+  })()
   const feedRef = useRef<HTMLDivElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const activeSessionIdRef = useRef(sessionId)
@@ -160,10 +172,11 @@ export function MitraChatRoom({
       new Date(quota.reset_at).getTime() > Date.now(),
   )
 
-  async function refreshAiStatus(force = false) {
+  async function refreshAiStatus(force = false, choiceOverride?: string) {
+    const activeChoice = choiceOverride ?? modelChoice
     setCheckingAi(true)
     try {
-      const latest = await getMitraAiStatus(force)
+      const latest = await getMitraAiStatus(force, activeChoice)
       setAiStatus(latest)
     } catch {
       setAiStatus((prev) => ({
@@ -712,6 +725,7 @@ export function MitraChatRoom({
             <AiStatusBadge
               status={aiStatus}
               checking={checkingAi}
+              selectedLabel={selectedModelBadgeLabel}
               onTestConnection={() => void refreshAiStatus(true)}
             />
             <span className="h-4 w-px bg-line" aria-hidden="true" />

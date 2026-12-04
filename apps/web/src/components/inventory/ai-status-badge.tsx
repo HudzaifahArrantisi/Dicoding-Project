@@ -4,14 +4,16 @@ import type { AssistantAiStatus } from '@/lib/api/assistant'
 export function AiStatusBadge({
   status,
   checking,
+  selectedLabel,
   onTestConnection,
 }: {
   status: AssistantAiStatus | null
   checking: boolean
+  selectedLabel?: string
   onTestConnection: () => void
 }) {
   const active = status?.active ?? false
-  const modelName = status?.model_name || 'AI'
+  const modelName = selectedLabel || status?.model_name || 'AI'
   const latency = typeof status?.latency_ms === 'number' && status.latency_ms > 0
     ? `${status.latency_ms}ms`
     : null

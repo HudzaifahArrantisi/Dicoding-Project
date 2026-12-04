@@ -132,9 +132,13 @@ export async function getMitraChatQuota(): Promise<AssistantQuotaStatus> {
   return response.quota
 }
 
-export async function getMitraAiStatus(refresh = false): Promise<AssistantAiStatus> {
+export async function getMitraAiStatus(refresh = false, modelChoice?: string): Promise<AssistantAiStatus> {
+  const params = new URLSearchParams()
+  if (refresh) params.set('refresh', '1')
+  if (modelChoice) params.set('model_choice', modelChoice)
+  const qs = params.toString()
   const response = await apiClient.get<{ ai_status: AssistantAiStatus }>(
-    refresh ? '/assistant/mitra/status?refresh=1' : '/assistant/mitra/status',
+    qs ? `/assistant/mitra/status?${qs}` : '/assistant/mitra/status',
   )
   return response.ai_status
 }
@@ -235,9 +239,13 @@ export async function getAdminChatQuota(): Promise<AssistantQuotaStatus> {
   return response.quota
 }
 
-export async function getAdminAiStatus(refresh = false): Promise<AssistantAiStatus> {
+export async function getAdminAiStatus(refresh = false, modelChoice?: string): Promise<AssistantAiStatus> {
+  const params = new URLSearchParams()
+  if (refresh) params.set('refresh', '1')
+  if (modelChoice) params.set('model_choice', modelChoice)
+  const qs = params.toString()
   const response = await apiClient.get<{ ai_status: AssistantAiStatus }>(
-    refresh ? '/assistant/admin/status?refresh=1' : '/assistant/admin/status',
+    qs ? `/assistant/admin/status?${qs}` : '/assistant/admin/status',
   )
   return response.ai_status
 }
