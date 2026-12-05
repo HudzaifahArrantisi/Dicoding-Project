@@ -3094,10 +3094,13 @@ function AdminDashboard() {
     (nextTab: AdminTab) => {
       setTabState(nextTab)
       if (nextTab === 'chat') {
-        void navigate({
-          to: '/admin',
-          search: { chat: chat ?? lastChatId ?? crypto.randomUUID() },
-        })
+        const existingChatId = chat ?? lastChatId
+        if (existingChatId) {
+          void navigate({
+            to: '/admin',
+            search: { chat: existingChatId },
+          })
+        }
       } else if (chat) {
         void navigate({ to: '/admin', search: { chat: undefined } })
       }
@@ -3693,15 +3696,18 @@ function AdminDashboard() {
           ) : null}
           {tab === 'chat' ? (
             <AdminChatRoom
-              sessionId={chat ?? lastChatId ?? crypto.randomUUID()}
+              sessionId={chat ?? null}
               onSelectSession={(id) => {
                 setLastChatId(id)
                 void navigate({ to: '/admin', search: { chat: id } })
               }}
+              onSessionStarted={(id) => {
+                setLastChatId(id)
+                void navigate({ to: '/admin', search: { chat: id }, replace: true })
+              }}
               onNewSession={() => {
-                const newId = crypto.randomUUID()
-                setLastChatId(newId)
-                void navigate({ to: '/admin', search: { chat: newId } })
+                setLastChatId(null)
+                void navigate({ to: '/admin', search: { chat: undefined }, replace: true })
               }}
             />
           ) : null}

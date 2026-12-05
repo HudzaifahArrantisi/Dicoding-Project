@@ -87,14 +87,16 @@ export function MitraChatRoom({
   suggestedDraft,
   onDraftConsumed,
   onSelectSession,
+  onSessionStarted,
   onNewSession,
   onStartTour,
 }: {
-  sessionId: string
+  sessionId: string | null
   partnerName?: string | null
   suggestedDraft?: string
   onDraftConsumed?: () => void
   onSelectSession: (id: string) => void
+  onSessionStarted?: (id: string) => void
   onNewSession: () => void
   onStartTour: (tour: MitraTour) => void
 }) {
@@ -160,14 +162,15 @@ export function MitraChatRoom({
   const selectedModelBadgeLabel = formatModelChoiceBadge(modelChoice)
   const feedRef = useRef<HTMLDivElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
-  const activeSessionIdRef = useRef(sessionId)
+  const activeSessionIdRef = useRef<string | null>(sessionId)
   activeSessionIdRef.current = sessionId
   const sessionCacheRef = useRef(new Map<string, { messages: Message[]; summary: string | null }>())
   const sessionsLoadedRef = useRef(false)
+  const justCreatedSessionIdRef = useRef<string | null>(null)
 
-  const active = sessions.find((item) => item.session_id === sessionId)
+  const active = sessionId ? sessions.find((item) => item.session_id === sessionId) : undefined
   const closed = active?.is_closed ?? false
-  const busy = pendingSessionIds.has(sessionId)
+  const busy = sessionId ? pendingSessionIds.has(sessionId) : pendingSessionIds.size > 0 && justCreatedSessionIdRef.current !== null
   const quotaExhausted = Boolean(
     quota &&
       quota.remaining <= 0 &&
@@ -249,6 +252,34 @@ export function MitraChatRoom({
 
   useEffect(() => {
     let cancelled = false
+    if (sessionId && sessionId === justCreatedSessionIdRef.current) {
+      justCreatedSessionIdRef.current = null
+      return
+    }
+    if (!sessionId) {
+      setMessages([])
+      setSummary(null)
+      setLoading(false)
+      setError('')
+      setTourMenuOpen(false)
+      feedRef.current?.scrollTo({ top: 0 })
+      if (!sessionsLoadedRef.current) {
+        void Promise.all([getMitraChatSessions(), getMitraChatQuota()])
+          .then(([list, latestQuota]) => {
+            if (cancelled) return
+            sessionsLoadedRef.current = true
+            setSessions(list)
+            setQuota(latestQuota)
+          })
+          .catch(() => {})
+      } else {
+        void refreshQuota()
+      }
+      return () => {
+        cancelled = true
+      }
+    }
+
     const cached = sessionCacheRef.current.get(sessionId)
     if (cached) {
       setMessages(cached.messages)
@@ -326,7 +357,12 @@ export function MitraChatRoom({
   async function send(textToSend?: string) {
     const message = (textToSend ?? draft).trim()
     if (!message || busy || closed || togglingSessionId || quotaExhausted) return
-    const requestSessionId = sessionId
+    const requestSessionId = sessionId ?? crypto.randomUUID()
+    if (!sessionId) {
+      justCreatedSessionIdRef.current = requestSessionId
+      activeSessionIdRef.current = requestSessionId
+      onSessionStarted?.(requestSessionId)
+    }
     setDraft('')
     setError('')
 
@@ -399,7 +435,7 @@ export function MitraChatRoom({
   }
 
   async function closeSession() {
-    if (busy || ending || closed || togglingSessionId) return
+    if (!sessionId || busy || ending || closed || togglingSessionId) return
     setEnding(true)
     setError('')
     try {
@@ -828,48 +864,25 @@ export function MitraChatRoom({
             </div>
           ) : null}
 
-          {/* State Sesi Kosong Mitra: Terpusat & Lega di Mobile (ala Gambar 1), 1 Kolom Bersih di Desktop */}
+          {/* State Sesi Kosong Mitra: Terpusat & Lega di Mobile maupun Desktop */}
           {!loading && messages.length === 0 && !closed ? (
-            <div className="mx-auto flex min-h-[46dvh] max-w-2xl flex-col items-center justify-center py-6 text-center sm:block sm:min-h-0 sm:py-12 sm:text-left">
+            <div className="mx-auto flex min-h-[46dvh] max-w-2xl flex-col items-center justify-center py-6 text-center sm:min-h-[52vh] sm:py-12">
               <div className="mb-6">
-                <h2 className="font-display text-2xl font-bold tracking-tight text-ink-950 sm:text-xl">
-                  <span className="sm:hidden">{getTimeGreeting()}, {displayPartnerName}</span>
-                  <span className="hidden sm:inline">Asisten Inventaris Toko</span>
+                <h2 className="font-display text-2xl font-bold tracking-tight text-ink-950 sm:text-3xl">
+                  {getTimeGreeting()}, {displayPartnerName}
                 </h2>
-                <p className="mt-1.5 hidden text-xs text-muted sm:block sm:text-sm">
-                  Tanyakan sisa stok toko, status pesanan restock, atau pilih salah satu pertanyaan cepat berikut.
-                </p>
               </div>
 
-              {/* Mobile: Chip pertanyaan cepat yang ringan & rapi */}
-              <div className="flex flex-wrap justify-center gap-2 sm:hidden">
+              <div className="flex flex-wrap justify-center gap-2">
                 {MITRA_SUGGESTIONS.map((item) => (
                   <button
                     key={item.title}
                     type="button"
+                    title={item.desc}
                     onClick={() => void send(item.prompt)}
-                    className="min-h-11 rounded-full border border-line bg-paper px-4 py-2 text-xs font-medium text-ink-800 transition-colors hover:bg-ink-100 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900"
+                    className="min-h-11 rounded-full border border-line bg-paper px-4 py-2 text-xs font-medium text-ink-800 transition-colors hover:border-ink-300 hover:bg-ink-100 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900 sm:text-sm"
                   >
                     {item.title}
-                  </button>
-                ))}
-              </div>
-
-              {/* Desktop: Daftar 1 kolom bersih */}
-              <div className="hidden divide-y divide-line border-y border-line sm:block">
-                {MITRA_SUGGESTIONS.map((item) => (
-                  <button
-                    key={item.title}
-                    type="button"
-                    onClick={() => void send(item.prompt)}
-                    className="flex min-h-11 w-full flex-row items-center justify-between gap-4 px-2 py-3 text-left transition-colors hover:bg-paper focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900"
-                  >
-                    <span className="font-display text-sm font-semibold text-ink-950">
-                      {item.title}
-                    </span>
-                    <span className="text-xs text-muted">
-                      {item.desc}
-                    </span>
                   </button>
                 ))}
               </div>

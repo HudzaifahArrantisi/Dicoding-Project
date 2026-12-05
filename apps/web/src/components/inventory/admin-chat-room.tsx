@@ -72,10 +72,12 @@ const ADMIN_SUGGESTIONS = [
 export function AdminChatRoom({
   sessionId,
   onSelectSession,
+  onSessionStarted,
   onNewSession,
 }: {
-  sessionId: string
+  sessionId: string | null
   onSelectSession: (id: string) => void
+  onSessionStarted?: (id: string) => void
   onNewSession: () => void
 }) {
   const [sessions, setSessions] = useState<MitraChatSession[]>([])
@@ -134,8 +136,9 @@ export function AdminChatRoom({
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const sessionCacheRef = useRef(new Map<string, { messages: Message[]; summary: string | null }>())
   const sessionsLoadedRef = useRef(false)
+  const justCreatedSessionIdRef = useRef<string | null>(null)
 
-  const active = sessions.find((item) => item.session_id === sessionId)
+  const active = sessionId ? sessions.find((item) => item.session_id === sessionId) : undefined
   const closed = active?.is_closed ?? false
   const quotaExhausted = Boolean(
     quota &&
@@ -217,6 +220,33 @@ export function AdminChatRoom({
 
   useEffect(() => {
     let cancelled = false
+    if (sessionId && sessionId === justCreatedSessionIdRef.current) {
+      justCreatedSessionIdRef.current = null
+      return
+    }
+    if (!sessionId) {
+      setMessages([])
+      setSummary(null)
+      setLoading(false)
+      setError('')
+      feedRef.current?.scrollTo({ top: 0 })
+      if (!sessionsLoadedRef.current) {
+        void Promise.all([getAdminChatSessions(), getAdminChatQuota()])
+          .then(([list, latestQuota]) => {
+            if (cancelled) return
+            sessionsLoadedRef.current = true
+            setSessions(list)
+            setQuota(latestQuota)
+          })
+          .catch(() => {})
+      } else {
+        void refreshQuota()
+      }
+      return () => {
+        cancelled = true
+      }
+    }
+
     const cached = sessionCacheRef.current.get(sessionId)
     if (cached) {
       setMessages(cached.messages)
@@ -291,6 +321,11 @@ export function AdminChatRoom({
   async function send(textToSend?: string) {
     const message = (textToSend ?? draft).trim()
     if (!message || busy || closed || togglingSessionId || quotaExhausted) return
+    const requestSessionId = sessionId ?? crypto.randomUUID()
+    if (!sessionId) {
+      justCreatedSessionIdRef.current = requestSessionId
+      onSessionStarted?.(requestSessionId)
+    }
     setDraft('')
     setError('')
 
@@ -304,7 +339,7 @@ export function AdminChatRoom({
     setBusy(true)
 
     try {
-      const result = await askAdminAssistant(message, sessionId, modelChoice)
+      const result = await askAdminAssistant(message, requestSessionId, modelChoice)
       if (result.quota) {
         setQuota(result.quota)
       }
@@ -321,15 +356,15 @@ export function AdminChatRoom({
             time: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
           },
         ]
-        sessionCacheRef.current.set(sessionId, { messages: next, summary })
+        sessionCacheRef.current.set(requestSessionId, { messages: next, summary })
         return next
       })
-      const hasSessionInList = sessions.some((item) => item.session_id === sessionId)
+      const hasSessionInList = sessions.some((item) => item.session_id === requestSessionId)
       if (hasSessionInList) {
         const nowIso = new Date().toISOString()
         setSessions((current) => {
           const updated = current.map((item) =>
-            item.session_id === sessionId
+            item.session_id === requestSessionId
               ? { ...item, last_at: nowIso, message_count: item.message_count + 1, title: item.title ?? message }
               : item,
           )
@@ -351,7 +386,7 @@ export function AdminChatRoom({
   }
 
   async function closeSession() {
-    if (busy || ending || closed || togglingSessionId) return
+    if (!sessionId || busy || ending || closed || togglingSessionId) return
     setEnding(true)
     setError('')
     try {
@@ -751,48 +786,25 @@ export function AdminChatRoom({
             </div>
           ) : null}
 
-          {/* State Sesi Kosong Admin: Terpusat & Lega di Mobile (ala Gambar 1), 1 Kolom Bersih di Desktop */}
+          {/* State Sesi Kosong Admin: Terpusat & Lega di Mobile maupun Desktop */}
           {!loading && messages.length === 0 && !closed ? (
-            <div className="mx-auto flex min-h-[46dvh] max-w-2xl flex-col items-center justify-center py-6 text-center sm:block sm:min-h-0 sm:py-12 sm:text-left">
+            <div className="mx-auto flex min-h-[46dvh] max-w-2xl flex-col items-center justify-center py-6 text-center sm:min-h-[52vh] sm:py-12">
               <div className="mb-6">
-                <h2 className="font-display text-2xl font-bold tracking-tight text-ink-950 sm:text-xl">
-                  <span className="sm:hidden">{getTimeGreeting()}, Admin</span>
-                  <span className="hidden sm:inline">Pusat Analisis Admin</span>
+                <h2 className="font-display text-2xl font-bold tracking-tight text-ink-950 sm:text-3xl">
+                  {getTimeGreeting()}, Admin
                 </h2>
-                <p className="mt-1.5 hidden text-xs text-muted sm:block sm:text-sm">
-                  Tanyakan kondisi gudang pusat, stok cabang, log harian, atau pilih salah satu pertanyaan cepat berikut.
-                </p>
               </div>
 
-              {/* Mobile: Chip pertanyaan cepat yang ringan & rapi */}
-              <div className="flex flex-wrap justify-center gap-2 sm:hidden">
+              <div className="flex flex-wrap justify-center gap-2">
                 {ADMIN_SUGGESTIONS.map((item) => (
                   <button
                     key={item.title}
                     type="button"
+                    title={item.desc}
                     onClick={() => void send(item.prompt)}
-                    className="min-h-11 rounded-full border border-line bg-paper px-4 py-2 text-xs font-medium text-ink-800 transition-colors hover:bg-ink-100 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900"
+                    className="min-h-11 rounded-full border border-line bg-paper px-4 py-2 text-xs font-medium text-ink-800 transition-colors hover:border-ink-300 hover:bg-ink-100 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900 sm:text-sm"
                   >
                     {item.title}
-                  </button>
-                ))}
-              </div>
-
-              {/* Desktop: Daftar 1 kolom bersih */}
-              <div className="hidden divide-y divide-line border-y border-line sm:block">
-                {ADMIN_SUGGESTIONS.map((item) => (
-                  <button
-                    key={item.title}
-                    type="button"
-                    onClick={() => void send(item.prompt)}
-                    className="flex min-h-11 w-full flex-row items-center justify-between gap-4 px-2 py-3 text-left transition-colors hover:bg-paper focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900"
-                  >
-                    <span className="font-display text-sm font-semibold text-ink-950">
-                      {item.title}
-                    </span>
-                    <span className="text-xs text-muted">
-                      {item.desc}
-                    </span>
                   </button>
                 ))}
               </div>

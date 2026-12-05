@@ -179,7 +179,10 @@ function MitraPortal() {
     setActiveTab(nextTab)
     setHoveredIndex(null)
     if (nextTab === 'chat') {
-      void navigate({ to: '/mitra', search: { chat: chat ?? lastChatId ?? crypto.randomUUID() } })
+      const existingChatId = chat ?? lastChatId
+      if (existingChatId) {
+        void navigate({ to: '/mitra', search: { chat: existingChatId } })
+      }
     } else if (chat) {
       void navigate({ to: '/mitra', search: { chat: undefined } })
     }
@@ -737,12 +740,22 @@ function MitraPortal() {
             onLogout={handleLogout}
           />
         ) : null}
-        {activeTab === 'chat' && chat ? (
+        {activeTab === 'chat' ? (
           <MitraChatRoom
-            sessionId={chat}
+            sessionId={chat ?? null}
             partnerName={user.partner_name}
-            onSelectSession={(id) => void navigate({ to: '/mitra', search: { chat: id } })}
-            onNewSession={() => void navigate({ to: '/mitra', search: { chat: crypto.randomUUID() } })}
+            onSelectSession={(id) => {
+              setLastChatId(id)
+              void navigate({ to: '/mitra', search: { chat: id } })
+            }}
+            onSessionStarted={(id) => {
+              setLastChatId(id)
+              void navigate({ to: '/mitra', search: { chat: id }, replace: true })
+            }}
+            onNewSession={() => {
+              setLastChatId(null)
+              void navigate({ to: '/mitra', search: { chat: undefined }, replace: true })
+            }}
             onStartTour={setActiveTour}
           />
         ) : null}
