@@ -5,12 +5,20 @@ import { env } from "../env";
 
 type SqlClient = ReturnType<typeof postgres>;
 type Database = ReturnType<typeof drizzle>;
-export type ModelKv = { get(key: string, type: "json"): Promise<unknown> };
+export type ModelKv = {
+  get(key: string, type: "json"): Promise<unknown>;
+  put?(key: string, value: string, options?: { expirationTtl?: number }): Promise<void>;
+  delete?(key: string): Promise<void>;
+};
 export type RealtimeHubStub = {
   fetch(input: Request | string, init?: RequestInit): Promise<Response>;
 };
 export type WorkersAiBinding = {
-  run(model: string, input: Record<string, unknown>): Promise<unknown>;
+  run(
+    model: string,
+    input: Record<string, unknown>,
+    options?: { gateway?: { id: string } },
+  ): Promise<unknown>;
 };
 export type WorkerRequestBindings = {
   modelKv?: ModelKv;

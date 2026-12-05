@@ -1,4 +1,12 @@
-export async function readAssistantSse<T>(response: Response): Promise<T> {
+export type AssistantStreamStatus = {
+  stage: string
+  label?: string
+}
+
+export async function readAssistantSse<T>(
+  response: Response,
+  onStatus?: (status: AssistantStreamStatus) => void,
+): Promise<T> {
   const reader = response.body?.getReader()
   if (!reader) throw new Error('Respons chatbot kosong')
   const decoder = new TextDecoder()
@@ -8,10 +16,23 @@ export async function readAssistantSse<T>(response: Response): Promise<T> {
       const chunk = await reader.read()
       if (chunk.done) break
       buffer += decoder.decode(chunk.value, { stream: true })
-      const boundary = buffer.indexOf('\n\n')
-      if (boundary >= 0) {
-        const line = buffer.slice(0, boundary).split('\n').find((part) => part.startsWith('data: '))
-        if (line) return JSON.parse(line.slice(6)) as T
+      let boundary = buffer.indexOf('\n\n')
+      while (boundary >= 0) {
+        const block = buffer.slice(0, boundary)
+        buffer = buffer.slice(boundary + 2)
+        const lines = block.split('\n')
+        const eventLine = lines.find((part) => part.startsWith('event: '))
+        const dataLine = lines.find((part) => part.startsWith('data: '))
+        if (dataLine) {
+          const eventName = eventLine?.slice(7).trim()
+          const parsed = JSON.parse(dataLine.slice(6)) as unknown
+          if (eventName === 'status') {
+            onStatus?.(parsed as AssistantStreamStatus)
+          } else {
+            return parsed as T
+          }
+        }
+        boundary = buffer.indexOf('\n\n')
       }
     }
   } finally {

@@ -31,6 +31,10 @@ const trackedEnvKeys = [
   "CF_AI_MODELS",
   "CF_AI_ACCOUNT_ID",
   "CF_AI_API_TOKEN",
+  "CF_AI_GATEWAY_ID",
+  "CF_AI_GATEWAY_URL",
+  "CF_AIG_TOKEN",
+  "LLM_TUNNEL_MAX_CONCURRENCY",
   "OPENROUTER_MODELS",
 ];
 const original = Object.fromEntries(trackedEnvKeys.map((key) => [key, process.env[key]]));
@@ -581,6 +585,150 @@ test("mode orchestrator dengan pilihan model Plan dan Eksekusi spesifik memanggi
         { provider: "openrouter", model: "meta-llama/llama-3.3-70b-instruct:free", role: "planner" },
         { provider: "cloudflare_ai", model: "@cf/aisingapore/gemma-sea-lion-v4-27b-it", role: "executor" },
       ]);
+    },
+    { workersAi: mockAi },
+  );
+});
+
+
+test("Tunnel Concurrency Guard mengalihkan request ke provider lain saat tunnel mencapai batas paralel", async () => {
+  process.env.LLM_ENABLED = "true";
+  process.env.LLM_API_KEY = "tunnel-key";
+  process.env.LLM_BASE_URL = "https://tunnel-guard.test/v1";
+  process.env.LLM_TUNNEL_URL = "";
+  process.env.LLM_TUNNEL_MAX_CONCURRENCY = "1";
+  process.env.LLM_ROUTING_MODE = "priority";
+  process.env.OPENROUTER_API_KEY = "or-key";
+  process.env.OPENROUTER_BASE_URL = "https://openrouter-guard.test/api/v1";
+  process.env.OPENROUTER_MODEL = "openrouter/free";
+
+  let releaseFirstTunnel!: () => void;
+  const firstTunnelReady = new Promise<void>((resolve) => {
+    releaseFirstTunnel = resolve;
+  });
+  let tunnelHits = 0;
+  let openRouterHits = 0;
+
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input);
+    if (url.startsWith("https://tunnel-guard.test")) {
+      tunnelHits += 1;
+      await firstTunnelReady;
+      return new Response(JSON.stringify({ choices: [{ message: { content: "Tunnel 1" } }] }), { status: 200 });
+    }
+    openRouterHits += 1;
+    return new Response(JSON.stringify({ choices: [{ message: { content: "OpenRouter Spillover" } }] }), { status: 200 });
+  }) as typeof fetch;
+
+  const p1 = generateLlmReply({ systemPrompt: "sys", userMessage: "q1", modelChoice: "auto:default" });
+  await new Promise((r) => setTimeout(r, 15));
+  expect(getLlmPoolSnapshot().tunnel_concurrency).toBe(1);
+
+  // Request ke-2 saat Tunnel penuh langsung dialihkan ke OpenRouter tanpa menunggu Tunnel
+  const r2 = await generateLlmReply({ systemPrompt: "sys", userMessage: "q2", modelChoice: "auto:default" });
+  expect(r2).toBe("OpenRouter Spillover");
+  expect(tunnelHits).toBe(1);
+  expect(openRouterHits).toBe(1);
+
+  releaseFirstTunnel();
+  expect(await p1).toBe("Tunnel 1");
+  expect(getLlmPoolSnapshot().tunnel_concurrency).toBe(0);
+});
+
+test("Shared KV Cooldown membagikan status kegagalan provider lintas node/isolate", async () => {
+  process.env.LLM_ENABLED = "true";
+  process.env.LLM_API_KEY = "tunnel-key";
+  process.env.LLM_BASE_URL = "https://tunnel-kv.test/v1";
+  process.env.LLM_TUNNEL_URL = "";
+  process.env.OPENROUTER_API_KEY = "or-key";
+  process.env.OPENROUTER_BASE_URL = "https://openrouter-kv.test/api/v1";
+  process.env.OPENROUTER_MODEL = "openrouter/free";
+  process.env.LLM_PROVIDER_COOLDOWN_MS = "60000";
+
+  const kvStore = new Map<string, string>();
+  const mockKv = {
+    async get(key: string) {
+      const val = kvStore.get(key);
+      return val ? JSON.parse(val) : null;
+    },
+    async put(key: string, value: string) {
+      kvStore.set(key, value);
+    },
+    async delete(key: string) {
+      kvStore.delete(key);
+    },
+  };
+
+  let tunnelCalls = 0;
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input);
+    if (url.startsWith("https://tunnel-kv.test")) {
+      tunnelCalls += 1;
+      return new Response("Rate Limited", { status: 429 });
+    }
+    return new Response(JSON.stringify({ choices: [{ message: { content: "OR OK" } }] }), { status: 200 });
+  }) as typeof fetch;
+
+  await withRequestDatabase(
+    async () => {
+      // Node 1 mengalami 429 pada Tunnel -> tulis cooldown ke KV
+      expect(await generateLlmReply({ systemPrompt: "sys", userMessage: "p1", modelChoice: "auto:default" })).toBe("OR OK");
+      expect(tunnelCalls).toBe(1);
+      expect(kvStore.has("llm_cooldown:tunnel")).toBe(true);
+
+      // Simulasikan Node/Isolate baru (reset memori lokal, KV masih menyimpan cooldown)
+      resetLlmRouterState();
+      expect(await generateLlmReply({ systemPrompt: "sys", userMessage: "p2", modelChoice: "auto:default" })).toBe("OR OK");
+      // Tunnel langsung dilewati karena cooldown terbaca dari KV bersama!
+      expect(tunnelCalls).toBe(1);
+    },
+    { modelKv: mockKv },
+  );
+});
+
+test("Smart Bypass Orchestrator melewati tahap Planner untuk sapaan singkat dan AI Gateway URL dipakai", async () => {
+  process.env.LLM_ENABLED = "true";
+  process.env.LLM_API_KEY = "";
+  process.env.LLM_BASE_URL = "";
+  process.env.OPENROUTER_API_KEY = "or-key";
+  process.env.OPENROUTER_BASE_URL = "";
+  process.env.CF_AI_GATEWAY_URL = "https://gateway.ai.cloudflare.com/v1/acc123/daisuki-gw";
+  process.env.CF_AIG_TOKEN = "aig-secret";
+  process.env.CF_AI_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
+
+  let plannerCalled = false;
+  let gatewayCalled = false;
+  let sawAigHeader = false;
+
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    if (url.startsWith("https://gateway.ai.cloudflare.com/v1/acc123/daisuki-gw/openrouter")) {
+      gatewayCalled = true;
+      const headers = init?.headers as Record<string, string>;
+      if (headers["cf-aig-authorization"] === "Bearer aig-secret") sawAigHeader = true;
+    }
+    return new Response(JSON.stringify({ choices: [{ message: { content: "Halo juga!" } }] }), { status: 200 });
+  }) as typeof fetch;
+
+  const mockAi = {
+    async run() {
+      plannerCalled = true;
+      return { response: "Plan" };
+    },
+  };
+
+  await withRequestDatabase(
+    async () => {
+      const reply = await generateLlmReply({
+        systemPrompt: "konteks",
+        userMessage: "halo pagi",
+        modelChoice: "auto:orchestrator",
+      });
+      expect(reply).toBe("Halo juga!");
+      expect(plannerCalled).toBe(false);
+      expect(gatewayCalled).toBe(true);
+      expect(sawAigHeader).toBe(true);
+      expect(getLlmPoolSnapshot().ai_gateway_enabled).toBe(true);
     },
     { workersAi: mockAi },
   );

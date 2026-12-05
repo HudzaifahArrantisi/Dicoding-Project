@@ -1,5 +1,5 @@
 import { apiClient, apiFetch } from './client'
-import { readAssistantSse } from './assistant-sse'
+import { readAssistantSse, type AssistantStreamStatus } from './assistant-sse'
 
 export type MitraTour = 'restock' | 'stock_report' | 'delivery' | 'logs' | 'profile'
 
@@ -172,6 +172,7 @@ export async function askMitraAssistant(
   message: string,
   sessionId?: string,
   modelChoice?: string,
+  onStatus?: (status: AssistantStreamStatus) => void,
 ): Promise<MitraAssistantReply> {
   const response = await apiFetch('/assistant/mitra/chat', {
     method: 'POST',
@@ -198,7 +199,7 @@ export async function askMitraAssistant(
   if (!response.headers.get('Content-Type')?.includes('text/event-stream')) {
     return response.json() as Promise<MitraAssistantReply>
   }
-  return readAssistantSse<MitraAssistantReply>(response)
+  return readAssistantSse<MitraAssistantReply>(response, onStatus)
 }
 
 export async function getMitraAssistantHistory(sessionId?: string): Promise<MitraChatHistoryItem[]> {
@@ -279,6 +280,7 @@ export async function askAdminAssistant(
   message: string,
   sessionId?: string,
   modelChoice?: string,
+  onStatus?: (status: AssistantStreamStatus) => void,
 ): Promise<MitraAssistantReply> {
   const response = await apiFetch('/assistant/admin/chat', {
     method: 'POST',
@@ -305,7 +307,7 @@ export async function askAdminAssistant(
   if (!response.headers.get('Content-Type')?.includes('text/event-stream')) {
     return response.json() as Promise<MitraAssistantReply>
   }
-  return readAssistantSse<MitraAssistantReply>(response)
+  return readAssistantSse<MitraAssistantReply>(response, onStatus)
 }
 
 export function endAdminAssistantSession(sessionId?: string): Promise<{ status: string; remembered: boolean }> {

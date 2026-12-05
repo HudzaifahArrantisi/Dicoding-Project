@@ -169,6 +169,11 @@ Before starting, ask the user when antislop applies: during the work, or after i
 ### Catatan Perubahan Harian (Daily Changelog)
 
 #### 2026-12-05
+- **Stabilisasi & Skalabilitas LLM Multi-Node & AI Gateway (`apps/api/src/db/client.ts`, `apps/api/src/modules/assistant/llm-client.ts`, `apps/api/src/modules/assistant/llm-client.test.ts`, `apps/web/src/lib/api/assistant-sse.ts`, `apps/web/src/lib/api/assistant.ts`, `apps/web/src/lib/api/assistant.test.ts`)**:
+  - Menambahkan **Shared KV Cooldown** lintas node/isolate lewat Cloudflare KV `DAISUKI_MODEL` (`llm_cooldown:<providerId>`) beserta `sortCoolingLast()` untuk mode `default` dan `round_robin`.
+  - Menambahkan **Tunnel Concurrency Guard** (`LLM_TUNNEL_MAX_CONCURRENCY`, default `4`) di `invokeProvider()` agar request berlebih ke Tunnel lokal langsung dialihkan ke provider cadangan (Cloudflare AI / OpenRouter).
+  - Menambahkan **Smart Orchestrator Bypass + Tight Planner Budget** (`isSimpleQueryForOrchestrator()`, timeout Planner maks 8 detik, `max_tokens: 220`) agar query singkat/sapaan tidak memanggil Planner dua kali.
+  - Menambahkan dukungan **Cloudflare AI Gateway** (`CF_AI_GATEWAY_ID` pada `env.AI.run(..., { gateway: { id } })`, `CF_AI_GATEWAY_URL`, dan `CF_AIG_TOKEN`) serta dukungan `event: status` di `readAssistantSse()` (`onStatus`).
 - **Penyederhanaan label `ChatQuotaBar` (`apps/web/src/components/inventory/chat-quota-bar.tsx`)**: Menyederhanakan teks status kuota dari `Kuota {accountLabel} X% / 100% · Sisa Y%` menjadi `Kuota X%/100%` agar lebih ringkas dan bersih.
 - **Perbaikan Siklus Reconnect SSE & Badai Refetch API saat Pindah Tab (`apps/web/src/lib/inventory-events.ts`, `apps/web/src/lib/inventory-events.test.ts`)**:
   - Menambahkan jeda 3 menit (`HIDDEN_DISCONNECT_DELAY_MS`) sebelum menutup koneksi `EventSource` saat tab disembunyikan (`visibilitychange`) sehingga perpindahan tab singkat tidak memutus & menyambung ulang `/events`.

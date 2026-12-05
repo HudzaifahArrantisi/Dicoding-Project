@@ -1,4 +1,4 @@
-import { currentWorkersAi, type WorkersAiBinding } from "../../db/client";
+import { currentModelKv, currentWaitUntil, currentWorkersAi, type WorkersAiBinding } from "../../db/client";
 
 type LlmRequest = {
   systemPrompt: string;
@@ -119,6 +119,8 @@ const CURATED_CF_AI_FREE_MODELS: Array<{ id: string; desc: string }> = [
 ];
 const DEFAULT_COOLDOWN_MS = 60_000;
 const CATALOG_CACHE_TTL_MS = 10 * 60_000;
+const DEFAULT_TUNNEL_MAX_CONCURRENCY = 4;
+const KV_COOLDOWN_PREFIX = "llm_cooldown:";
 
 let lastLlmStatus: LlmCallStatus = "disabled";
 let lastLlmUsage: LlmTokenUsage | null = null;
@@ -127,11 +129,13 @@ let lastHealthSnapshot: { status: AssistantAiStatus; expiresAt: number } | null 
 let lastTunnelHealthSnapshot: { status: TunnelHealthStatus; expiresAt: number } | null = null;
 let cachedCatalog: { catalog: LlmModelCatalog; expiresAt: number } | null = null;
 let rrCursor = 0;
+let activeTunnelRequests = 0;
 const providerModelCursor = new Map<LlmProviderId, number>();
 const providerCooldownUntil = new Map<LlmProviderId, number>();
 
 export function resetLlmRouterState(): void {
   rrCursor = 0;
+  activeTunnelRequests = 0;
   providerModelCursor.clear();
   providerCooldownUntil.clear();
   lastLlmStatus = "disabled";
@@ -190,9 +194,15 @@ function rotateModelsForProvider(providerId: LlmProviderId, models: string[]): s
   return [...models.slice(start), ...models.slice(0, start)];
 }
 
+function configuredAiGatewayUrl(): string | null {
+  const raw = process.env.CF_AI_GATEWAY_URL?.trim().replace(/\/+$/, "");
+  return raw && /^https?:\/\//i.test(raw) ? raw : null;
+}
+
 function configuredProviders(): LlmProviderConfig[] {
   if (process.env.LLM_ENABLED !== "true") return [];
   const providers: LlmProviderConfig[] = [];
+  const gatewayUrl = configuredAiGatewayUrl();
 
   const tunnelEndpoints = configuredEndpoints();
   const tunnelApiKey = process.env.LLM_API_KEY?.trim();
@@ -207,7 +217,11 @@ function configuredProviders(): LlmProviderConfig[] {
 
   const openRouterKey = process.env.OPENROUTER_API_KEY?.trim();
   if (openRouterKey) {
-    const baseUrl = (process.env.OPENROUTER_BASE_URL?.trim() || DEFAULT_OPENROUTER_BASE_URL).replace(/\/+$/, "");
+    const explicitOrUrl = process.env.OPENROUTER_BASE_URL?.trim();
+    const baseUrl = (
+      explicitOrUrl ||
+      (gatewayUrl ? `${gatewayUrl}/openrouter` : DEFAULT_OPENROUTER_BASE_URL)
+    ).replace(/\/+$/, "");
     if (/^https?:\/\//i.test(baseUrl)) {
       providers.push({
         id: "openrouter",
@@ -233,7 +247,9 @@ function configuredProviders(): LlmProviderConfig[] {
       providers.push({
         id: "cloudflare_ai",
         models: cfModels,
-        endpoint: `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/v1`,
+        endpoint: gatewayUrl
+          ? `${gatewayUrl}/workers-ai/v1`
+          : `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/v1`,
         apiToken,
       });
     }
@@ -503,12 +519,21 @@ export async function getAvailableModelCatalog(forceRefresh = false): Promise<Ll
   return catalog;
 }
 
+export function maxTunnelConcurrency(): number {
+  const parsed = Number(process.env.LLM_TUNNEL_MAX_CONCURRENCY);
+  return Number.isFinite(parsed) && parsed >= 1 ? Math.trunc(parsed) : DEFAULT_TUNNEL_MAX_CONCURRENCY;
+}
+
 export function getLlmPoolSnapshot() {
   const now = Date.now();
   const providers = configuredProviders();
   return {
     strategy: providers.length > 1 ? "round_robin_failover" : "single_provider",
     cursor: rrCursor,
+    tunnel_concurrency: activeTunnelRequests,
+    max_tunnel_concurrency: maxTunnelConcurrency(),
+    ai_gateway_enabled: Boolean(configuredAiGatewayUrl() || process.env.CF_AI_GATEWAY_ID?.trim()),
+    shared_kv_cooldown: Boolean(currentModelKv()?.put),
     providers: providers.map((p) => {
       const cooldownUntil = providerCooldownUntil.get(p.id) ?? 0;
       const models = p.id === "tunnel" ? [p.model] : p.models;
@@ -613,14 +638,73 @@ function cooldownDurationMs(): number {
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : DEFAULT_COOLDOWN_MS;
 }
 
+function runNonBlockingKv(task: Promise<unknown> | undefined): void {
+  if (!task) return;
+  const safe = task.catch(() => undefined);
+  const waitUntil = currentWaitUntil();
+  if (waitUntil) waitUntil(safe);
+}
+
 function markProviderFailure(id: LlmProviderId, multiProvider: boolean): void {
   if (!multiProvider) return;
   const ms = cooldownDurationMs();
-  if (ms > 0) providerCooldownUntil.set(id, Date.now() + ms);
+  if (ms <= 0) return;
+  const until = Date.now() + ms;
+  providerCooldownUntil.set(id, until);
+  const kv = currentModelKv();
+  if (kv?.put) {
+    // Cloudflare KV mensyaratkan expirationTtl minimal 60 detik
+    const ttlSeconds = Math.max(60, Math.ceil(ms / 1000));
+    runNonBlockingKv(kv.put(`${KV_COOLDOWN_PREFIX}${id}`, JSON.stringify({ until }), { expirationTtl: ttlSeconds }));
+  }
 }
 
 function clearProviderCooldown(id: LlmProviderId): void {
+  const hadLocalCooldown = providerCooldownUntil.has(id);
   providerCooldownUntil.delete(id);
+  if (hadLocalCooldown) {
+    const kv = currentModelKv();
+    if (kv?.delete) {
+      runNonBlockingKv(kv.delete(`${KV_COOLDOWN_PREFIX}${id}`));
+    }
+  }
+}
+
+async function syncSharedCooldownFromKv(providers: LlmProviderConfig[]): Promise<void> {
+  if (providers.length <= 1) return;
+  const kv = currentModelKv();
+  if (!kv) return;
+  const now = Date.now();
+  const pendingProviders = providers.filter((p) => (providerCooldownUntil.get(p.id) ?? 0) <= now);
+  if (!pendingProviders.length) return;
+
+  const syncTask = Promise.all(
+    pendingProviders.map(async (p) => {
+      try {
+        const entry = (await kv.get(`${KV_COOLDOWN_PREFIX}${p.id}`, "json")) as { until?: unknown } | null;
+        const until = typeof entry?.until === "number" ? entry.until : 0;
+        if (until > Date.now()) {
+          providerCooldownUntil.set(p.id, until);
+        }
+      } catch {
+        // Abaikan kegagalan baca KV agar tidak memblokir chat
+      }
+    }),
+  );
+  const timeoutGuard = new Promise<void>((resolve) => setTimeout(resolve, 250));
+  await Promise.race([syncTask, timeoutGuard]);
+}
+
+function sortCoolingLast(providers: LlmProviderConfig[]): LlmProviderConfig[] {
+  if (providers.length <= 1) return providers;
+  const now = Date.now();
+  const ready: LlmProviderConfig[] = [];
+  const cooling: LlmProviderConfig[] = [];
+  for (const provider of providers) {
+    if ((providerCooldownUntil.get(provider.id) ?? 0) > now) cooling.push(provider);
+    else ready.push(provider);
+  }
+  return [...ready, ...cooling];
 }
 
 function orderProvidersForTurn(providers: LlmProviderConfig[]): LlmProviderConfig[] {
@@ -634,14 +718,7 @@ function orderProvidersForTurn(providers: LlmProviderConfig[]): LlmProviderConfi
         return [...providers.slice(start), ...providers.slice(0, start)];
       })();
 
-  const now = Date.now();
-  const ready: LlmProviderConfig[] = [];
-  const cooling: LlmProviderConfig[] = [];
-  for (const provider of rotated) {
-    if ((providerCooldownUntil.get(provider.id) ?? 0) > now) cooling.push(provider);
-    else ready.push(provider);
-  }
-  return [...ready, ...cooling];
+  return sortCoolingLast(rotated);
 }
 
 async function probeChatCompletion(
@@ -1130,6 +1207,12 @@ async function callOpenAiCompatibleEndpoint(params: {
 }): Promise<{ content: string; usage: LlmTokenUsage | null }> {
   const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
+  const gatewayUrl = configuredAiGatewayUrl();
+  const aigToken = process.env.CF_AIG_TOKEN?.trim();
+  const gatewayHeaders: Record<string, string> =
+    gatewayUrl && aigToken && params.endpoint.startsWith(gatewayUrl)
+      ? { "cf-aig-authorization": `Bearer ${aigToken}` }
+      : {};
   try {
     const request = (async () => {
       const response = await fetch(`${params.endpoint}/chat/completions`, {
@@ -1138,6 +1221,7 @@ async function callOpenAiCompatibleEndpoint(params: {
           Authorization: `Bearer ${params.apiKey}`,
           "Content-Type": "application/json",
           Accept: params.stream ? "text/event-stream, application/json" : "application/json",
+          ...gatewayHeaders,
           ...params.extraHeaders,
         },
         body: JSON.stringify({
@@ -1178,16 +1262,21 @@ async function callWorkersAiBinding(params: {
   attemptTimeout: number;
 }): Promise<{ content: string; usage: LlmTokenUsage | null }> {
   let timer: ReturnType<typeof setTimeout> | undefined;
+  const gatewayId = process.env.CF_AI_GATEWAY_ID?.trim();
   try {
     const request = (async () => {
-      const raw = await params.binding.run(params.model, {
-        messages: [
-          { role: "system", content: params.systemPrompt },
-          { role: "user", content: params.userMessage },
-        ],
-        temperature: 0.2,
-        ...params.optionalMaxTokens,
-      });
+      const raw = await params.binding.run(
+        params.model,
+        {
+          messages: [
+            { role: "system", content: params.systemPrompt },
+            { role: "user", content: params.userMessage },
+          ],
+          temperature: 0.2,
+          ...params.optionalMaxTokens,
+        },
+        gatewayId ? { gateway: { id: gatewayId } } : undefined,
+      );
       const parsed = parseWorkersAiResult(raw);
       if (!parsed.content) throw new Error("Cloudflare AI response kosong");
       return { content: parsed.content, usage: parsed.usage };
@@ -1317,71 +1406,83 @@ async function invokeProvider(params: {
   }
 
   if (provider.id === "tunnel") {
-    const modelName = params.preferredModel || provider.model;
-    for (const [index, endpoint] of provider.endpoints.entries()) {
-      const innerRemaining = deadline - Date.now();
-      if (innerRemaining <= 0) {
-        if (shouldRecord) recordLlmStatus("timeout", { activeProviders, routingMode: params.routingMode });
-        break;
-      }
-      const localTimeout = Math.max(1, Number(process.env.LLM_LOCAL_TIMEOUT_MS) || 60_000);
-      const tunnelTimeout = Math.max(1, Number(process.env.LLM_TUNNEL_TIMEOUT_MS) || 45_000);
-      const attemptTimeout = Math.min(
-        innerRemaining,
-        index === 0 && provider.endpoints.length > 1
-          ? localTimeout
-          : index > 0
-            ? tunnelTimeout
-            : multiProvider
-              ? providerTimeoutDefault
-              : innerRemaining,
+    // Tunnel Concurrency Guard: lindungi server lokal dari antrean berlebih saat banyak user bersamaan
+    if (multiProvider && activeTunnelRequests >= maxTunnelConcurrency()) {
+      console.warn(
+        `[ASSISTANT] Tunnel concurrency limit (${activeTunnelRequests}/${maxTunnelConcurrency()}), failover ke provider lain.`,
       );
-      const attemptStartedAt = Date.now();
-      try {
-        const parsed = await callOpenAiCompatibleEndpoint({
-          endpoint,
-          apiKey: provider.apiKey,
-          model: modelName,
-          systemPrompt,
-          userMessage,
-          optionalMaxTokens,
-          attemptTimeout,
-          stream: true,
-        });
-        clearProviderCooldown(provider.id);
-        const latencyMs = Date.now() - attemptStartedAt;
-        const endpointHost = extractEndpointHost(endpoint);
-        if (shouldRecord) {
-          lastLlmUsage = parsed.usage;
-          lastLlmProvider = { provider: provider.id, model: modelName, endpointHost, mode: params.routingMode };
-          recordLlmStatus("ok", {
-            latencyMs,
-            endpointHost,
-            modelName,
-            providerName: provider.id,
-            activeProviders,
-            routingMode: params.routingMode,
-          });
+      return null;
+    }
+    const modelName = params.preferredModel || provider.model;
+    activeTunnelRequests += 1;
+    try {
+      for (const [index, endpoint] of provider.endpoints.entries()) {
+        const innerRemaining = deadline - Date.now();
+        if (innerRemaining <= 0) {
+          if (shouldRecord) recordLlmStatus("timeout", { activeProviders, routingMode: params.routingMode });
+          break;
         }
-        return { provider: provider.id, model: modelName, endpointHost, content: parsed.content, usage: parsed.usage, latencyMs };
-      } catch (error) {
-        console.warn(
-          `[ASSISTANT] LLM tunnel endpoint ${index + 1} gagal:`,
-          error instanceof Error ? error.message : "Error",
+        const localTimeout = Math.max(1, Number(process.env.LLM_LOCAL_TIMEOUT_MS) || 60_000);
+        const tunnelTimeout = Math.max(1, Number(process.env.LLM_TUNNEL_TIMEOUT_MS) || 45_000);
+        const attemptTimeout = Math.min(
+          innerRemaining,
+          index === 0 && provider.endpoints.length > 1
+            ? localTimeout
+            : index > 0
+              ? tunnelTimeout
+              : multiProvider
+                ? providerTimeoutDefault
+                : innerRemaining,
         );
-        if (shouldRecord) {
-          recordLlmStatus(error instanceof Error && error.message === "LLM timeout" ? "timeout" : "error", {
-            endpointHost: extractEndpointHost(endpoint),
-            modelName,
-            providerName: provider.id,
-            activeProviders,
-            routingMode: params.routingMode,
+        const attemptStartedAt = Date.now();
+        try {
+          const parsed = await callOpenAiCompatibleEndpoint({
+            endpoint,
+            apiKey: provider.apiKey,
+            model: modelName,
+            systemPrompt,
+            userMessage,
+            optionalMaxTokens,
+            attemptTimeout,
+            stream: true,
           });
+          clearProviderCooldown(provider.id);
+          const latencyMs = Date.now() - attemptStartedAt;
+          const endpointHost = extractEndpointHost(endpoint);
+          if (shouldRecord) {
+            lastLlmUsage = parsed.usage;
+            lastLlmProvider = { provider: provider.id, model: modelName, endpointHost, mode: params.routingMode };
+            recordLlmStatus("ok", {
+              latencyMs,
+              endpointHost,
+              modelName,
+              providerName: provider.id,
+              activeProviders,
+              routingMode: params.routingMode,
+            });
+          }
+          return { provider: provider.id, model: modelName, endpointHost, content: parsed.content, usage: parsed.usage, latencyMs };
+        } catch (error) {
+          console.warn(
+            `[ASSISTANT] LLM tunnel endpoint ${index + 1} gagal:`,
+            error instanceof Error ? error.message : "Error",
+          );
+          if (shouldRecord) {
+            recordLlmStatus(error instanceof Error && error.message === "LLM timeout" ? "timeout" : "error", {
+              endpointHost: extractEndpointHost(endpoint),
+              modelName,
+              providerName: provider.id,
+              activeProviders,
+              routingMode: params.routingMode,
+            });
+          }
         }
       }
+      markProviderFailure(provider.id, multiProvider);
+      return null;
+    } finally {
+      activeTunnelRequests = Math.max(0, activeTunnelRequests - 1);
     }
-    markProviderFailure(provider.id, multiProvider);
-    return null;
   }
 
   if (provider.id === "openrouter") {
@@ -1515,6 +1616,12 @@ async function invokeProvider(params: {
   return null;
 }
 
+function isSimpleQueryForOrchestrator(userMessage: string): boolean {
+  const clean = userMessage.trim();
+  if (clean.length > 30) return false;
+  return !/\b(banding|analis|rekap|grafik|prediksi|kenapa|mengapa|bagaimana|strategi|semua|wilayah|daerah|bulan|minggu|stok|restock|omzet|laporan)\b/i.test(clean);
+}
+
 export async function generateLlmReply({
   systemPrompt,
   userMessage,
@@ -1530,6 +1637,8 @@ export async function generateLlmReply({
     return null;
   }
 
+  await syncSharedCooldownFromKv(providers);
+
   const configuredTimeout = Math.min(120_000, Math.max(1, Number(process.env.LLM_TIMEOUT_MS) || 90_000));
   const timeout = timeoutMs === undefined ? configuredTimeout : Math.min(configuredTimeout, Math.max(1, timeoutMs));
   const configuredMaxTokens = Number(process.env.LLM_MAX_TOKENS);
@@ -1543,11 +1652,11 @@ export async function generateLlmReply({
   const choice = parseModelChoice(modelChoice);
 
   // Mode Orchestrator (Plan + Eksekusi):
-  // Tahap 1: AI Planner menyusun rencana analisis/jawaban terstruktur.
-  // Tahap 2: AI Executor mengeksekusi rencana tersebut dengan fakta sistem menjadi jawaban final.
+  // Smart Bypass: pertanyaan ringan tanpa model kustom langsung dieksekusi 1 tahap agar hemat waktu & kuota.
   if (choice.kind === "orchestrator") {
     const orchestratorStartedAt = Date.now();
-    const plannerDeadline = Math.min(deadline, Date.now() + Math.max(8_000, Math.floor(timeout * 0.4)));
+    const shouldBypassPlanner = !choice.planner && !choice.executor && isSimpleQueryForOrchestrator(userMessage);
+    const plannerDeadline = Math.min(deadline, Date.now() + Math.min(8_000, Math.max(2_000, Math.floor(timeout * 0.35))));
 
     // Urutan prioritas Planner: gunakan pilihan spesifik user jika ada, selain itu Cloudflare AI -> OpenRouter -> Tunnel
     const plannerOrder: LlmProviderConfig[] = choice.planner
@@ -1568,25 +1677,27 @@ export async function generateLlmReply({
     ].join("\n");
 
     let planResult: Awaited<ReturnType<typeof invokeProvider>> = null;
-    for (const [idx, plannerProvider] of plannerOrder.entries()) {
-      const preferredPlannerModel =
-        choice.planner && idx === 0 && plannerProvider.id === choice.planner.provider
-          ? choice.planner.model
-          : undefined;
-      planResult = await invokeProvider({
-        provider: plannerProvider,
-        systemPrompt: plannerSystemPrompt,
-        userMessage: `Susun rencana jawaban untuk pertanyaan: ${userMessage}`,
-        optionalMaxTokens: { max_tokens: Math.min(optionalMaxTokens.max_tokens ?? 350, 350) },
-        deadline: plannerDeadline,
-        multiProvider,
-        activeProviders,
-        providerTimeoutDefault: Math.min(providerTimeoutDefault, 20_000),
-        preferredModel: preferredPlannerModel,
-        routingMode: "orchestrator",
-        recordStatus: false,
-      });
-      if (planResult) break;
+    if (!shouldBypassPlanner) {
+      for (const [idx, plannerProvider] of plannerOrder.entries()) {
+        const preferredPlannerModel =
+          choice.planner && idx === 0 && plannerProvider.id === choice.planner.provider
+            ? choice.planner.model
+            : undefined;
+        planResult = await invokeProvider({
+          provider: plannerProvider,
+          systemPrompt: plannerSystemPrompt,
+          userMessage: `Susun rencana jawaban untuk pertanyaan: ${userMessage}`,
+          optionalMaxTokens: { max_tokens: Math.min(optionalMaxTokens.max_tokens ?? 220, 220) },
+          deadline: plannerDeadline,
+          multiProvider,
+          activeProviders,
+          providerTimeoutDefault: Math.min(providerTimeoutDefault, 8_000),
+          preferredModel: preferredPlannerModel,
+          routingMode: "orchestrator",
+          recordStatus: false,
+        });
+        if (planResult) break;
+      }
     }
 
     // Urutan prioritas Executor: gunakan pilihan spesifik user jika ada, selain itu usahakan provider berbeda dari Planner
@@ -1661,7 +1772,7 @@ export async function generateLlmReply({
   // Pilihan Model Spesifik, atau Round-Robin
   const ordered =
     choice.kind === "default"
-      ? [...providers]
+      ? sortCoolingLast(providers)
       : choice.kind === "provider"
         ? prioritizeProviders(providers, choice.provider)
         : orderProvidersForTurn(providers);
