@@ -146,6 +146,18 @@ export function applyOrderStatusEvent(
   return next
 }
 
+export const HIDDEN_DISCONNECT_DELAY_MS = 3 * 60_000
+export const RECONNECT_RESYNC_THRESHOLD_MS = 60_000
+
+export function shouldResyncOnReconnect(
+  disconnectedAt: number | null,
+  nowMs: number = Date.now(),
+  thresholdMs: number = RECONNECT_RESYNC_THRESHOLD_MS,
+): boolean {
+  if (disconnectedAt === null) return false
+  return nowMs - disconnectedAt >= thresholdMs
+}
+
 export function useInventoryEvents(
   enabled: boolean,
   role: Role,
@@ -163,9 +175,11 @@ export function useInventoryEvents(
     let stopped = false
     let eventSource: EventSource | null = null
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null
+    let hiddenCloseTimer: ReturnType<typeof setTimeout> | null = null
     let invalidateTimer: ReturnType<typeof setTimeout> | null = null
     let retryDelay = 3_000
     let hasConnected = false
+    let disconnectedAt: number | null = null
     const pending = new Set<Topic>()
 
     const flush = () => {
@@ -200,7 +214,10 @@ export function useInventoryEvents(
 
         es.onopen = () => {
           retryDelay = 3_000
-          if (hasConnected) queue(topics)
+          if (hasConnected && shouldResyncOnReconnect(disconnectedAt, Date.now())) {
+            queue(topics)
+          }
+          disconnectedAt = null
           hasConnected = true
         }
 
@@ -223,6 +240,9 @@ export function useInventoryEvents(
           if (stopped) return
           es.close()
           eventSource = null
+          if (disconnectedAt === null) {
+            disconnectedAt = Date.now()
+          }
 
           const reconnect = () => {
             if (stopped || reconnectTimer) return
@@ -239,6 +259,9 @@ export function useInventoryEvents(
             .catch(reconnect)
         }
       } catch {
+        if (disconnectedAt === null) {
+          disconnectedAt = Date.now()
+        }
         if (!reconnectTimer) {
           reconnectTimer = setTimeout(connect, 5_000)
         }
@@ -247,15 +270,30 @@ export function useInventoryEvents(
 
     const handleVisibility = () => {
       if (document.hidden) {
-        if (eventSource) {
-          eventSource.close()
-          eventSource = null
-        }
-        if (reconnectTimer) {
-          clearTimeout(reconnectTimer)
-          reconnectTimer = null
+        // Biarkan SSE tetap tersambung saat pindah tab sebentar agar tidak memicu
+        // siklus putus-sambung & refetch berulang; tutup hanya jika idle lama.
+        if (!hiddenCloseTimer && eventSource) {
+          hiddenCloseTimer = setTimeout(() => {
+            hiddenCloseTimer = null
+            if (!document.hidden || stopped) return
+            if (eventSource) {
+              eventSource.close()
+              eventSource = null
+              if (disconnectedAt === null) {
+                disconnectedAt = Date.now()
+              }
+            }
+            if (reconnectTimer) {
+              clearTimeout(reconnectTimer)
+              reconnectTimer = null
+            }
+          }, HIDDEN_DISCONNECT_DELAY_MS)
         }
       } else {
+        if (hiddenCloseTimer) {
+          clearTimeout(hiddenCloseTimer)
+          hiddenCloseTimer = null
+        }
         retryDelay = 3_000
         connect()
       }
@@ -267,6 +305,7 @@ export function useInventoryEvents(
     return () => {
       stopped = true
       document.removeEventListener('visibilitychange', handleVisibility)
+      if (hiddenCloseTimer) clearTimeout(hiddenCloseTimer)
       if (reconnectTimer) clearTimeout(reconnectTimer)
       if (invalidateTimer) clearTimeout(invalidateTimer)
       if (eventSource) {

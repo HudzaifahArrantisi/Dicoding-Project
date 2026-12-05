@@ -3,15 +3,14 @@ import { Dialog } from 'radix-ui'
 import {
   ArrowUp,
   CheckCircle2,
-  History,
   Inbox,
   Loader2,
   Menu,
-  MessageSquare,
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
   RefreshCw,
+  Search,
   Trash2,
   X,
 } from 'lucide-react'
@@ -38,6 +37,14 @@ import { ChatQuotaBar } from '@/components/inventory/chat-quota-bar'
 import { AssistantMessageText } from '@/components/inventory/mitra-ai-assistant'
 
 type Message = { id: string; author: 'admin' | 'assistant'; text: string; time?: string }
+
+function getTimeGreeting(): string {
+  const hour = new Date().getHours()
+  if (hour >= 4 && hour < 11) return 'Selamat pagi'
+  if (hour >= 11 && hour < 15) return 'Selamat siang'
+  if (hour >= 15 && hour < 18) return 'Selamat sore'
+  return 'Selamat malam'
+}
 
 const ADMIN_SUGGESTIONS = [
   {
@@ -81,6 +88,7 @@ export function AdminChatRoom({
   const [error, setError] = useState('')
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(true)
+  const [sessionSearch, setSessionSearch] = useState('')
   const [deleteTarget, setDeleteTarget] = useState<MitraChatSession | null>(null)
   const [deleting, setDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState('')
@@ -414,76 +422,104 @@ export function AdminChatRoom({
   }
 
   function renderSessionList(isMobile = false) {
+    const q = sessionSearch.trim().toLowerCase()
+    const visibleSessions = q
+      ? sessions.filter((item) => (item.title || 'Percakapan Analitik').toLowerCase().includes(q))
+      : sessions
+    const remainingPct = quota
+      ? typeof quota.remaining_percent === 'number'
+        ? Math.max(0, Math.min(100, Math.round(quota.remaining_percent)))
+        : Math.max(0, Math.round((quota.remaining / Math.max(1, quota.limit)) * 100))
+      : null
+
     return (
-      <div className="flex h-full flex-col">
-        <div className="flex items-center justify-between border-b border-line px-4 py-3.5">
-          <div className="flex items-center gap-2">
-            <History className="size-4 text-ink-700" />
-            <h2 className="font-display text-sm font-bold text-ink-950">Riwayat Chat Admin</h2>
-          </div>
-          <div className="flex items-center gap-1">
+      <div className="flex h-full flex-col bg-surface lg:bg-paper">
+        {/* Header Drawer ala Gambar 2: [X] Daisuki AI */}
+        <div className="flex items-center justify-between gap-2 px-3 py-3">
+          <div className="flex min-w-0 items-center gap-1.5">
             {isMobile ? (
               <button
                 type="button"
                 onClick={() => setSidebarOpen(false)}
                 aria-label="Tutup sidebar"
-                className="grid size-11 place-items-center rounded-lg text-ink-500 hover:bg-ink-100 hover:text-ink-900 focus-visible:outline-2 focus-visible:outline-ink-900"
+                className="grid size-11 shrink-0 place-items-center rounded-lg text-ink-700 hover:bg-paper focus-visible:outline-2 focus-visible:outline-ink-900"
               >
-                <X className="size-4" />
+                <X className="size-5" />
               </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setDesktopSidebarOpen(false)}
-                aria-label="Sembunyikan sidebar riwayat chat"
-                className="grid size-9 place-items-center rounded-lg text-ink-500 hover:bg-ink-100 hover:text-ink-900"
-              >
-                <PanelLeftClose className="size-4" />
-              </button>
-            )}
+            ) : null}
+            <h2 className="truncate font-display text-base font-bold tracking-tight text-ink-950 lg:px-1 lg:text-sm">
+              Daisuki AI
+            </h2>
           </div>
+          {!isMobile ? (
+            <button
+              type="button"
+              onClick={() => setDesktopSidebarOpen(false)}
+              aria-label="Sembunyikan sidebar riwayat chat"
+              className="grid size-9 place-items-center rounded-lg text-ink-500 hover:bg-ink-100 hover:text-ink-900"
+            >
+              <PanelLeftClose className="size-4" />
+            </button>
+          ) : null}
         </div>
 
-        {/* Tombol Buat Chat Baru */}
-        <div className="p-3">
+        {/* Input Cari Riwayat + Tombol Buat Baru */}
+        <div className="space-y-2 px-3 pb-3">
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-400" aria-hidden="true" />
+            <input
+              type="text"
+              value={sessionSearch}
+              onChange={(e) => setSessionSearch(e.target.value)}
+              placeholder="Cari percakapan..."
+              aria-label="Cari riwayat percakapan"
+              className="min-h-11 w-full rounded-xl border border-line bg-paper pl-9 pr-3 text-base text-ink-900 placeholder:text-ink-400 focus:border-ink-700 focus:bg-surface focus:outline-hidden sm:min-h-9 sm:text-xs"
+            />
+          </div>
+
           <button
             type="button"
             onClick={() => {
               if (isMobile) setSidebarOpen(false)
               onNewSession()
             }}
-            className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-ink-900 px-3 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-ink-800 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900"
+            className="flex min-h-11 w-full items-center gap-2.5 rounded-xl bg-paper px-3 py-2 text-sm font-semibold text-ink-950 transition-colors hover:bg-ink-100 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900 lg:min-h-10 lg:bg-ink-900 lg:justify-center lg:text-xs lg:text-white lg:hover:bg-ink-800"
           >
-            <Plus className="size-4" />
-            <span>Chat Analitik Baru</span>
+            <Plus className="size-4 shrink-0" />
+            <span>Buat chat baru</span>
           </button>
         </div>
 
-        {/* Daftar Sesi */}
+        {/* Label Seksi */}
+        <div className="px-4 pt-1 pb-1.5 text-[11px] font-semibold text-muted">
+          Percakapan ({visibleSessions.length})
+        </div>
+
+        {/* Daftar Sesi (1 Baris Bersih Tanpa Kartu Bertumpuk) */}
         <nav
           aria-label="Daftar sesi chat admin"
-          className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2.5 pb-4"
+          className="min-h-0 flex-1 space-y-0.5 overflow-y-auto px-2 pb-4"
         >
           {sessionActionError ? (
-            <div className="mb-2 rounded-lg bg-red-50 p-2 text-xs font-medium text-crit-fg">
+            <div className="mx-2 mb-2 rounded-lg bg-red-50 p-2 text-xs font-medium text-crit-fg">
               {sessionActionError}
             </div>
           ) : null}
 
-          {sessions.length === 0 ? (
+          {visibleSessions.length === 0 ? (
             <div className="px-3 py-8 text-center text-xs text-muted">
-              <Inbox className="mx-auto mb-2 size-8 text-ink-300" />
-              <p>Belum ada sesi percakapan.</p>
+              <Inbox className="mx-auto mb-2 size-7 text-ink-300" />
+              <p>{q ? 'Tidak ada percakapan cocok.' : 'Belum ada sesi percakapan.'}</p>
             </div>
           ) : null}
 
-          {sessions.map((item) => {
+          {visibleSessions.map((item) => {
             const isCurrent = item.session_id === sessionId
             return (
               <div
                 key={item.session_id}
-                className={`group relative flex items-center gap-1 rounded-xl p-1 transition-colors ${
-                  isCurrent ? 'bg-surface shadow-xs ring-1 ring-line' : 'hover:bg-ink-100/60'
+                className={`group relative flex items-center gap-1 rounded-xl px-1 transition-colors ${
+                  isCurrent ? 'bg-ink-900/6' : 'hover:bg-paper lg:hover:bg-ink-100/60'
                 }`}
               >
                 <button
@@ -493,41 +529,21 @@ export function AdminChatRoom({
                     onSelectSession(item.session_id)
                   }}
                   aria-current={isCurrent ? 'page' : undefined}
-                  className="flex min-h-[48px] min-w-0 flex-1 items-start gap-2.5 rounded-lg px-2.5 py-2 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900"
+                  className="flex min-h-11 min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2 py-2 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900"
                 >
-                  <div
-                    className={`mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-md ${
-                      isCurrent
-                        ? 'bg-ink-900 text-white'
-                        : 'bg-ink-100 text-ink-500'
+                  <span
+                    className={`size-1.5 shrink-0 rounded-full ${
+                      item.is_closed ? 'bg-zinc-400' : 'bg-emerald-500'
+                    }`}
+                    aria-hidden="true"
+                  />
+                  <span
+                    className={`block min-w-0 flex-1 truncate text-sm lg:text-xs ${
+                      isCurrent ? 'font-semibold text-ink-950' : 'font-normal text-ink-800'
                     }`}
                   >
-                    <MessageSquare className="size-3.5" />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <span
-                      className={`block truncate text-xs font-semibold ${
-                        isCurrent ? 'text-ink-950 font-bold' : 'text-ink-800'
-                      }`}
-                    >
-                      {item.title || 'Percakapan Analitik'}
-                    </span>
-                    <div className="mt-0.5 flex items-center gap-1.5 text-[10px] text-muted">
-                      <span
-                        className={`size-1.5 rounded-full ${
-                          item.is_closed ? 'bg-zinc-400' : 'bg-emerald-500'
-                        }`}
-                      />
-                      <span>{item.is_closed ? 'Selesai' : 'Aktif'}</span>
-                      <span>•</span>
-                      <span className="tabular-nums">
-                        {new Date(item.last_at).toLocaleDateString('id-ID', {
-                          day: 'numeric',
-                          month: 'short',
-                        })}
-                      </span>
-                    </div>
-                  </div>
+                    {item.title || 'Percakapan Analitik'}
+                  </span>
                 </button>
 
                 {/* Sesi Toggle & Hapus Actions */}
@@ -576,6 +592,21 @@ export function AdminChatRoom({
             )
           })}
         </nav>
+
+        {/* Footer Akun Drawer ala Gambar 2 */}
+        <div className="flex items-center justify-between gap-2 border-t border-line px-3.5 py-3">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span className="grid size-8 shrink-0 place-items-center rounded-full bg-ink-900 text-xs font-bold text-white">
+              A
+            </span>
+            <div className="min-w-0">
+              <p className="truncate text-xs font-semibold text-ink-950">Admin Pusat</p>
+              {remainingPct !== null ? (
+                <p className="text-[11px] tabular-nums text-muted">Sisa kuota {remainingPct}%</p>
+              ) : null}
+            </div>
+          </div>
+        </div>
       </div>
     )
   }
@@ -646,7 +677,7 @@ export function AdminChatRoom({
               </button>
             ) : null}
 
-            <div className="min-w-0">
+            <div className="hidden min-w-0 sm:block">
               <h1 className="truncate font-display text-sm font-bold text-ink-950 sm:text-base">
                 Pusat Analisis Admin
               </h1>
@@ -690,7 +721,8 @@ export function AdminChatRoom({
                 ) : (
                   <>
                     <CheckCircle2 className="size-3.5 text-ink-500" />
-                    <span className="whitespace-nowrap">Selesaikan Sesi</span>
+                    <span className="hidden whitespace-nowrap sm:inline">Selesaikan Sesi</span>
+                    <span className="whitespace-nowrap sm:hidden">Selesai</span>
                   </>
                 )}
               </button>
@@ -719,25 +751,41 @@ export function AdminChatRoom({
             </div>
           ) : null}
 
-          {/* State Sesi Kosong Admin (Minimalis 1 Kolom Tanpa Grid Kartu) */}
+          {/* State Sesi Kosong Admin: Terpusat & Lega di Mobile (ala Gambar 1), 1 Kolom Bersih di Desktop */}
           {!loading && messages.length === 0 && !closed ? (
-            <div className="mx-auto max-w-2xl py-6 sm:py-12">
+            <div className="mx-auto flex min-h-[46dvh] max-w-2xl flex-col items-center justify-center py-6 text-center sm:block sm:min-h-0 sm:py-12 sm:text-left">
               <div className="mb-6">
-                <h2 className="font-display text-lg font-bold text-ink-950 sm:text-xl">
-                  Pusat Analisis Admin
+                <h2 className="font-display text-2xl font-bold tracking-tight text-ink-950 sm:text-xl">
+                  <span className="sm:hidden">{getTimeGreeting()}, Admin</span>
+                  <span className="hidden sm:inline">Pusat Analisis Admin</span>
                 </h2>
-                <p className="mt-1 text-xs text-muted sm:text-sm">
+                <p className="mt-1.5 hidden text-xs text-muted sm:block sm:text-sm">
                   Tanyakan kondisi gudang pusat, stok cabang, log harian, atau pilih salah satu pertanyaan cepat berikut.
                 </p>
               </div>
 
-              <div className="divide-y divide-line border-y border-line">
+              {/* Mobile: Chip pertanyaan cepat yang ringan & rapi */}
+              <div className="flex flex-wrap justify-center gap-2 sm:hidden">
                 {ADMIN_SUGGESTIONS.map((item) => (
                   <button
                     key={item.title}
                     type="button"
                     onClick={() => void send(item.prompt)}
-                    className="flex min-h-11 w-full flex-col items-start justify-between gap-0.5 py-3 text-left transition-colors hover:bg-paper sm:flex-row sm:items-center sm:gap-4 sm:px-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900"
+                    className="min-h-11 rounded-full border border-line bg-paper px-4 py-2 text-xs font-medium text-ink-800 transition-colors hover:bg-ink-100 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900"
+                  >
+                    {item.title}
+                  </button>
+                ))}
+              </div>
+
+              {/* Desktop: Daftar 1 kolom bersih */}
+              <div className="hidden divide-y divide-line border-y border-line sm:block">
+                {ADMIN_SUGGESTIONS.map((item) => (
+                  <button
+                    key={item.title}
+                    type="button"
+                    onClick={() => void send(item.prompt)}
+                    className="flex min-h-11 w-full flex-row items-center justify-between gap-4 px-2 py-3 text-left transition-colors hover:bg-paper focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900"
                   >
                     <span className="font-display text-sm font-semibold text-ink-950">
                       {item.title}
@@ -849,45 +897,45 @@ export function AdminChatRoom({
                 e.preventDefault()
                 void send()
               }}
-              className="mx-auto flex max-w-3xl min-w-0 flex-col rounded-lg border border-line bg-surface shadow-xs p-2 transition-colors focus-within:border-ink-900 focus-within:ring-2 focus-within:ring-ink-900/10 sm:p-2.5"
+              className="mx-auto flex max-w-3xl min-w-0 flex-col rounded-2xl border border-line bg-surface p-2.5 shadow-sm transition-colors focus-within:border-ink-900 focus-within:ring-2 focus-within:ring-ink-900/10 sm:rounded-xl sm:p-2.5"
             >
-              <div className="flex min-w-0 items-end gap-2">
-                <label htmlFor="admin-chat-draft" className="sr-only">
-                  Tulis pertanyaan analitik untuk Asisten Admin
-                </label>
-                <textarea
-                  id="admin-chat-draft"
-                  ref={textareaRef}
-                  rows={1}
-                  value={draft}
-                  onChange={(e) => setDraft(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && !e.shiftKey) {
-                      e.preventDefault()
-                      void send()
-                    }
-                  }}
-                  maxLength={600}
-                  placeholder={
-                    quotaExhausted
-                      ? 'Kuota chat 5 jam akun ini penuh. Tunggu waktu cooldown selesai...'
-                      : 'Tulis pertanyaan analitik atau pantauan stok...'
+              <label htmlFor="admin-chat-draft" className="sr-only">
+                Tulis pertanyaan analitik untuk Asisten Admin
+              </label>
+              <textarea
+                id="admin-chat-draft"
+                ref={textareaRef}
+                rows={1}
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault()
+                    void send()
                   }
-                  disabled={busy || Boolean(togglingSessionId) || quotaExhausted}
-                  className="max-h-36 min-h-11 min-w-0 flex-1 resize-none bg-transparent px-2.5 py-2 text-base leading-relaxed text-ink-950 placeholder:text-ink-400 focus:outline-hidden disabled:cursor-not-allowed disabled:opacity-60 sm:px-3 sm:text-sm"
-                />
-                <button
-                  type="submit"
-                  disabled={busy || Boolean(togglingSessionId) || quotaExhausted || !draft.trim()}
-                  aria-label="Kirim pesan"
-                  className="grid size-11 shrink-0 place-items-center rounded-md bg-ink-900 text-white transition-colors hover:bg-ink-700 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900"
-                >
-                  {busy ? <Loader2 className="size-4 animate-spin" /> : <ArrowUp className="size-5" />}
-                </button>
-              </div>
+                }}
+                maxLength={600}
+                placeholder={
+                  quotaExhausted
+                    ? 'Kuota chat 5 jam penuh. Tunggu cooldown selesai...'
+                    : 'Apa yang bisa saya bantu hari ini?'
+                }
+                disabled={busy || Boolean(togglingSessionId) || quotaExhausted}
+                className="max-h-36 min-h-11 w-full resize-none bg-transparent px-2 py-1.5 text-base leading-relaxed text-ink-950 placeholder:text-ink-400 focus:outline-hidden disabled:cursor-not-allowed disabled:opacity-60 sm:px-2.5 sm:text-sm"
+              />
 
-              <div className="flex flex-wrap items-center justify-between gap-2 px-1.5 pt-1.5 text-[11px] text-ink-400 select-none">
-                <div className="flex items-center gap-2.5">
+              <div className="mt-1 flex items-center justify-between gap-2 px-0.5 select-none">
+                <div className="flex min-w-0 flex-1 items-center gap-1.5 sm:gap-2.5">
+                  <button
+                    type="button"
+                    onClick={onNewSession}
+                    disabled={busy || Boolean(togglingSessionId)}
+                    aria-label="Buat chat baru"
+                    title="Chat baru"
+                    className="grid size-11 shrink-0 place-items-center rounded-full text-ink-600 transition-colors hover:bg-paper hover:text-ink-950 active:scale-95 disabled:opacity-40 sm:hidden"
+                  >
+                    <Plus className="size-5" aria-hidden="true" />
+                  </button>
                   <ChatModelSelector
                     value={modelChoice}
                     onChange={handleModelChoiceChange}
@@ -897,13 +945,25 @@ export function AdminChatRoom({
                     onRefreshCatalog={() => void refreshModelCatalog(true)}
                     disabled={busy || Boolean(togglingSessionId)}
                   />
-                  <span className="hidden md:inline">
+                  <span className="hidden shrink-0 text-[11px] text-ink-400 md:inline">
                     <kbd className="rounded border border-line bg-surface/80 px-1 py-0.5 font-mono text-[10px] text-ink-600 shadow-2xs">Enter ↵</kbd> kirim · <kbd className="rounded border border-line bg-surface/80 px-1 py-0.5 font-mono text-[10px] text-ink-600 shadow-2xs">Shift+Enter</kbd> baris baru
                   </span>
                 </div>
-                <span className={`tabular-nums transition-colors duration-150 ${draft.length > 500 ? 'font-medium text-warn-fg' : 'text-ink-400'}`}>
-                  {draft.length > 0 ? `${draft.length}/600` : ''}
-                </span>
+                <div className="flex shrink-0 items-center gap-2">
+                  {draft.length > 0 ? (
+                    <span className={`text-[11px] tabular-nums transition-colors duration-150 ${draft.length > 500 ? 'font-medium text-warn-fg' : 'text-ink-400'}`}>
+                      {draft.length}/600
+                    </span>
+                  ) : null}
+                  <button
+                    type="submit"
+                    disabled={busy || Boolean(togglingSessionId) || quotaExhausted || !draft.trim()}
+                    aria-label="Kirim pesan"
+                    className="grid size-11 shrink-0 place-items-center rounded-full bg-ink-900 text-white transition-colors hover:bg-ink-700 active:scale-95 disabled:cursor-not-allowed disabled:opacity-35 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900 sm:size-9"
+                  >
+                    {busy ? <Loader2 className="size-4 animate-spin" /> : <ArrowUp className="size-5 sm:size-4" />}
+                  </button>
+                </div>
               </div>
             </form>
           )}

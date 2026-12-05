@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'bun:test'
-import { applyOrderStatusEvent, parseInventoryEvent } from './inventory-events'
+import {
+  applyOrderStatusEvent,
+  parseInventoryEvent,
+  RECONNECT_RESYNC_THRESHOLD_MS,
+  shouldResyncOnReconnect,
+} from './inventory-events'
 import type { Order } from './inventory-types'
 
 describe('inventory-events SSE helpers', () => {
@@ -89,5 +94,14 @@ describe('inventory-events SSE helpers', () => {
     expect(updated?.[0]?.completed_at).toBe('2026-12-02T10:15:00.000Z')
     expect(updated?.[0]?.delivery_code_claimed_at).toBe('2026-12-02T10:15:00.000Z')
     expect(updated?.[1]?.status).toBe('diproses')
+  })
+
+  it('skips full topic resync after brief disconnects and resyncs only after long outages', () => {
+    const t0 = 1_700_000_000_000
+    expect(shouldResyncOnReconnect(null, t0)).toBe(false)
+    expect(shouldResyncOnReconnect(t0, t0 + 15_000)).toBe(false)
+    expect(shouldResyncOnReconnect(t0, t0 + RECONNECT_RESYNC_THRESHOLD_MS - 1)).toBe(false)
+    expect(shouldResyncOnReconnect(t0, t0 + RECONNECT_RESYNC_THRESHOLD_MS)).toBe(true)
+    expect(shouldResyncOnReconnect(t0, t0 + RECONNECT_RESYNC_THRESHOLD_MS + 30_000)).toBe(true)
   })
 })

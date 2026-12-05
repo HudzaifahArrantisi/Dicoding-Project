@@ -74,11 +74,6 @@ export function ChatQuotaBar({
         : used >= limit
           ? 100
           : Math.min(99, Math.max(1, Math.round((used / limit) * 100)))
-  const remainingPercent =
-    typeof quota.remaining_percent === 'number' && Number.isFinite(quota.remaining_percent)
-      ? Math.min(100, Math.max(0, Math.round(quota.remaining_percent)))
-      : Math.max(0, 100 - usedPercent)
-
   const level: 'ok' | 'warn' | 'crit' =
     isExhausted || usedPercent >= 85 ? 'crit' : usedPercent >= 60 ? 'warn' : 'ok'
 
@@ -94,17 +89,13 @@ export function ChatQuotaBar({
       }`}
     >
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px]">
-        <div className="flex min-w-0 items-center gap-2 text-muted">
+        <div className="flex min-w-0 items-center text-muted">
           <span className="truncate">
-            Kuota {accountLabel}{' '}
+            Kuota{' '}
             <strong className="font-semibold tabular-nums text-ink-900">
               {usedPercent}%
             </strong>
-            <span className="tabular-nums text-muted"> / 100%</span>
-          </span>
-          <span className="hidden sm:inline">·</span>
-          <span className="hidden tabular-nums sm:inline">
-            Sisa {remainingPercent}%
+            <span className="tabular-nums text-muted">/100%</span>
           </span>
         </div>
 

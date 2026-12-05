@@ -740,6 +740,7 @@ function MitraPortal() {
         {activeTab === 'chat' && chat ? (
           <MitraChatRoom
             sessionId={chat}
+            partnerName={user.partner_name}
             onSelectSession={(id) => void navigate({ to: '/mitra', search: { chat: id } })}
             onNewSession={() => void navigate({ to: '/mitra', search: { chat: crypto.randomUUID() } })}
             onStartTour={setActiveTour}
@@ -3265,28 +3266,6 @@ function groupLogsByBatch(logs: StockLog[]): StockLogBatch[] {
   return batches
 }
 
-function MitraInsightMetric({
-  label,
-  value,
-  detail,
-}: {
-  label: string
-  value: string | number
-  detail?: string
-}) {
-  return (
-    <article className="min-w-0 px-3 py-3 sm:px-5 sm:py-4">
-      <p className="text-xs font-medium text-ink-700 sm:text-sm">{label}</p>
-      <p className="mt-1 font-display text-xl font-semibold tabular-nums text-ink-900 sm:mt-2 sm:text-2xl">
-        {value}
-      </p>
-      {detail ? (
-        <p className="mt-1 hidden text-xs text-muted sm:block">{detail}</p>
-      ) : null}
-    </article>
-  )
-}
-
 interface MitraLogsPanelProps {
   query: ReturnType<typeof useQuery<StockLog[]>>
   partnerName: string
@@ -3303,20 +3282,6 @@ function MitraLogsPanel({ query, partnerName }: MitraLogsPanelProps) {
 
   const logs = useMemo(() => query.data ?? [], [query.data])
 
-  const totalConsumed = useMemo(
-    () => logs.reduce((sum, log) => (log.delta > 0 ? sum + log.delta : sum), 0),
-    [logs],
-  )
-
-  const totalReceived = useMemo(
-    () =>
-      logs.reduce(
-        (sum, log) => (log.delta < 0 ? sum + Math.abs(log.delta) : sum),
-        0,
-      ),
-    [logs],
-  )
-
   const latestUpdate = logs[0]?.created_at
 
   const weekDays = useMemo(() => getWeekDays(weekOffset), [weekOffset])
@@ -3331,6 +3296,15 @@ function MitraLogsPanel({ query, partnerName }: MitraLogsPanelProps) {
     }
     return map
   }, [logs])
+
+  const activeWeekLogs = useMemo(() => {
+    const result: StockLog[] = []
+    for (const d of weekDays) {
+      const list = logsByDate.get(toLocalDateStr(d))
+      if (list) result.push(...list)
+    }
+    return result
+  }, [weekDays, logsByDate])
 
   const todayStr = useMemo(() => toLocalDateStr(new Date()), [])
 
@@ -3452,16 +3426,47 @@ function MitraLogsPanel({ query, partnerName }: MitraLogsPanelProps) {
     0,
   )
 
+  const hasActiveListFilter =
+    search.trim() !== '' || selectedProduct !== 'all' || selectedSource !== 'all'
+
+  const summaryLogs = viewMode === 'calendar' ? activeWeekLogs : filteredLogs
+
+  const totalConsumed = useMemo(
+    () =>
+      summaryLogs.reduce(
+        (sum, log) => (log.delta > 0 ? sum + log.delta : sum),
+        0,
+      ),
+    [summaryLogs],
+  )
+
+  const totalReceived = useMemo(
+    () =>
+      summaryLogs.reduce(
+        (sum, log) => (log.delta < 0 ? sum + Math.abs(log.delta) : sum),
+        0,
+      ),
+    [summaryLogs],
+  )
+
+  const summaryScopeLabel =
+    viewMode === 'calendar'
+      ? formatWeekDateRange(weekDays)
+      : hasActiveListFilter
+        ? 'Sesuai filter aktif'
+        : 'Semua catatan'
+
   return (
     <section
       aria-labelledby="mitra-logs-title"
-      className="dashboard-panel-enter space-y-4 sm:space-y-6"
+      className="dashboard-panel-enter space-y-4 sm:space-y-5"
     >
+      {/* Header & Controls */}
       <div
         data-tour="stock-log-panel"
         className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between"
       >
-        <div>
+        <div className="min-w-0">
           <h1
             id="mitra-logs-title"
             className="font-display text-2xl font-bold tracking-tight text-ink-900 sm:text-3xl"
@@ -3469,20 +3474,24 @@ function MitraLogsPanel({ query, partnerName }: MitraLogsPanelProps) {
             Log stok
           </h1>
           <p className="mt-0.5 text-xs text-muted sm:text-sm">
-            Riwayat stok keluar dari laporan fisik dan barang masuk dari pesanan selesai.
+            Riwayat barang keluar dari laporan fisik dan barang masuk dari restock.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {/* View Mode Toggle */}
-          <div className="inline-flex items-center rounded-lg border border-line bg-surface p-1 text-xs font-semibold">
+
+        <div className="flex items-center justify-between gap-2 sm:justify-end">
+          <div
+            role="group"
+            aria-label="Mode tampilan log stok"
+            className="inline-flex items-center rounded-lg border border-line bg-surface p-1"
+          >
             <button
               type="button"
               onClick={() => setViewMode('calendar')}
               aria-pressed={viewMode === 'calendar'}
-              className={`inline-flex min-h-9 items-center justify-center gap-1.5 rounded-md px-3 text-xs font-semibold transition-colors cursor-pointer ${
+              className={`inline-flex min-h-9 items-center justify-center gap-1.5 rounded-md px-3 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ink-900 cursor-pointer ${
                 viewMode === 'calendar'
                   ? 'bg-ink-900 text-white'
-                  : 'text-muted hover:text-ink-900'
+                  : 'text-ink-700 hover:text-ink-900'
               }`}
             >
               <Calendar className="size-3.5" aria-hidden="true" />
@@ -3492,24 +3501,25 @@ function MitraLogsPanel({ query, partnerName }: MitraLogsPanelProps) {
               type="button"
               onClick={() => setViewMode('list')}
               aria-pressed={viewMode === 'list'}
-              className={`inline-flex min-h-9 items-center justify-center gap-1.5 rounded-md px-3 text-xs font-semibold transition-colors cursor-pointer ${
+              className={`inline-flex min-h-9 items-center justify-center gap-1.5 rounded-md px-3 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ink-900 cursor-pointer ${
                 viewMode === 'list'
                   ? 'bg-ink-900 text-white'
-                  : 'text-muted hover:text-ink-900'
+                  : 'text-ink-700 hover:text-ink-900'
               }`}
             >
               <Clock className="size-3.5" aria-hidden="true" />
               <span>Daftar</span>
             </button>
           </div>
+
           <button
             type="button"
             onClick={handleExportCsv}
             disabled={filteredLogs.length === 0}
-            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-line bg-surface px-3.5 text-xs font-semibold text-ink-900 transition-colors hover:border-ink-400 hover:bg-paper disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
+            className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-line bg-surface px-3.5 text-xs font-semibold text-ink-900 transition-colors hover:border-ink-400 hover:bg-paper active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900 disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-10 cursor-pointer"
           >
             <Download className="size-4" aria-hidden="true" />
-            Unduh CSV
+            <span>Unduh CSV</span>
           </button>
         </div>
       </div>
@@ -3521,103 +3531,118 @@ function MitraLogsPanel({ query, partnerName }: MitraLogsPanelProps) {
         />
       ) : null}
 
-      <div className="dashboard-surface grid grid-cols-2 divide-x divide-line sm:divide-x-0 lg:grid-cols-4 lg:divide-x">
-        <div className="hidden sm:block">
-          <MitraInsightMetric
-            label="Total Log Tercatat"
-            value={query.isLoading ? '…' : logs.length.toLocaleString('id-ID')}
-            detail="Riwayat perubahan stok"
-          />
-        </div>
-        <MitraInsightMetric
-          label="Stok keluar"
-          value={query.isLoading ? '…' : `${totalConsumed.toLocaleString('id-ID')} pcs`}
-          detail="Laporan stok fisik"
-        />
-        <MitraInsightMetric
-          label="Stok masuk"
-          value={query.isLoading ? '…' : `${totalReceived.toLocaleString('id-ID')} pcs`}
-          detail="Pesanan restock selesai"
-        />
-        <div className="hidden sm:block">
-          <MitraInsightMetric
-            label="Laporan Terakhir"
-            value={
-              query.isLoading
-                ? '…'
-                : latestUpdate
-                  ? new Date(latestUpdate).toLocaleDateString('id-ID', {
-                      day: 'numeric',
-                      month: 'short',
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    })
-                  : '—'
-            }
-            detail={
-              latestUpdate
-                ? formatDetailedDateTime(latestUpdate)
-                : 'Belum ada data'
-            }
-          />
+      {/* Ringkasan Singkat (Mengikuti Minggu Aktif di Kalender, atau Filter di Daftar) */}
+      <div className="overflow-hidden rounded-xl border border-line bg-surface">
+        <div className="grid grid-cols-2 divide-x divide-line sm:grid-cols-3">
+          <div className="p-3.5 sm:p-4">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">
+              Stok keluar
+            </p>
+            <p className="num mt-1 font-display text-xl font-bold tabular-nums text-ink-900 sm:text-2xl">
+              {query.isLoading ? '…' : `${totalConsumed.toLocaleString('id-ID')} pcs`}
+            </p>
+            <p className="mt-0.5 text-xs tabular-nums text-muted">
+              {summaryScopeLabel}
+            </p>
+          </div>
+
+          <div className="p-3.5 sm:p-4">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">
+              Stok masuk
+            </p>
+            <p className="num mt-1 font-display text-xl font-bold tabular-nums text-ink-900 sm:text-2xl">
+              {query.isLoading ? '…' : `${totalReceived.toLocaleString('id-ID')} pcs`}
+            </p>
+            <p className="mt-0.5 text-xs tabular-nums text-muted">
+              {summaryScopeLabel}
+            </p>
+          </div>
+
+          <div className="col-span-2 flex items-center justify-between gap-3 border-t border-line bg-paper/50 px-3.5 py-2.5 sm:col-span-1 sm:block sm:border-t-0 sm:bg-transparent sm:p-4">
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">
+                Laporan terakhir
+              </p>
+              <p className="num mt-0.5 font-display text-sm font-bold tabular-nums text-ink-900 sm:mt-1 sm:text-2xl">
+                {query.isLoading
+                  ? '…'
+                  : latestUpdate
+                    ? new Date(latestUpdate).toLocaleDateString('id-ID', {
+                        day: 'numeric',
+                        month: 'short',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })
+                    : '—'}
+              </p>
+            </div>
+            <p className="text-xs font-medium tabular-nums text-muted sm:mt-0.5">
+              {query.isLoading
+                ? ''
+                : viewMode === 'calendar'
+                  ? `${summaryLogs.length.toLocaleString('id-ID')} catatan pekan ini`
+                  : `${summaryLogs.length.toLocaleString('id-ID')} catatan`}
+            </p>
+          </div>
         </div>
       </div>
 
       {query.isLoading ? (
-        <div className="rounded-md border border-line bg-surface p-12 shadow-xs">
+        <div className="rounded-xl border border-line bg-surface p-10">
           <LoadingState label="Memuat riwayat log perubahan..." />
         </div>
       ) : logs.length === 0 ? (
-        <div className="rounded-md border border-line bg-surface p-8 shadow-xs">
+        <div className="rounded-xl border border-line bg-surface p-8">
           <EmptyState
             title="Belum ada riwayat perubahan"
             description="Catatan perubahan stok fisik harian dan konfirmasi penerimaan pesanan restock akan otomatis tercatat di sini."
           />
         </div>
       ) : viewMode === 'calendar' ? (
-        /* ALUR KALENDER MINGGUAN + 7 HARI + JAM-JAM PERUBAHAN */
-        <div className="space-y-4">
-          {/* Navigasi Minggu (< dan >) */}
-          <div className="flex flex-col gap-2.5 rounded-lg border border-line bg-surface shadow-xs p-3 shadow-2xs sm:flex-row sm:items-center sm:justify-between">
-            {/* Grup kontrol navigasi < dan > berdampingan mengapit tanggal */}
-            <div className="flex items-center justify-between gap-1.5 sm:justify-start sm:gap-2">
+        /* TAMPILAN KALENDER MINGGUAN + AKTIVITAS HARI TERPILIH DALAM 1 PANEL TERPADU */
+        <div className="overflow-hidden rounded-xl border border-line bg-surface">
+          {/* Bar Navigasi Minggu */}
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-3.5 py-3 sm:px-5 sm:py-3.5">
+            <div className="min-w-0">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">
+                {weekOffset === 0
+                  ? 'Minggu ini'
+                  : weekOffset === -1
+                    ? 'Minggu kemarin'
+                    : `${Math.abs(weekOffset)} minggu lalu`}
+              </p>
+              <p className="font-display text-sm font-bold tabular-nums text-ink-900 sm:text-base">
+                {formatWeekDateRange(weekDays)}
+              </p>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              {weekOffset !== 0 ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setWeekOffset(0)
+                    setSelectedDateStr(todayStr)
+                    setSelectedBatch(null)
+                  }}
+                  className="inline-flex min-h-11 items-center justify-center rounded-lg border border-line bg-paper px-3 text-xs font-semibold text-ink-900 transition-colors hover:border-ink-400 hover:bg-surface active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900 sm:min-h-9 cursor-pointer"
+                >
+                  Hari ini
+                </button>
+              ) : null}
+
               <button
                 type="button"
                 onClick={() => {
                   setWeekOffset((w) => w - 1)
                   setSelectedBatch(null)
                 }}
-                className="inline-flex size-10 shrink-0 items-center justify-center rounded-lg border border-line bg-paper text-ink-900 transition-all hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-800 active:scale-95 focus-visible:outline-2 focus-visible:outline-emerald-600"
-                title="Geser ke minggu sebelumnya (<)"
+                className="inline-flex size-11 shrink-0 items-center justify-center rounded-lg border border-line bg-paper text-ink-900 transition-colors hover:border-ink-400 hover:bg-surface active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900 sm:size-9 cursor-pointer"
+                title="Minggu sebelumnya"
                 aria-label="Minggu sebelumnya"
               >
-                <ChevronLeft className="size-4.5" aria-hidden="true" />
+                <ChevronLeft className="size-4" aria-hidden="true" />
               </button>
-
-              <div className="flex min-w-0 flex-1 items-center justify-center gap-1.5 px-2 text-center sm:flex-initial sm:justify-start">
-                <Calendar
-                  className="hidden size-4 shrink-0 text-emerald-700 sm:block"
-                  aria-hidden="true"
-                />
-                <div className="flex flex-wrap items-center justify-center gap-1.5">
-                  {weekOffset === 0 ? (
-                    <span className="inline-flex items-center rounded-full border border-emerald-300/80 bg-emerald-50 px-2.5 py-0.5 text-xs font-bold text-emerald-900">
-                      Minggu Ini
-                    </span>
-                  ) : weekOffset === -1 ? (
-                    <span className="inline-flex items-center rounded-full border border-line bg-paper px-2.5 py-0.5 text-xs font-semibold text-muted">
-                      Minggu Kemarin
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center rounded-full border border-line bg-paper px-2.5 py-0.5 text-xs font-semibold text-muted">
-                      {Math.abs(weekOffset)} Minggu Lalu
-                    </span>
-                  )}
-                  <span className="font-display text-xs font-bold tabular-nums text-ink-900 sm:text-sm">
-                    ({formatWeekDateRange(weekDays)})
-                  </span>
-                </div>
-              </div>
 
               <button
                 type="button"
@@ -3626,44 +3651,26 @@ function MitraLogsPanel({ query, partnerName }: MitraLogsPanelProps) {
                   setSelectedBatch(null)
                 }}
                 disabled={weekOffset >= 0}
-                className={`inline-flex size-10 shrink-0 items-center justify-center rounded-lg border transition-all ${
+                className={`inline-flex size-11 shrink-0 items-center justify-center rounded-lg border transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900 sm:size-9 ${
                   weekOffset >= 0
-                    ? 'border-line/60 bg-paper/60 text-muted/40 cursor-not-allowed'
-                    : 'border-line bg-paper text-ink-900 hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-800 active:scale-95 cursor-pointer'
-                } focus-visible:outline-2 focus-visible:outline-emerald-600`}
+                    ? 'border-line/60 bg-paper/50 text-muted/40 cursor-not-allowed'
+                    : 'border-line bg-paper text-ink-900 hover:border-ink-400 hover:bg-surface active:scale-95 cursor-pointer'
+                }`}
                 title={
                   weekOffset >= 0
                     ? 'Sudah berada di minggu ini'
-                    : 'Geser ke minggu berikutnya (>)'
+                    : 'Minggu berikutnya'
                 }
                 aria-label="Minggu berikutnya"
               >
-                <ChevronRight className="size-4.5" aria-hidden="true" />
+                <ChevronRight className="size-4" aria-hidden="true" />
               </button>
             </div>
-
-            {/* Tombol Kembali ke Minggu Ini (Hanya muncul jika bukan minggu ini) */}
-            {weekOffset !== 0 ? (
-              <button
-                type="button"
-                onClick={() => {
-                  setWeekOffset(0)
-                  setSelectedBatch(null)
-                }}
-                className="inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-lg border border-emerald-300/80 bg-emerald-50 px-3.5 text-xs font-bold text-emerald-950 shadow-2xs transition-all hover:bg-emerald-100 hover:border-emerald-400 active:scale-98 sm:w-auto"
-              >
-                <Calendar
-                  className="size-3.5 text-emerald-700"
-                  aria-hidden="true"
-                />
-                <span>Kembali ke Minggu Ini</span>
-              </button>
-            ) : null}
           </div>
 
-          {/* Grid 7 Hari (Senin sampai Minggu) */}
-          <div className="overflow-x-auto pb-1">
-            <div className="grid min-w-[332px] grid-cols-7 gap-1 sm:min-w-0 sm:gap-2">
+          {/* Strip 7 Hari (Selalu muat 7 kolom tanpa overflow horizontal di mobile) */}
+          <div className="border-b border-line bg-paper/40 p-2.5 sm:px-5 sm:py-3.5">
+            <div className="grid grid-cols-7 gap-1 sm:gap-2">
               {weekDays.map((d, index) => {
                 const dStr = toLocalDateStr(d)
                 const isSelected = dStr === activeDateStr
@@ -3699,169 +3706,179 @@ function MitraLogsPanel({ query, partnerName }: MitraLogsPanelProps) {
                     }}
                     aria-label={`${dayNameFull}, ${d.toLocaleDateString('id-ID', { day: 'numeric', month: 'long' })}, ${count} catatan${isToday ? ', hari ini' : ''}`}
                     aria-pressed={isSelected}
-                    className={`group relative flex min-h-16 flex-col items-center justify-center rounded-md border px-0.5 py-1 text-center transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-emerald-600 sm:justify-between sm:p-2.5 ${
+                    className={`flex min-h-16 min-w-0 flex-col items-center justify-center rounded-lg border px-0.5 py-2 text-center transition-colors active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ink-900 sm:min-h-[76px] sm:justify-between sm:px-2 sm:py-2.5 cursor-pointer ${
                       isSelected
-                        ? 'border-emerald-600 bg-emerald-600 text-white shadow-sm ring-2 ring-emerald-500/25'
-                        : count > 0
-                          ? 'border-line bg-surface text-ink-900 hover:border-ink-400 hover:bg-ink-50/80'
-                          : 'border-line/70 bg-ink-50/40 text-muted hover:border-line hover:bg-ink-50'
+                        ? 'border-ink-900 bg-ink-900 text-white'
+                        : isToday
+                          ? 'border-ink-400 bg-surface text-ink-900 hover:border-ink-900'
+                          : count > 0
+                            ? 'border-line bg-surface text-ink-900 hover:border-ink-400'
+                            : 'border-transparent bg-transparent text-muted hover:border-line hover:bg-surface/70'
                     }`}
                   >
                     <span
-                      className={`text-[11px] font-semibold sm:text-xs ${
-                        isSelected ? 'text-white/90' : 'text-muted'
+                      className={`text-[11px] font-medium sm:text-xs ${
+                        isSelected ? 'text-white/80' : 'text-muted'
                       }`}
                     >
-                      <span className="sm:hidden">{dayNameShort}</span>
-                      <span className="hidden sm:inline">{dayNameFull}</span>
+                      <span className="md:hidden">{dayNameShort}</span>
+                      <span className="hidden md:inline">{dayNameFull}</span>
                     </span>
 
                     <span
-                      className={`my-1 font-display text-base font-bold tabular-nums sm:text-lg ${
+                      className={`num my-0.5 font-display text-base font-bold tabular-nums sm:text-lg ${
                         isSelected ? 'text-white' : 'text-ink-900'
                       }`}
                     >
                       {dayNumber}
                     </span>
 
-                    <div className="hidden items-center gap-1 sm:flex">
+                    {/* Indikator aktivitas: titik + angka ringkas di mobile, label jelas di tablet/desktop */}
+                    <div className="flex h-4 items-center justify-center">
                       {count > 0 ? (
-                        <span
-                          className={`inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${
-                            isSelected
-                              ? 'bg-surface/20 text-white'
-                              : 'bg-ok-bg text-ok-fg'
-                          }`}
-                        >
+                        <>
                           <span
-                            className={`size-1.5 rounded-full ${
-                              isSelected ? 'bg-surface' : 'bg-ok'
+                            className={`inline-flex items-center gap-0.5 text-[10px] font-semibold tabular-nums sm:hidden ${
+                              isSelected ? 'text-white/90' : 'text-ok-fg'
                             }`}
-                          />
-                          {count} log
-                        </span>
+                          >
+                            <span
+                              className={`size-1.5 rounded-full ${
+                                isSelected ? 'bg-white' : 'bg-ok'
+                              }`}
+                              aria-hidden="true"
+                            />
+                            {count}
+                          </span>
+                          <span
+                            className={`hidden items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums sm:inline-flex ${
+                              isSelected
+                                ? 'bg-white/15 text-white'
+                                : 'bg-ok-bg text-ok-fg'
+                            }`}
+                          >
+                            <span
+                              className={`size-1.5 rounded-full ${
+                                isSelected ? 'bg-white' : 'bg-ok'
+                              }`}
+                              aria-hidden="true"
+                            />
+                            {count} log
+                          </span>
+                        </>
                       ) : isToday ? (
                         <span
-                          className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${
-                            isSelected
-                              ? 'bg-white/20 text-white'
-                              : 'bg-emerald-50 text-emerald-800'
+                          className={`text-[10px] font-semibold ${
+                            isSelected ? 'text-white/90' : 'text-ink-900'
                           }`}
                         >
-                          Hari ini
+                          <span className="sm:hidden">Kini</span>
+                          <span className="hidden sm:inline">Hari ini</span>
                         </span>
                       ) : (
                         <span
                           className={`text-[10px] ${
-                            isSelected ? 'text-white/60' : 'text-muted/60'
+                            isSelected ? 'text-white/40' : 'text-muted/50'
                           }`}
+                          aria-hidden="true"
                         >
                           —
                         </span>
                       )}
                     </div>
-
-                    {count > 0 ? (
-                      <span
-                        className={`size-1.5 rounded-full sm:hidden ${isSelected ? 'bg-surface' : 'bg-ok'}`}
-                        aria-hidden="true"
-                      />
-                    ) : null}
                   </button>
                 )
               })}
             </div>
           </div>
 
-          {/* Panel Detail Hari Terpilih & Jam-Jam Perubahan */}
-          <div className="rounded-md border border-line bg-surface p-4 sm:p-5 shadow-xs">
-            <div className="flex flex-col gap-2 border-b border-line pb-4 sm:flex-row sm:items-center sm:justify-between">
+          {/* Detail Aktivitas Hari Terpilih */}
+          <div className="p-4 sm:p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3.5">
               <div>
-                <div className="flex items-center gap-2">
-                  <Calendar
-                    className="size-4 text-ink-700"
-                    aria-hidden="true"
-                  />
-                  <h2 className="font-display text-base font-bold text-ink-900">
-                    {formatDayDate(activeDateObj)}
-                  </h2>
-                </div>
+                <h2 className="font-display text-base font-bold text-ink-900 sm:text-lg">
+                  {formatDayDate(activeDateObj)}
+                </h2>
                 <p className="mt-0.5 text-xs text-muted">
                   {dayBatches.length > 0
-                    ? `${activeDateLogs.length} catatan stok`
-                    : 'Belum ada catatan pada tanggal ini'}
+                    ? `${activeDateLogs.length} catatan dalam ${dayBatches.length} sesi`
+                    : 'Tidak ada catatan perubahan stok pada tanggal ini'}
                 </p>
               </div>
 
               {activeDateLogs.length > 0 ? (
                 <div className="flex flex-wrap items-center gap-1.5 text-xs">
                   {totalDayConsumed > 0 ? (
-                    <span className="rounded-md bg-crit-bg px-2 py-0.5 font-bold text-crit-fg tabular-nums">
-                      −{totalDayConsumed} pcs
+                    <span className="num rounded-md bg-crit-bg px-2.5 py-1 font-semibold text-crit-fg tabular-nums">
+                      Keluar {totalDayConsumed.toLocaleString('id-ID')} pcs
                     </span>
                   ) : null}
                   {totalDayRestocked > 0 ? (
-                    <span className="rounded-md bg-ok-bg px-2 py-0.5 font-bold text-ok-fg tabular-nums">
-                      +{totalDayRestocked} pcs
+                    <span className="num rounded-md bg-ok-bg px-2.5 py-1 font-semibold text-ok-fg tabular-nums">
+                      Masuk {totalDayRestocked.toLocaleString('id-ID')} pcs
                     </span>
                   ) : null}
                 </div>
               ) : null}
             </div>
 
-            <div className="pt-4">
-              {dayBatches.length === 0 ? (
-                <EmptyState
-                  title="Tidak ada aktivitas stok"
-                  description={`Tidak ada perubahan stok fisik atau penerimaan barang pada ${formatDayDate(activeDateObj)}.`}
-                />
-              ) : (
-                <div className="space-y-3">
-                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                    {dayBatches.map((batch) => (
-                      <button
-                        key={batch.key}
-                        type="button"
-                        onClick={() => setSelectedBatch(batch)}
-                        className="group flex min-h-16 flex-col justify-center gap-2 rounded-md border border-line bg-surface p-3 text-left transition-colors hover:border-ink-500 hover:bg-ink-50/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-700 sm:p-3.5"
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="flex items-center gap-2">
-                            <div>
-                              <span className="font-display text-sm font-bold text-ink-900">
-                                {batch.timeFormatted}
-                              </span>
-                              <p className="text-xs text-ink-700">
-                                {batch.sourceLabel} · {batch.totalItems} produk
-                              </p>
-                            </div>
-                          </div>
-                          <ChevronRight
-                            className="size-4 shrink-0 text-ink-700"
-                            aria-hidden="true"
-                          />
-                        </div>
+            {dayBatches.length === 0 ? (
+              <div className="rounded-lg border border-dashed border-line bg-paper/40 px-4 py-8 text-center">
+                <p className="text-sm font-semibold text-ink-900">
+                  Belum ada aktivitas stok
+                </p>
+                <p className="mt-1 text-xs text-muted">
+                  Pilih tanggal lain yang memiliki penanda log di kalender di atas untuk melihat rinciannya.
+                </p>
+              </div>
+            ) : (
+              <div className="divide-y divide-line overflow-hidden rounded-lg border border-line">
+                {dayBatches.map((batch) => (
+                  <button
+                    key={batch.key}
+                    type="button"
+                    onClick={() => setSelectedBatch(batch)}
+                    className="group flex min-h-14 w-full items-center justify-between gap-3 bg-surface px-3.5 py-3 text-left transition-colors hover:bg-paper/70 active:bg-paper focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-ink-900 sm:px-4 sm:py-3.5 cursor-pointer"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                        <span className="num font-display text-sm font-bold tabular-nums text-ink-900">
+                          {batch.timeFormatted}
+                        </span>
+                        <span className="text-xs text-muted" aria-hidden="true">
+                          ·
+                        </span>
+                        <span className="text-xs font-medium text-ink-700">
+                          {batch.sourceLabel}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 text-xs text-muted">
+                        {batch.totalItems} produk tercatat — ketuk untuk lihat rincian
+                      </p>
+                    </div>
 
-                        <div className="flex items-center gap-2 text-xs">
-                          <div className="flex items-center gap-2 font-semibold tabular-nums">
-                            {batch.totalConsumed > 0 ? (
-                              <span className="text-crit-fg">
-                                Keluar {batch.totalConsumed} pcs
-                              </span>
-                            ) : null}
-                            {batch.totalRestocked > 0 ? (
-                              <span className="text-ok-fg">
-                                Masuk {batch.totalRestocked} pcs
-                              </span>
-                            ) : null}
-                          </div>
-                        </div>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
+                    <div className="flex shrink-0 items-center gap-2.5">
+                      <div className="flex flex-col items-end gap-0.5 text-right text-xs font-semibold tabular-nums sm:flex-row sm:items-center sm:gap-2">
+                        {batch.totalConsumed > 0 ? (
+                          <span className="text-crit-fg">
+                            −{batch.totalConsumed.toLocaleString('id-ID')} pcs
+                          </span>
+                        ) : null}
+                        {batch.totalRestocked > 0 ? (
+                          <span className="text-ok-fg">
+                            +{batch.totalRestocked.toLocaleString('id-ID')} pcs
+                          </span>
+                        ) : null}
+                      </div>
+                      <ChevronRight
+                        className="size-4 shrink-0 text-muted transition-transform group-hover:translate-x-0.5 group-hover:text-ink-900"
+                        aria-hidden="true"
+                      />
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
           <BatchDetailModal
@@ -3875,17 +3892,16 @@ function MitraLogsPanel({ query, partnerName }: MitraLogsPanelProps) {
           />
         </div>
       ) : (
-        /* SEMUA LOG: Flat list dengan filter dan pencarian */
-        <div className="overflow-hidden rounded-md border border-line bg-surface shadow-xs">
-          <div className="flex flex-col gap-3 border-b border-line bg-ink-50/60 p-4 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-base font-semibold text-ink-900">
-                  Semua catatan
-                </h2>
-              </div>
-              <p className="mt-0.5 text-xs text-muted">
-                {filteredLogs.length} dari {logs.length} catatan
+        /* SEMUA LOG: Daftar lengkap dengan filter dan pencarian */
+        <div className="overflow-hidden rounded-xl border border-line bg-surface">
+          <div className="flex flex-col gap-3 border-b border-line bg-paper/40 p-3.5 sm:p-4 lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex items-baseline justify-between gap-2 lg:block">
+              <h2 className="font-display text-base font-bold text-ink-900">
+                Semua catatan
+              </h2>
+              <p className="text-xs tabular-nums text-muted lg:mt-0.5">
+                {filteredLogs.length.toLocaleString('id-ID')} dari{' '}
+                {logs.length.toLocaleString('id-ID')} catatan
               </p>
             </div>
 
@@ -3901,7 +3917,7 @@ function MitraLogsPanel({ query, partnerName }: MitraLogsPanelProps) {
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="Cari produk..."
-                  className="h-11 w-full rounded-md border border-line bg-surface pl-9 pr-3 text-sm text-ink-900 placeholder:text-muted focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ink-700"
+                  className="h-11 w-full rounded-lg border border-line bg-surface pl-9 pr-3 text-base text-ink-900 placeholder:text-muted focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ink-900 sm:h-10 sm:text-sm"
                 />
               </div>
 
@@ -3909,7 +3925,7 @@ function MitraLogsPanel({ query, partnerName }: MitraLogsPanelProps) {
                 <select
                   value={selectedProduct}
                   onChange={(e) => setSelectedProduct(e.target.value)}
-                  className="h-11 min-w-0 rounded-md border border-line bg-surface px-2 text-sm text-ink-900 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ink-700 sm:px-3"
+                  className="h-11 min-w-0 rounded-lg border border-line bg-surface px-2.5 text-sm text-ink-900 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ink-900 sm:h-10 sm:px-3"
                   aria-label="Filter berdasarkan produk"
                 >
                   <option value="all">Semua Produk</option>
@@ -3924,13 +3940,27 @@ function MitraLogsPanel({ query, partnerName }: MitraLogsPanelProps) {
               <select
                 value={selectedSource}
                 onChange={(e) => setSelectedSource(e.target.value)}
-                className={`h-11 min-w-0 rounded-md border border-line bg-surface px-2 text-sm text-ink-900 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ink-700 sm:px-3 ${productOptions.length > 1 ? '' : 'col-span-2'}`}
+                className={`h-11 min-w-0 rounded-lg border border-line bg-surface px-2.5 text-sm text-ink-900 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ink-900 sm:h-10 sm:px-3 ${productOptions.length > 1 ? '' : 'col-span-2'}`}
                 aria-label="Filter berdasarkan tipe aktivitas"
               >
                 <option value="all">Semua Tipe</option>
                 <option value="manual_update">Laporan stok</option>
                 <option value="order_received">Barang diterima</option>
               </select>
+
+              {hasActiveListFilter ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearch('')
+                    setSelectedProduct('all')
+                    setSelectedSource('all')
+                  }}
+                  className="col-span-2 inline-flex min-h-10 items-center justify-center rounded-lg border border-line bg-surface px-3 text-xs font-semibold text-ink-700 transition-colors hover:bg-paper hover:text-ink-900 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ink-900 sm:col-span-1 cursor-pointer"
+                >
+                  Reset filter
+                </button>
+              ) : null}
             </div>
           </div>
 
@@ -3956,14 +3986,14 @@ function MitraLogsPanel({ query, partnerName }: MitraLogsPanelProps) {
                 return (
                   <article
                     key={log.id}
-                    className="flex flex-col gap-2 p-4 transition-colors hover:bg-ink-50/50 sm:flex-row sm:items-center sm:justify-between"
+                    className="flex flex-col gap-2 px-3.5 py-3 transition-colors hover:bg-paper/60 sm:flex-row sm:items-center sm:justify-between sm:px-4 sm:py-3.5"
                   >
                     <div className="min-w-0 flex-1">
                       <p className="text-sm font-semibold leading-snug text-ink-900">
                         {log.product_name}
                       </p>
-                      <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-700">
-                        <span className="font-medium text-ink-700">
+                      <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted">
+                        <span className="tabular-nums">
                           <span className="sm:hidden">
                             {formatCompactDateTime(log.created_at)}
                           </span>
@@ -3972,34 +4002,34 @@ function MitraLogsPanel({ query, partnerName }: MitraLogsPanelProps) {
                           </span>
                         </span>
                         <span aria-hidden="true">·</span>
-                        <span className="text-xs">{sourceLabel}</span>
+                        <span>{sourceLabel}</span>
                       </div>
                     </div>
 
                     <div className="flex items-center justify-between gap-3 sm:justify-end">
-                      <div className="flex items-center gap-1.5 text-xs tabular-nums text-ink-700 sm:rounded-md sm:border sm:border-line sm:bg-surface sm:px-2.5 sm:py-1 sm:text-sm">
-                        <span className="sm:hidden">Stok</span>
-                        <span>{log.qty_before}</span>
+                      <div className="flex items-center gap-1.5 text-xs tabular-nums text-ink-700 sm:text-sm">
+                        <span className="text-muted sm:hidden">Stok</span>
+                        <span>{log.qty_before.toLocaleString('id-ID')}</span>
                         <span className="text-xs text-muted" aria-hidden="true">
                           →
                         </span>
                         <span className="font-semibold text-ink-900">
-                          {log.qty_after}
+                          {log.qty_after.toLocaleString('id-ID')} pcs
                         </span>
                       </div>
                       <span
-                        className={`min-w-16 text-right text-sm font-bold tabular-nums sm:rounded sm:px-2 sm:py-1 sm:text-center sm:text-xs ${
+                        className={`num min-w-[68px] rounded-md px-2 py-0.5 text-center text-xs font-bold tabular-nums ${
                           isConsumption
-                            ? 'text-crit-fg sm:bg-crit-bg'
+                            ? 'bg-crit-bg text-crit-fg'
                             : isRestock
-                              ? 'text-ok-fg sm:bg-ok-bg'
-                              : 'text-ink-700 sm:bg-ink-100'
+                              ? 'bg-ok-bg text-ok-fg'
+                              : 'bg-paper text-ink-700'
                         }`}
                       >
                         {isConsumption
-                          ? `−${log.delta}`
+                          ? `−${log.delta.toLocaleString('id-ID')}`
                           : isRestock
-                            ? `+${Math.abs(log.delta)}`
+                            ? `+${Math.abs(log.delta).toLocaleString('id-ID')}`
                             : '0'}
                       </span>
                     </div>
