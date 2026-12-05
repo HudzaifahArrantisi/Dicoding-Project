@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Dialog } from 'radix-ui'
 import {
   ArrowUp,
@@ -28,9 +28,17 @@ import {
   type AssistantAiStatus,
   type AssistantQuotaStatus,
   type LlmModelCatalog,
+  type MitraAssistantReply,
   type MitraChatHistoryItem,
   type MitraChatSession,
 } from '@/lib/api/assistant'
+import {
+  getInflightChat,
+  runInflightChat,
+  subscribeInflightChat,
+  subscribeInflightEvents,
+  type InflightChatEntry,
+} from '@/lib/chat-inflight-store'
 import { AiStatusBadge } from '@/components/inventory/ai-status-badge'
 import { ChatModelSelector, formatModelChoiceBadge } from '@/components/inventory/chat-model-selector'
 import { ChatQuotaBar } from '@/components/inventory/chat-quota-bar'
@@ -84,7 +92,7 @@ export function AdminChatRoom({
   const [messages, setMessages] = useState<Message[]>([])
   const [summary, setSummary] = useState<string | null>(null)
   const [draft, setDraft] = useState('')
-  const [busy, setBusy] = useState(false)
+  const [inflight, setInflight] = useState<InflightChatEntry | null>(() => getInflightChat('admin', sessionId))
   const [ending, setEnding] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -134,9 +142,12 @@ export function AdminChatRoom({
   const selectedModelBadgeLabel = formatModelChoiceBadge(modelChoice)
   const feedRef = useRef<HTMLDivElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
+  const activeSessionIdRef = useRef<string | null>(sessionId)
+  activeSessionIdRef.current = sessionId
   const sessionCacheRef = useRef(new Map<string, { messages: Message[]; summary: string | null }>())
   const sessionsLoadedRef = useRef(false)
   const justCreatedSessionIdRef = useRef<string | null>(null)
+  const busy = Boolean(inflight)
 
   const active = sessionId ? sessions.find((item) => item.session_id === sessionId) : undefined
   const closed = active?.is_closed ?? false
@@ -315,8 +326,116 @@ export function AdminChatRoom({
   }, [sessionId])
 
   useEffect(() => {
+    setInflight(getInflightChat('admin', sessionId))
+    return subscribeInflightChat(() => {
+      setInflight(getInflightChat('admin', sessionId))
+    })
+  }, [sessionId])
+
+  useEffect(() => {
+    return subscribeInflightEvents((event) => {
+      if (event.scope !== 'admin') return
+      if (event.type === 'success') {
+        const result = event.result as MitraAssistantReply
+        if (result.quota) {
+          setQuota(result.quota)
+        }
+        if (result.aiStatus) {
+          setAiStatus(result.aiStatus)
+        }
+        const hasSessionInList = sessions.some((item) => item.session_id === event.sessionId)
+        if (hasSessionInList) {
+          const nowIso = new Date().toISOString()
+          setSessions((current) => {
+            const updated = current.map((item) =>
+              item.session_id === event.sessionId
+                ? {
+                    ...item,
+                    last_at: nowIso,
+                    message_count: item.message_count + 1,
+                    title: item.title ?? event.userMessage.text,
+                  }
+                : item,
+            )
+            return updated.sort((a, b) => b.last_at.localeCompare(a.last_at))
+          })
+        } else {
+          void refreshSessions()
+        }
+
+        if (activeSessionIdRef.current === event.sessionId) {
+          setMessages((current) => {
+            if (current.some((item) => item.id === result.interactionId)) return current
+            const hasUserMessage = current.some(
+              (item) =>
+                item.id === event.userMessage.id ||
+                (item.author === 'admin' && item.text === event.userMessage.text),
+            )
+            const base = hasUserMessage
+              ? current
+              : [
+                  ...current,
+                  {
+                    id: event.userMessage.id,
+                    author: 'admin' as const,
+                    text: event.userMessage.text,
+                    time: event.userMessage.time,
+                  },
+                ]
+            const next: Message[] = [
+              ...base,
+              {
+                id: result.interactionId,
+                author: 'assistant',
+                text: result.reply,
+                time: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
+              },
+            ]
+            sessionCacheRef.current.set(event.sessionId, { messages: next, summary })
+            return next
+          })
+          textareaRef.current?.focus()
+        }
+        return
+      }
+
+      if (event.error instanceof AssistantQuotaError && event.error.quota) {
+        setQuota(event.error.quota)
+      }
+      if (activeSessionIdRef.current === event.sessionId) {
+        setMessages((current) => current.filter((item) => item.id !== event.userMessage.id))
+        setError(
+          event.error instanceof Error ? event.error.message : 'Pesan belum terkirim. Coba lagi.',
+        )
+        textareaRef.current?.focus()
+      }
+    })
+  }, [sessions, summary])
+
+  const displayMessages = useMemo(() => {
+    if (!inflight) return messages
+    const alreadyPresent = messages.some(
+      (item) =>
+        item.id === inflight.userMessage.id ||
+        (item.author === 'admin' &&
+          item.text === inflight.userMessage.text &&
+          messages[messages.length - 1]?.id === item.id),
+    )
+    if (alreadyPresent) return messages
+    return [
+      ...messages,
+      {
+        id: inflight.userMessage.id,
+        author: 'admin' as const,
+        text: inflight.userMessage.text,
+        time: inflight.userMessage.time,
+      },
+    ]
+  }, [messages, inflight])
+
+  useEffect(() => {
     feedRef.current?.scrollTo({ top: feedRef.current.scrollHeight, behavior: 'smooth' })
-  }, [busy, ending, messages.length])
+  }, [busy, ending, displayMessages.length])
 
   async function send(textToSend?: string) {
     const message = (textToSend ?? draft).trim()
@@ -324,6 +443,7 @@ export function AdminChatRoom({
     const requestSessionId = sessionId ?? crypto.randomUUID()
     if (!sessionId) {
       justCreatedSessionIdRef.current = requestSessionId
+      activeSessionIdRef.current = requestSessionId
       onSessionStarted?.(requestSessionId)
     }
     setDraft('')
@@ -336,53 +456,15 @@ export function AdminChatRoom({
       ...current,
       { id: optimisticId, author: 'admin', text: message, time: nowTime },
     ])
-    setBusy(true)
 
-    try {
-      const result = await askAdminAssistant(message, requestSessionId, modelChoice)
-      if (result.quota) {
-        setQuota(result.quota)
-      }
-      if (result.aiStatus) {
-        setAiStatus(result.aiStatus)
-      }
-      setMessages((current) => {
-        const next: Message[] = [
-          ...current,
-          {
-            id: result.interactionId,
-            author: 'assistant',
-            text: result.reply,
-            time: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
-          },
-        ]
-        sessionCacheRef.current.set(requestSessionId, { messages: next, summary })
-        return next
-      })
-      const hasSessionInList = sessions.some((item) => item.session_id === requestSessionId)
-      if (hasSessionInList) {
-        const nowIso = new Date().toISOString()
-        setSessions((current) => {
-          const updated = current.map((item) =>
-            item.session_id === requestSessionId
-              ? { ...item, last_at: nowIso, message_count: item.message_count + 1, title: item.title ?? message }
-              : item,
-          )
-          return updated.sort((a, b) => b.last_at.localeCompare(a.last_at))
-        })
-      } else {
-        void refreshSessions()
-      }
-    } catch (reason) {
-      setMessages((current) => current.filter((item) => item.id !== optimisticId))
-      if (reason instanceof AssistantQuotaError && reason.quota) {
-        setQuota(reason.quota)
-      }
-      setError(reason instanceof Error ? reason.message : 'Pesan belum terkirim. Coba lagi.')
-    } finally {
-      setBusy(false)
-      textareaRef.current?.focus()
-    }
+    void runInflightChat({
+      scope: 'admin',
+      sessionId: requestSessionId,
+      userMessage: { id: optimisticId, text: message, time: nowTime },
+      execute: (onStatus) => askAdminAssistant(message, requestSessionId, modelChoice, onStatus),
+    }).catch(() => {
+      // Error ditangani terpusat di subscribeInflightEvents agar tetap aman saat komponen unmount
+    })
   }
 
   async function closeSession() {
@@ -787,7 +869,7 @@ export function AdminChatRoom({
           ) : null}
 
           {/* State Sesi Kosong Admin: Terpusat & Lega di Mobile maupun Desktop */}
-          {!loading && messages.length === 0 && !closed ? (
+          {!loading && displayMessages.length === 0 && !closed ? (
             <div className="mx-auto flex min-h-[46dvh] max-w-2xl flex-col items-center justify-center py-6 text-center sm:min-h-[52vh] sm:py-12">
               <div className="mb-6">
                 <h2 className="font-display text-2xl font-bold tracking-tight text-ink-950 sm:text-3xl">
@@ -812,7 +894,7 @@ export function AdminChatRoom({
           ) : null}
 
           {/* Bubble Percakapan */}
-          {messages.map((item) => {
+          {displayMessages.map((item) => {
             const isUser = item.author === 'admin'
             return (
               <div
@@ -862,7 +944,7 @@ export function AdminChatRoom({
               </div>
               <div className="flex items-center gap-2 rounded-xl border border-line bg-surface/60 px-3.5 py-2 text-xs text-muted">
                 <Loader2 className="size-3.5 animate-spin text-ink-700" />
-                <span>Menganalisis data jaringan & menyusun jawaban...</span>
+                <span>{inflight?.statusText || 'Menganalisis data jaringan & menyusun jawaban...'}</span>
               </div>
             </div>
           ) : null}

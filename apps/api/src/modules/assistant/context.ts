@@ -1,8 +1,11 @@
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { RETAIL_PRICE_OTHER, RETAIL_PRICE_SEBLAK } from "@daisuki/shared";
 import { db } from "../../db/client";
 import { orderItems, orders, partners, products, stockLogs } from "../../db/schema";
 import { loadWeeklyFacts, type WeeklyFacts } from "./facts";
 import { OFFICIAL_PRODUCTS, isOfficialProduct } from "./official-products";
+import { getWibCalendarWeekWindow, type WibCalendarWeekWindow } from "../orders/finance-week";
+import { requestedHistoricalDays, requestedHistoricalMonths } from "./historical-consumption";
 
 export interface ModelRecord {
   partner_id: string;
@@ -14,6 +17,7 @@ export interface ModelRecord {
   par_level: number;
   central_stock: number;
   sold_7d: number;
+  sold_current_week?: number;
   sold_prev_7d: number;
   sold_30d: number;
   report_count: number;
@@ -24,18 +28,43 @@ export interface ModelRecord {
   updated_at: Date;
 }
 
-export async function loadMitraContext(partnerId: string) {
-  const [stockRows, [partner], latestOrders, activeOrders, latestLogs, weeklyFacts] = await Promise.all([
+export interface PartnerDailySalesRecord {
+  date: string;
+  units_sold: number;
+  estimated_omzet_rp: number;
+  units_restocked: number;
+}
+
+export interface PartnerMonthlySalesRecord {
+  month: string;
+  units_sold: number;
+  estimated_omzet_rp: number;
+  units_restocked: number;
+}
+
+export async function loadMitraContext(partnerId: string, queryMessage = "") {
+  const weekWindow: WibCalendarWeekWindow = getWibCalendarWeekWindow();
+  const requestedMonths = queryMessage ? requestedHistoricalMonths(queryMessage) : [];
+  const requestedDays = queryMessage ? requestedHistoricalDays(queryMessage) : [];
+  const earliestRequestedStart = (() => {
+    const candidates: string[] = [];
+    if (requestedMonths.length > 0) candidates.push(`${requestedMonths[0]}-01T00:00:00+07:00`);
+    if (requestedDays.length > 0) candidates.push(`${[...requestedDays].sort()[0]}T00:00:00+07:00`);
+    return candidates.length > 0 ? candidates.sort()[0] : null;
+  })();
+
+  const [stockRows, [partner], latestOrders, activeOrders, latestLogs, dailySalesRows, monthlySalesRows, weeklyFacts] = await Promise.all([
     db.execute(sql<ModelRecord>`
       with sales as (
         select product_id,
           coalesce(sum(qty_before - qty_after) filter (where created_at >= now() - interval '7 days'), 0)::int as sold_7d,
+          coalesce(sum(qty_before - qty_after) filter (where created_at >= ${weekWindow.startIso}::timestamptz and created_at < ${weekWindow.endExclusiveIso}::timestamptz), 0)::int as sold_current_week,
           coalesce(sum(qty_before - qty_after) filter (where created_at >= now() - interval '14 days' and created_at < now() - interval '7 days'), 0)::int as sold_prev_7d,
           coalesce(sum(qty_before - qty_after), 0)::int as sold_30d,
           count(*)::int as report_count
         from stock_logs
         where partner_id = ${partnerId}::uuid and source = 'manual_update'
-          and qty_before > qty_after and created_at >= now() - interval '30 days'
+          and qty_before > qty_after and created_at >= least(now() - interval '30 days', ${weekWindow.startIso}::timestamptz)
         group by product_id
       ), critical as (
         select ps.product_id, count(sl.id)::int as critical_count
@@ -59,6 +88,7 @@ export async function loadMitraContext(partnerId: string) {
         ps.product_id::text, pr.name as product_name, ps.current_qty, ps.par_level,
         pr.central_stock, ps.updated_at,
         coalesce(s.sold_7d, 0)::int as sold_7d,
+        coalesce(s.sold_current_week, 0)::int as sold_current_week,
         coalesce(s.sold_prev_7d, 0)::int as sold_prev_7d,
         coalesce(s.sold_30d, 0)::int as sold_30d,
         coalesce(s.report_count, 0)::int as report_count,
@@ -80,6 +110,33 @@ export async function loadMitraContext(partnerId: string) {
     db.select({ id: orders.id, order_no: orders.order_no, status: orders.status, created_at: orders.created_at, admin_note: orders.admin_note }).from(orders).where(eq(orders.partner_id, partnerId)).orderBy(desc(orders.created_at)).limit(3),
     db.select({ id: orders.id, order_no: orders.order_no, status: orders.status, created_at: orders.created_at, admin_note: orders.admin_note }).from(orders).where(and(eq(orders.partner_id, partnerId), sql`${orders.status}::text in ('ditunda', 'diproses', 'disetujui', 'dipacking', 'dalam_pengiriman')`)).orderBy(desc(orders.created_at)).limit(10),
     db.select({ product_name: products.name, qty_before: stockLogs.qty_before, qty_after: stockLogs.qty_after, source: stockLogs.source, created_at: stockLogs.created_at }).from(stockLogs).innerJoin(products, eq(stockLogs.product_id, products.id)).where(and(eq(stockLogs.partner_id, partnerId), eq(products.is_active, true), inArray(products.name, OFFICIAL_PRODUCTS))).orderBy(desc(stockLogs.created_at)).limit(10),
+    db.execute<{ date: string; units_sold: number; estimated_omzet_rp: string; units_restocked: number }>(sql`
+      select
+        (sl.created_at AT TIME ZONE 'Asia/Jakarta')::date::text as date,
+        coalesce(sum(sl.qty_before - sl.qty_after) filter (where sl.source = 'manual_update' and sl.qty_before > sl.qty_after), 0)::int as units_sold,
+        coalesce(sum((sl.qty_before - sl.qty_after) * case when pr.sku = 'DSK-SB-001' then ${RETAIL_PRICE_SEBLAK}::bigint else ${RETAIL_PRICE_OTHER}::bigint end) filter (where sl.source = 'manual_update' and sl.qty_before > sl.qty_after), 0)::text as estimated_omzet_rp,
+        coalesce(sum(sl.qty_after - sl.qty_before) filter (where sl.qty_after > sl.qty_before), 0)::int as units_restocked
+      from stock_logs sl
+      join products pr on pr.id = sl.product_id and pr.is_active = true
+        and pr.name in ('Seblak Jadul Instan', 'Basreng Daun Jeruk', 'Makaroni Daun Jeruk', 'Keripik Pisang Rasa Coklat')
+      where sl.partner_id = ${partnerId}::uuid
+        and sl.created_at >= least(now() - interval '30 days', coalesce(${earliestRequestedStart}::timestamptz, now() - interval '30 days'))
+      group by 1
+      order by 1 desc
+    `),
+    db.execute<{ month: string; units_sold: number; estimated_omzet_rp: string; units_restocked: number }>(sql`
+      select
+        to_char(sl.created_at AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM') as month,
+        coalesce(sum(sl.qty_before - sl.qty_after) filter (where sl.source = 'manual_update' and sl.qty_before > sl.qty_after), 0)::int as units_sold,
+        coalesce(sum((sl.qty_before - sl.qty_after) * case when pr.sku = 'DSK-SB-001' then ${RETAIL_PRICE_SEBLAK}::bigint else ${RETAIL_PRICE_OTHER}::bigint end) filter (where sl.source = 'manual_update' and sl.qty_before > sl.qty_after), 0)::text as estimated_omzet_rp,
+        coalesce(sum(sl.qty_after - sl.qty_before) filter (where sl.qty_after > sl.qty_before), 0)::int as units_restocked
+      from stock_logs sl
+      join products pr on pr.id = sl.product_id and pr.is_active = true
+        and pr.name in ('Seblak Jadul Instan', 'Basreng Daun Jeruk', 'Makaroni Daun Jeruk', 'Keripik Pisang Rasa Coklat')
+      where sl.partner_id = ${partnerId}::uuid
+      group by 1
+      order by 1 desc
+    `),
     loadWeeklyFacts(),
   ]);
   const stocks: ModelRecord[] = Array.from(stockRows, (row) => ({
@@ -92,6 +149,7 @@ export async function loadMitraContext(partnerId: string) {
     par_level: Number(row.par_level),
     central_stock: Number(row.central_stock),
     sold_7d: Number(row.sold_7d),
+    sold_current_week: Number(row.sold_current_week ?? 0),
     sold_prev_7d: Number(row.sold_prev_7d),
     sold_30d: Number(row.sold_30d),
     report_count: Number(row.report_count),
@@ -126,7 +184,23 @@ export async function loadMitraContext(partnerId: string) {
     top_log_partners: [],
     regional_hotspots: [],
   } : null;
-  return { stocks, partner, orders: ordersWithItems, logs: latestLogs, weeklyFacts: filteredFacts };
+  const dailySales30d: PartnerDailySalesRecord[] = Array.from(dailySalesRows, (row) => ({
+    date: String(row.date),
+    units_sold: Number(row.units_sold ?? 0),
+    estimated_omzet_rp: Number(row.estimated_omzet_rp ?? 0),
+    units_restocked: Number(row.units_restocked ?? 0),
+  }));
+  const monthlySales: PartnerMonthlySalesRecord[] = Array.from(monthlySalesRows, (row) => ({
+    month: String(row.month),
+    units_sold: Number(row.units_sold ?? 0),
+    estimated_omzet_rp: Number(row.estimated_omzet_rp ?? 0),
+    units_restocked: Number(row.units_restocked ?? 0),
+  }));
+  return { stocks, partner, orders: ordersWithItems, logs: latestLogs, dailySales30d, monthlySales, weeklyFacts: filteredFacts, weekWindow };
 }
 
-export type MitraContext = Awaited<ReturnType<typeof loadMitraContext>>;
+export type MitraContext = Omit<Awaited<ReturnType<typeof loadMitraContext>>, "weekWindow" | "dailySales30d" | "monthlySales"> & {
+  weekWindow?: WibCalendarWeekWindow;
+  dailySales30d?: PartnerDailySalesRecord[];
+  monthlySales?: PartnerMonthlySalesRecord[];
+};

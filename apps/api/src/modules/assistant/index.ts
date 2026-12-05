@@ -30,7 +30,7 @@ import {
   getLastLlmStatus,
   getLastLlmUsage,
 } from "./llm-client";
-import { rewriteMitraQuery } from "./query-rewrite";
+import { normalizeAssistantQuery, rewriteMitraQuery } from "./query-rewrite";
 import { buildMitraRagPrompt, isGroundedLlmReply } from "./rag-prompt";
 import { isCrossTenantQuestion, shouldRefuseMitraMessage, TENANT_SCOPE_REPLY } from "./guardrails";
 import { addSessionTurn, buildConversationContext, clearUserSessions, endSession, getSession, rateSessionTurn, sessionKey, summarizeSession } from "./session-memory";
@@ -336,11 +336,12 @@ export const assistantModule = new Elysia({ prefix: "/assistant" })
     const memoryPromise = db.select({ summary: assistantConversationMemory.summary }).from(assistantConversationMemory)
       .where(and(eq(assistantConversationMemory.partner_id, user.partnerId), eq(assistantConversationMemory.user_id, user.userId), eq(assistantConversationMemory.session_id, sessionId))).limit(1);
     const [memory] = await memoryPromise;
-    const standaloneQuery = scopeRefused || relaxedChat ? message : await rewriteMitraQuery(message, turns, memory?.summary ?? "");
+    const rawStandaloneQuery = scopeRefused || relaxedChat ? message : await rewriteMitraQuery(message, turns, memory?.summary ?? "");
+    const standaloneQuery = normalizeAssistantQuery(rawStandaloneQuery);
     const priceReply = scopeRefused ? null : retailPriceReply(standaloneQuery);
     const knowledgeTopic = scopeRefused ? null : knowledgeIntent(standaloneQuery, previousIntent);
     const identityQuestion = !scopeRefused && isAssistantIdentityQuestion(standaloneQuery);
-    const contextPromise = loadMitraContext(user.partnerId);
+    const contextPromise = loadMitraContext(user.partnerId, standaloneQuery);
     const understanding = scopeRefused ? emptyModel : await understandMitraMessage(standaloneQuery, user.partnerId);
     const binaryReady = understanding.retrieval_ready === true;
     const knowledgePromise = scopeRefused ? Promise.resolve(null) : loadCompanyKnowledge(standaloneQuery, knowledgeTopic, !binaryReady);
@@ -364,8 +365,9 @@ export const assistantModule = new Elysia({ prefix: "/assistant" })
       : emptyModel;
     const model = { ...understanding, predictions: risk.predictions };
     const wantsWeeklySummary = /\b(?:merangkum|rangkuman|rangkum|ringkasan|ringkas|rekap|analisis)\b/i.test(standaloneQuery) && /\b(?:seminggu|sepekan|mingguan|minggu|7\s*hari)\b/i.test(standaloneQuery);
+    const hasOperationalKeyword = /\b(?:stok|stock|restock|restok|barang|produk|pesan|order|po-|gudang|cabang|toko|basreng|seblak|makaroni|keripik|resi|kirim|daisuki|laporan|buffer|konsumsi|laku|terjual|harga|price|omset|omzet|pendapatan|pemasukan|penjualan|mitra|profil|alamat|pic)/i.test(standaloneQuery);
     const approvedContextReply = approvedModelContextReply(standaloneQuery, knowledge?.documents ?? []);
-    const hasDocumentMatch = Boolean(approvedContextReply || (!intent && !knowledgeTopic && knowledge?.documents?.length));
+    const hasDocumentMatch = Boolean(approvedContextReply || (!intent && !knowledgeTopic && !hasOperationalKeyword && knowledge?.documents?.length));
     const ruleRefusalReply = crossTenant
       ? TENANT_SCOPE_REPLY
       : "Maaf, permintaan tersebut tidak dapat diproses karena melanggar aturan keamanan sistem Daisuki AI (akses instruksi internal atau konfigurasi sistem tidak diizinkan).";
@@ -412,7 +414,7 @@ export const assistantModule = new Elysia({ prefix: "/assistant" })
           (knowledgeTopic && knowledge) ||
           intent ||
           identityQuestion ||
-          /\b(?:stok|stock|restock|restok|barang|produk|pesan|order|po-|gudang|cabang|toko|basreng|seblak|makaroni|keripik|resi|kirim|daisuki|laporan|buffer|konsumsi|laku|terjual|harga|price|omset|omzet|penjualan|mitra|profil|alamat|pic)\b/i.test(standaloneQuery)
+          hasOperationalKeyword
         ),
       );
       const systemPrompt = needsOperationalFacts
@@ -429,7 +431,9 @@ export const assistantModule = new Elysia({ prefix: "/assistant" })
       try {
         llmReply = await generateLlmReply({
           systemPrompt,
-          userMessage: needsOperationalFacts ? `Pesan asli: ${message}\nMaksud mandiri: ${standaloneQuery}` : message,
+          userMessage: needsOperationalFacts
+            ? `<pesan_pengguna>\nPesan asli: ${message}\nMaksud ternormalisasi: ${standaloneQuery}\n</pesan_pengguna>`
+            : `<pesan_pengguna>\n${message}\n</pesan_pengguna>`,
           modelChoice: body.model_choice,
         });
         grounded = Boolean(
@@ -812,7 +816,9 @@ export const assistantModule = new Elysia({ prefix: "/assistant" })
       loadCompanyProfileAndSop(),
     ]);
     const knownPartners = context.partners_overview.map((p) => p.partner_name);
-    const effectiveMessage = resolveAdminFollowUpMessage(message, turns.map((t) => t.message), knownPartners);
+    const effectiveMessage = normalizeAssistantQuery(
+      resolveAdminFollowUpMessage(message, turns.map((t) => t.message), knownPartners),
+    );
     const matchedPartnerIds = context.partners_overview
       .map((p) => ({ id: p.partner_id, sim: partnerNameSimilarity(effectiveMessage, p.partner_name) }))
       .filter((item) => item.sim >= 0.72)
@@ -908,7 +914,7 @@ export const assistantModule = new Elysia({ prefix: "/assistant" })
       try {
         llmReply = await generateLlmReply({
           systemPrompt,
-          userMessage: message,
+          userMessage: `<pesan_pengguna>\n${message}\n</pesan_pengguna>`,
           modelChoice: body.model_choice,
         });
         grounded = Boolean(llmReply && llmReply.trim().length > 0);

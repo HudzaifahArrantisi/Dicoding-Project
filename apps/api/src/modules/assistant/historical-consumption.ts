@@ -2,6 +2,7 @@ import { RETAIL_PRICE_OTHER, RETAIL_PRICE_SEBLAK } from "@daisuki/shared";
 import { sql } from "../../db/client";
 import { partnerNameSimilarity, type MonthlyArchiveEntry, type MonthlyRegionEntry } from "./worker-classifier";
 import { extractMentionedRegions, hasAnyRegionMention, normalizeRegionGroup } from "./region-analytics";
+import { normalizeAssistantQuery } from "./query-rewrite";
 
 const months = ["januari", "februari", "maret", "april", "mei", "juni", "juli", "agustus", "september", "oktober", "november", "desember"];
 const monthPattern = "januari|jan|februari|feb|maret|mar|april|apr|mei|juni|jun|juli|jul|agustus|agu|september|sep|oktober|okt|november|nov|desember|des";
@@ -13,27 +14,28 @@ const wibYmdFormatter = new Intl.DateTimeFormat("en-CA", {
 });
 
 export function requestedHistoricalDays(message: string, now = new Date()): string[] {
+  const normalized = normalizeAssistantQuery(message);
   const found = new Set<string>();
-  for (const match of message.matchAll(/\b(\d{4})-(\d{2})-(\d{2})\b/g)) found.add(match[0]);
+  for (const match of normalized.matchAll(/\b(\d{4})-(\d{2})-(\d{2})\b/g)) found.add(match[0]);
   const wibYear = Number(new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Jakarta", year: "numeric" }).format(now));
-  const sharedMonth = new RegExp(`\\b(\\d{1,2})\\s*(?:dan|&|,|serta)\\s*(\\d{1,2})\\s+(${monthPattern})(?:\\s+(\\d{4}))?\\b`, "g");
-  for (const match of message.toLowerCase().matchAll(sharedMonth)) {
+  const sharedMonth = new RegExp(`\\b(\\d{1,2})\\s*(?:dan|sama|sm|&|,|\\+|serta)\\s*(\\d{1,2})\\s+(${monthPattern})(?:\\s+(\\d{4}))?\\b`, "g");
+  for (const match of normalized.toLowerCase().matchAll(sharedMonth)) {
     const monthIndex = months.findIndex((month) => month.startsWith(match[3]));
     const prefix = `${match[4] ?? wibYear}-${String(monthIndex + 1).padStart(2, "0")}-`;
     found.add(`${prefix}${match[1].padStart(2, "0")}`);
     found.add(`${prefix}${match[2].padStart(2, "0")}`);
   }
-  for (const match of message.toLowerCase().matchAll(new RegExp(`\\b(\\d{1,2})\\s+(${monthPattern})(?:\\s+(\\d{4}))?\\b`, "g"))) {
+  for (const match of normalized.toLowerCase().matchAll(new RegExp(`\\b(\\d{1,2})\\s+(${monthPattern})(?:\\s+(\\d{4}))?\\b`, "g"))) {
     const monthIndex = months.findIndex((month) => month.startsWith(match[2]));
     found.add(`${match[3] ?? wibYear}-${String(monthIndex + 1).padStart(2, "0")}-${match[1].padStart(2, "0")}`);
   }
-  if (/\b(?:hari\s+ini|hr\s+ini|today)\b/i.test(message) || (/\bsekarang\b/i.test(message) && /\b(?:log|logs|omset|omzet|penjualan|keluar|masuk|mutasi)\b/i.test(message))) {
+  if (/\b(?:hari\s+ini|hr\s+ini|today)\b/i.test(normalized) || (/\bsekarang\b/i.test(normalized) && /\b(?:log|logs|omset|omzet|penjualan|keluar|masuk|mutasi)\b/i.test(normalized))) {
     found.add(wibYmdFormatter.format(now));
   }
-  if (/\b(?:kemarin|kemaren|yesterday)\b/i.test(message)) {
+  if (/\b(?:kemarin|kemaren|yesterday)\b/i.test(normalized)) {
     found.add(wibYmdFormatter.format(new Date(now.getTime() - 86_400_000)));
   }
-  return [...found].filter((day) => !Number.isNaN(Date.parse(`${day}T00:00:00Z`))).slice(0, 2);
+  return [...found].filter((day) => !Number.isNaN(Date.parse(`${day}T00:00:00Z`))).slice(0, 7);
 }
 
 function normalizeHourWithMeridiem(rawHour: number, meridiem?: string): number {
@@ -327,6 +329,7 @@ export function historicalPartnerDayReply(message: string, days: HistoricalDay[]
 export interface HistoricalDay {
   day: string;
   total_units: number;
+  total_omzet_rp?: number;
   log_count: number;
   partners: Array<{
     name: string;
@@ -383,6 +386,7 @@ export async function loadHistoricalConsumption(message: string): Promise<Histor
     return {
       day,
       total_units: partners.reduce((sum, row) => sum + row.units, 0),
+      total_omzet_rp: partners.reduce((sum, row) => sum + row.omzet_rp, 0),
       log_count: partners.reduce((sum, row) => sum + row.log_count, 0),
       partners,
     };
@@ -495,7 +499,7 @@ function matchMonthIndex(token: string): number {
 
 export function requestedHistoricalMonths(message: string, now = new Date()): string[] {
   const found = new Set<string>();
-  const lower = message.toLowerCase();
+  const lower = normalizeAssistantQuery(message).toLowerCase();
   const [wibYearStr, wibMonthStr] = wibYmdFormatter.format(now).split("-");
   const wibYear = Number(wibYearStr);
   const wibMonth = Number(wibMonthStr);
@@ -505,13 +509,18 @@ export function requestedHistoricalMonths(message: string, now = new Date()): st
     found.add(`${match[1]}-${match[2]}`);
   }
 
-  // 2. Relatif: "bulan lalu" / "bulan kemarin" & "bulan ini"
+  // 2. Relatif: "bulan lalu" / "bulan kemarin", "bulan ini", & "tahun ini" / "setahun"
   if (/\bbulan\s+(?:lalu|kemarin|kemaren|sebelumnya)\b/i.test(lower)) {
     const prevDate = new Date(Date.UTC(wibYear, wibMonth - 2, 1));
     found.add(`${prevDate.getUTCFullYear()}-${String(prevDate.getUTCMonth() + 1).padStart(2, "0")}`);
   }
   if (/\bbulan\s+ini\b/i.test(lower)) {
     found.add(`${wibYear}-${String(wibMonth).padStart(2, "0")}`);
+  }
+  if (/\b(?:tahun\s+ini|setahun\s+(?:ini|penuh)|sepanjang\s+tahun)\b/i.test(lower)) {
+    for (let m = 1; m <= wibMonth; m += 1) {
+      found.add(`${wibYear}-${String(m).padStart(2, "0")}`);
+    }
   }
 
   // 3. Nama bulan Indonesia (termasuk alias & typo seperti "novemvber", "oktber", "bulanoktber")
@@ -530,7 +539,7 @@ export function requestedHistoricalMonths(message: string, now = new Date()): st
     detectedIndices.push({ year: explicitYear, month: mIdx + 1 });
   }
 
-  // 4. Ekspansi rentang bulan (mis. "oktober sampai desember")
+  // 4. Ekspansi rentang bulan tanpa batas 6 bulan (mis. "oktober sampai desember" atau "januari sampai desember")
   if (detectedIndices.length >= 2 && /\b(?:sampai|hingga|s\/d|sd)\b|-/i.test(lower)) {
     const sorted = [...detectedIndices].sort((a, b) => a.year - b.year || a.month - b.month);
     const start = sorted[0];
@@ -538,7 +547,7 @@ export function requestedHistoricalMonths(message: string, now = new Date()): st
     let y = start.year;
     let m = start.month;
     let guard = 0;
-    while ((y < end.year || (y === end.year && m <= end.month)) && guard < 6) {
+    while ((y < end.year || (y === end.year && m <= end.month)) && guard < 36) {
       found.add(`${y}-${String(m).padStart(2, "0")}`);
       m += 1;
       if (m > 12) {
@@ -549,7 +558,7 @@ export function requestedHistoricalMonths(message: string, now = new Date()): st
     }
   }
 
-  return [...found].sort().slice(0, 6);
+  return [...found].sort();
 }
 
 function monthRangeUtc(ym: string): { startIso: string; endIso: string; label: string } {
@@ -766,7 +775,21 @@ export async function loadMonthlyHistoricalSummaries(
   modelArchive?: MonthlyArchiveEntry[],
   now = new Date(),
 ): Promise<MonthlyArchiveEntry[]> {
-  const requested = requestedHistoricalMonths(message, now);
+  let requested = requestedHistoricalMonths(message, now);
+  const asksAllPeriods =
+    requested.length === 0 &&
+    /\b(?:semua\s+bulan|seluruh\s+bulan|semua\s+periode|sepanjang\s+waktu|keseluruhan|total\s+semua)\b/i.test(message) &&
+    /\b(?:omset|omzet|pendapatan|pemasukan|penjualan|konsumsi|terjual|rekap|laporan|analisis)\b/i.test(message);
+  if (asksAllPeriods) {
+    const activeMonths = await sql<Array<{ ym: string }>>`
+      SELECT DISTINCT to_char(sl.created_at AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM') AS ym
+      FROM stock_logs sl
+      JOIN products pr ON pr.id = sl.product_id
+      WHERE pr.name IN ('Seblak Jadul Instan', 'Basreng Daun Jeruk', 'Makaroni Daun Jeruk', 'Keripik Pisang Rasa Coklat')
+      ORDER BY 1 ASC
+    `;
+    requested = activeMonths.map((row) => String(row.ym)).filter(Boolean);
+  }
   if (!requested.length) return [];
   const currentYm = wibYmdFormatter.format(now).slice(0, 7);
   const archiveMap = new Map<string, MonthlyArchiveEntry>();

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Dialog } from 'radix-ui'
 import {
   ArrowUp,
@@ -29,11 +29,20 @@ import {
   type AssistantAiStatus,
   type AssistantQuotaStatus,
   type LlmModelCatalog,
+  type MitraAssistantReply,
   type MitraChatHistoryItem,
   type MitraChatSession,
   type MitraStockVisualization,
   type MitraTour,
 } from '@/lib/api/assistant'
+import {
+  getInflightChat,
+  getInflightSessionIds,
+  runInflightChat,
+  subscribeInflightChat,
+  subscribeInflightEvents,
+  type InflightChatEntry,
+} from '@/lib/chat-inflight-store'
 import { AiStatusBadge } from '@/components/inventory/ai-status-badge'
 import { ChatModelSelector, formatModelChoiceBadge } from '@/components/inventory/chat-model-selector'
 import { ChatQuotaBar } from '@/components/inventory/chat-quota-bar'
@@ -111,7 +120,12 @@ export function MitraChatRoom({
     setDraft(suggestedDraft)
     onDraftConsumed?.()
   }, [suggestedDraft, onDraftConsumed])
-  const [pendingSessionIds, setPendingSessionIds] = useState<Set<string>>(() => new Set())
+  const [pendingSessionIds, setPendingSessionIds] = useState<Set<string>>(() =>
+    getInflightSessionIds('mitra'),
+  )
+  const [inflight, setInflight] = useState<InflightChatEntry | null>(() =>
+    getInflightChat('mitra', sessionId),
+  )
   const [ending, setEnding] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -170,7 +184,11 @@ export function MitraChatRoom({
 
   const active = sessionId ? sessions.find((item) => item.session_id === sessionId) : undefined
   const closed = active?.is_closed ?? false
-  const busy = sessionId ? pendingSessionIds.has(sessionId) : pendingSessionIds.size > 0 && justCreatedSessionIdRef.current !== null
+  const busy =
+    Boolean(inflight) ||
+    (sessionId
+      ? pendingSessionIds.has(sessionId)
+      : pendingSessionIds.size > 0 && justCreatedSessionIdRef.current !== null)
   const quotaExhausted = Boolean(
     quota &&
       quota.remaining <= 0 &&
@@ -351,8 +369,121 @@ export function MitraChatRoom({
   }, [sessionId])
 
   useEffect(() => {
+    const sync = () => {
+      setInflight(getInflightChat('mitra', sessionId))
+      setPendingSessionIds(getInflightSessionIds('mitra'))
+    }
+    sync()
+    return subscribeInflightChat(sync)
+  }, [sessionId])
+
+  useEffect(() => {
+    return subscribeInflightEvents((event) => {
+      if (event.scope !== 'mitra') return
+      if (event.type === 'success') {
+        const result = event.result as MitraAssistantReply
+        if (result.quota) {
+          setQuota(result.quota)
+        }
+        if (result.aiStatus) {
+          setAiStatus(result.aiStatus)
+        }
+        const hasSessionInList = sessions.some((item) => item.session_id === event.sessionId)
+        if (hasSessionInList) {
+          const nowIso = new Date().toISOString()
+          setSessions((current) => {
+            const updated = current.map((item) =>
+              item.session_id === event.sessionId
+                ? {
+                    ...item,
+                    last_at: nowIso,
+                    message_count: item.message_count + 1,
+                    title: item.title ?? event.userMessage.text,
+                  }
+                : item,
+            )
+            return updated.sort((a, b) => b.last_at.localeCompare(a.last_at))
+          })
+        } else {
+          void refreshSessions()
+        }
+
+        if (activeSessionIdRef.current === event.sessionId) {
+          setMessages((current) => {
+            if (current.some((item) => item.id === result.interactionId)) return current
+            const hasUserMessage = current.some(
+              (item) =>
+                item.id === event.userMessage.id ||
+                (item.author === 'mitra' && item.text === event.userMessage.text),
+            )
+            const base = hasUserMessage
+              ? current
+              : [
+                  ...current,
+                  {
+                    id: event.userMessage.id,
+                    author: 'mitra' as const,
+                    text: event.userMessage.text,
+                    time: event.userMessage.time,
+                  },
+                ]
+            const next: Message[] = [
+              ...base,
+              {
+                id: result.interactionId,
+                author: 'assistant',
+                text: result.reply,
+                tour: result.suggestedTour,
+                tourLabel: result.tourLabel,
+                visualization: result.visualization,
+                time: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
+              },
+            ]
+            sessionCacheRef.current.set(event.sessionId, { messages: next, summary })
+            return next
+          })
+          textareaRef.current?.focus()
+        }
+        return
+      }
+
+      if (event.error instanceof AssistantQuotaError && event.error.quota) {
+        setQuota(event.error.quota)
+      }
+      if (activeSessionIdRef.current === event.sessionId) {
+        setMessages((current) => current.filter((item) => item.id !== event.userMessage.id))
+        setError(
+          event.error instanceof Error ? event.error.message : 'Pesan belum terkirim. Coba lagi.',
+        )
+        textareaRef.current?.focus()
+      }
+    })
+  }, [sessions, summary])
+
+  const displayMessages = useMemo(() => {
+    if (!inflight) return messages
+    const alreadyPresent = messages.some(
+      (item) =>
+        item.id === inflight.userMessage.id ||
+        (item.author === 'mitra' &&
+          item.text === inflight.userMessage.text &&
+          messages[messages.length - 1]?.id === item.id),
+    )
+    if (alreadyPresent) return messages
+    return [
+      ...messages,
+      {
+        id: inflight.userMessage.id,
+        author: 'mitra' as const,
+        text: inflight.userMessage.text,
+        time: inflight.userMessage.time,
+      },
+    ]
+  }, [messages, inflight])
+
+  useEffect(() => {
     feedRef.current?.scrollTo({ top: feedRef.current.scrollHeight, behavior: 'smooth' })
-  }, [busy, ending, messages.length])
+  }, [busy, ending, displayMessages.length])
 
   async function send(textToSend?: string) {
     const message = (textToSend ?? draft).trim()
@@ -373,65 +504,15 @@ export function MitraChatRoom({
       ...current,
       { id: optimisticId, author: 'mitra', text: message, time: nowTime },
     ])
-    setPendingSessionIds((current) => new Set(current).add(requestSessionId))
 
-    try {
-      const result = await askMitraAssistant(message, requestSessionId, modelChoice)
-      if (result.quota) {
-        setQuota(result.quota)
-      }
-      if (result.aiStatus) {
-        setAiStatus(result.aiStatus)
-      }
-      if (activeSessionIdRef.current === requestSessionId) {
-        setMessages((current) => {
-          if (current.some((item) => item.id === result.interactionId)) return current
-          const next: Message[] = [
-            ...current,
-            {
-              id: result.interactionId,
-              author: 'assistant',
-              text: result.reply,
-              tour: result.suggestedTour,
-              tourLabel: result.tourLabel,
-              visualization: result.visualization,
-              time: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
-            },
-          ]
-          sessionCacheRef.current.set(requestSessionId, { messages: next, summary })
-          return next
-        })
-      }
-      const hasSessionInList = sessions.some((item) => item.session_id === requestSessionId)
-      if (hasSessionInList) {
-        const nowIso = new Date().toISOString()
-        setSessions((current) => {
-          const updated = current.map((item) =>
-            item.session_id === requestSessionId
-              ? { ...item, last_at: nowIso, message_count: item.message_count + 1, title: item.title ?? message }
-              : item,
-          )
-          return updated.sort((a, b) => b.last_at.localeCompare(a.last_at))
-        })
-      } else {
-        void refreshSessions()
-      }
-    } catch (reason) {
-      if (reason instanceof AssistantQuotaError && reason.quota) {
-        setQuota(reason.quota)
-      }
-      if (activeSessionIdRef.current === requestSessionId) {
-        setMessages((current) => current.filter((item) => item.id !== optimisticId))
-        setError(reason instanceof Error ? reason.message : 'Pesan belum terkirim. Coba lagi.')
-      }
-    } finally {
-      setPendingSessionIds((current) => {
-        const next = new Set(current)
-        next.delete(requestSessionId)
-        return next
-      })
-      if (activeSessionIdRef.current === requestSessionId) textareaRef.current?.focus()
-    }
+    void runInflightChat({
+      scope: 'mitra',
+      sessionId: requestSessionId,
+      userMessage: { id: optimisticId, text: message, time: nowTime },
+      execute: (onStatus) => askMitraAssistant(message, requestSessionId, modelChoice, onStatus),
+    }).catch(() => {
+      // Error ditangani terpusat di subscribeInflightEvents agar tetap aman saat komponen unmount
+    })
   }
 
   async function closeSession() {
@@ -865,7 +946,7 @@ export function MitraChatRoom({
           ) : null}
 
           {/* State Sesi Kosong Mitra: Terpusat & Lega di Mobile maupun Desktop */}
-          {!loading && messages.length === 0 && !closed ? (
+          {!loading && displayMessages.length === 0 && !closed ? (
             <div className="mx-auto flex min-h-[46dvh] max-w-2xl flex-col items-center justify-center py-6 text-center sm:min-h-[52vh] sm:py-12">
               <div className="mb-6">
                 <h2 className="font-display text-2xl font-bold tracking-tight text-ink-950 sm:text-3xl">
@@ -890,7 +971,7 @@ export function MitraChatRoom({
           ) : null}
 
           {/* Bubble Percakapan */}
-          {messages.map((item) => {
+          {displayMessages.map((item) => {
             const isUser = item.author === 'mitra'
             return (
               <div
@@ -965,7 +1046,7 @@ export function MitraChatRoom({
               </div>
               <div className="flex items-center gap-2 rounded-xl border border-line bg-surface/60 px-3.5 py-2 text-xs text-muted">
                 <Loader2 className="size-3.5 animate-spin text-ink-700" />
-                <span>Menyiapkan jawaban...</span>
+                <span>{inflight?.statusText || 'Menyiapkan jawaban...'}</span>
               </div>
             </div>
           ) : null}
