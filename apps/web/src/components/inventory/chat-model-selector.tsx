@@ -171,6 +171,38 @@ const SHORT_PROVIDER_NAME: Record<LlmProviderCatalogGroup['id'], string> = {
   openrouter: 'OpenRouter',
 }
 
+export interface ParsedOrchestratorChoice {
+  planId: string
+  execId: string
+}
+
+export function parseOrchestratorChoice(value: string): ParsedOrchestratorChoice | null {
+  if (!value.startsWith('orchestrator:')) return null
+  const [planId = '', execId = ''] = value.slice('orchestrator:'.length).split('|')
+  if (!planId || !execId) return null
+  return { planId, execId }
+}
+
+export function formatModelChoiceBadge(value: string): string | undefined {
+  if (value === 'auto:round_robin') return 'Round-Robin'
+  if (value === 'auto:orchestrator') return 'Orchestrator'
+  const orch = parseOrchestratorChoice(value)
+  if (orch) {
+    const shortId = (id: string) => {
+      const parts = id.startsWith('model:') ? id.slice(6).split(':') : [id]
+      const raw = parts.slice(1).join(':') || id
+      return (raw.split('/').pop() || raw).replace(/-instruct.*$/, '').replace(/:free$/, '')
+    }
+    return `Orchestrator (${shortId(orch.planId)} → ${shortId(orch.execId)})`
+  }
+  if (value.startsWith('model:')) {
+    const parts = value.slice(6).split(':')
+    const rawModel = parts.slice(1).join(':')
+    return rawModel.split('/').pop() || rawModel
+  }
+  return undefined
+}
+
 function compactLabel(option: LlmModelOption): string {
   if (option.id === 'auto:default') return 'Default'
   if (option.id === 'auto:round_robin') return 'Round-Robin'
@@ -231,22 +263,32 @@ export function ChatModelSelector({
 }) {
   const [open, setOpen] = useState(false)
   const [activeProviderId, setActiveProviderId] = useState<LlmProviderCatalogGroup['id'] | null>(null)
+  const [orchestratorOpen, setOrchestratorOpen] = useState(false)
+  const [orchestratorStep, setOrchestratorStep] = useState<'plan' | 'exec'>('plan')
+  const [draftPlanId, setDraftPlanId] = useState('')
+  const [draftExecId, setDraftExecId] = useState('')
   const [searchQuery, setSearchQuery] = useState('')
   const containerRef = useRef<HTMLDivElement>(null)
 
   const resolvedCatalog = catalog ?? FALLBACK_CATALOG
-  const allOptions = useMemo(
-    () => [
-      ...resolvedCatalog.modes,
-      ...resolvedCatalog.providers.flatMap((provider) => provider.models),
-    ],
+  const allModelOptions = useMemo(
+    () => resolvedCatalog.providers.flatMap((provider) => provider.models),
     [resolvedCatalog],
   )
-
-  const selected = useMemo(
-    () => allOptions.find((opt) => opt.id === value) ?? resolvedCatalog.modes[0],
-    [allOptions, resolvedCatalog.modes, value],
+  const allOptions = useMemo(
+    () => [...resolvedCatalog.modes, ...allModelOptions],
+    [resolvedCatalog.modes, allModelOptions],
   )
+
+  const parsedOrchestrator = useMemo(() => parseOrchestratorChoice(value), [value])
+  const isOrchestratorSelected = value === 'auto:orchestrator' || Boolean(parsedOrchestrator)
+
+  const selected = useMemo(() => {
+    if (isOrchestratorSelected) {
+      return resolvedCatalog.modes.find((m) => m.id === 'auto:orchestrator') ?? resolvedCatalog.modes[0]
+    }
+    return allOptions.find((opt) => opt.id === value) ?? resolvedCatalog.modes[0]
+  }, [allOptions, isOrchestratorSelected, resolvedCatalog.modes, value])
 
   const activeProvider = useMemo(
     () => resolvedCatalog.providers.find((p) => p.id === activeProviderId) ?? null,
@@ -264,9 +306,56 @@ export function ChatModelSelector({
     )
   }, [activeProvider, searchQuery])
 
+  const filteredOrchestratorGroups = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase()
+    return resolvedCatalog.providers
+      .map((provider) => ({
+        provider,
+        models: q
+          ? provider.models.filter(
+              (m) =>
+                m.label.toLowerCase().includes(q) ||
+                (m.model?.toLowerCase().includes(q) ?? false) ||
+                SHORT_PROVIDER_NAME[provider.id].toLowerCase().includes(q),
+            )
+          : provider.models,
+      }))
+      .filter((entry) => entry.models.length > 0)
+  }, [resolvedCatalog.providers, searchQuery])
+
+  const draftPlanOption = useMemo(
+    () => allModelOptions.find((m) => m.id === draftPlanId) ?? null,
+    [allModelOptions, draftPlanId],
+  )
+  const draftExecOption = useMemo(
+    () => allModelOptions.find((m) => m.id === draftExecId) ?? null,
+    [allModelOptions, draftExecId],
+  )
+
+  const triggerLabel = useMemo(() => {
+    if (parsedOrchestrator) {
+      const planOpt = allModelOptions.find((m) => m.id === parsedOrchestrator.planId)
+      const execOpt = allModelOptions.find((m) => m.id === parsedOrchestrator.execId)
+      const planText = planOpt ? shortModelDisplay(planOpt) : parsedOrchestrator.planId.split(':').pop() ?? 'Plan'
+      const execText = execOpt ? shortModelDisplay(execOpt) : parsedOrchestrator.execId.split(':').pop() ?? 'Exec'
+      return `Orchestrator · ${planText} → ${execText}`
+    }
+    return compactLabel(selected)
+  }, [allModelOptions, parsedOrchestrator, selected])
+
+  const triggerTitle = useMemo(() => {
+    if (parsedOrchestrator) {
+      const planOpt = allModelOptions.find((m) => m.id === parsedOrchestrator.planId)
+      const execOpt = allModelOptions.find((m) => m.id === parsedOrchestrator.execId)
+      return `Orchestrator — Plan: ${planOpt?.model ?? parsedOrchestrator.planId} · Eksekusi: ${execOpt?.model ?? parsedOrchestrator.execId}`
+    }
+    return selected.description
+  }, [allModelOptions, parsedOrchestrator, selected.description])
+
   useEffect(() => {
     if (!open) {
       setActiveProviderId(null)
+      setOrchestratorOpen(false)
       setSearchQuery('')
       return
     }
@@ -288,8 +377,41 @@ export function ChatModelSelector({
 
   function handleSelectProvider(id: LlmProviderCatalogGroup['id']) {
     setSearchQuery('')
+    setOrchestratorOpen(false)
     setActiveProviderId((prev) => (prev === id ? null : id))
   }
+
+  function handleOpenOrchestrator() {
+    setSearchQuery('')
+    setActiveProviderId(null)
+    if (orchestratorOpen) {
+      setOrchestratorOpen(false)
+      return
+    }
+    setDraftPlanId(parsedOrchestrator?.planId ?? '')
+    setDraftExecId(parsedOrchestrator?.execId ?? '')
+    setOrchestratorStep('plan')
+    setOrchestratorOpen(true)
+  }
+
+  function handlePickOrchestratorModel(modelId: string) {
+    if (orchestratorStep === 'plan') {
+      setDraftPlanId(modelId)
+      if (!draftExecId) {
+        setOrchestratorStep('exec')
+      }
+    } else {
+      setDraftExecId(modelId)
+    }
+  }
+
+  function handleConfirmOrchestrator() {
+    if (!draftPlanId || !draftExecId) return
+    onChange(`orchestrator:${draftPlanId}|${draftExecId}`)
+    setOpen(false)
+  }
+
+  const hasRightPanel = Boolean(activeProvider || orchestratorOpen)
 
   return (
     <div ref={containerRef} className="relative inline-block">
@@ -299,11 +421,11 @@ export function ChatModelSelector({
         disabled={disabled}
         aria-haspopup="dialog"
         aria-expanded={open}
-        title={selected.description}
+        title={triggerTitle}
         className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-line bg-paper px-2.5 py-1 text-xs font-medium text-ink-800 transition-colors hover:bg-ink-100/70 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-8"
       >
         {selected.provider ? <ProviderIcon id={selected.provider} /> : <ModeIcon mode={selected.mode} />}
-        <span className="max-w-[175px] truncate sm:max-w-[220px]">{compactLabel(selected)}</span>
+        <span className="max-w-[195px] truncate sm:max-w-[270px]">{triggerLabel}</span>
         <ChevronDown
           className={`size-3.5 shrink-0 text-ink-500 transition-transform ${open ? 'rotate-180' : ''}`}
           aria-hidden="true"
@@ -321,7 +443,7 @@ export function ChatModelSelector({
           {/* Panel Kiri: Mode + Daftar Provider (Ringkas & Bersih) */}
           <div
             className={`w-[min(86vw,224px)] shrink-0 p-1.5 ${
-              activeProvider ? 'hidden sm:block sm:border-r sm:border-line' : 'block'
+              hasRightPanel ? 'hidden sm:block sm:border-r sm:border-line' : 'block'
             }`}
           >
             <div className="flex items-center justify-between px-2 py-1">
@@ -348,30 +470,56 @@ export function ChatModelSelector({
 
             <div className="space-y-0.5">
               {resolvedCatalog.modes.map((opt) => {
-                const isSelected = opt.id === selected.id
+                const isOrchMode = opt.id === 'auto:orchestrator'
+                const isSelected = isOrchMode ? isOrchestratorSelected : opt.id === selected.id
+                const isOrchActivePanel = isOrchMode && orchestratorOpen
                 const meta = SHORT_MODE_META[opt.id]
                 return (
                   <button
                     key={opt.id}
                     type="button"
                     title={opt.description}
+                    aria-expanded={isOrchMode ? orchestratorOpen : undefined}
                     onClick={() => {
-                      onChange(opt.id)
-                      setOpen(false)
+                      if (isOrchMode) {
+                        handleOpenOrchestrator()
+                      } else {
+                        onChange(opt.id)
+                        setOpen(false)
+                      }
                     }}
                     className={`flex min-h-10 w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left transition-colors sm:min-h-8 ${
-                      isSelected ? 'bg-ink-900/6 font-semibold text-ink-950' : 'text-ink-800 hover:bg-paper'
+                      isOrchActivePanel
+                        ? 'bg-ink-900 text-white'
+                        : isSelected
+                          ? 'bg-ink-900/6 font-semibold text-ink-950'
+                          : 'text-ink-800 hover:bg-paper'
                     }`}
                   >
                     <span className="flex min-w-0 items-center gap-2">
-                      <ModeIcon mode={opt.mode} />
+                      <span className={isOrchActivePanel ? '[&_svg]:text-white' : ''}>
+                        <ModeIcon mode={opt.mode} />
+                      </span>
                       <span className="truncate text-xs">{meta?.title ?? opt.label}</span>
                     </span>
                     <span className="flex shrink-0 items-center gap-1.5">
                       {meta?.tag ? (
-                        <span className="text-[10px] font-normal text-muted">{meta.tag}</span>
+                        <span
+                          className={`text-[10px] font-normal ${
+                            isOrchActivePanel ? 'text-white/80' : 'text-muted'
+                          }`}
+                        >
+                          {meta.tag}
+                        </span>
                       ) : null}
-                      {isSelected ? <Check className="size-3.5 text-ok-fg" aria-hidden="true" /> : null}
+                      {isOrchMode ? (
+                        <ChevronRight
+                          className={`size-3.5 ${isOrchActivePanel ? 'text-white' : 'text-ink-400'}`}
+                          aria-hidden="true"
+                        />
+                      ) : isSelected ? (
+                        <Check className="size-3.5 text-ok-fg" aria-hidden="true" />
+                      ) : null}
                     </span>
                   </button>
                 )
@@ -456,8 +604,174 @@ export function ChatModelSelector({
             </div>
           </div>
 
-          {/* Panel Kanan (Ke Samping): Detail Model Provider Terpilih */}
-          {activeProvider ? (
+          {/* Panel Kanan (Ke Samping): Konfigurasi Orchestrator (Pilih Model Plan & Eksekusi) */}
+          {orchestratorOpen ? (
+            <div className="flex w-[min(88vw,310px)] max-h-[390px] flex-col p-2">
+              <div className="flex items-center justify-between gap-1.5 px-1 pb-1.5">
+                <div className="flex min-w-0 items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setOrchestratorOpen(false)}
+                    aria-label="Kembali ke daftar mode"
+                    className="grid size-7 shrink-0 place-items-center rounded-md text-ink-600 hover:bg-paper sm:hidden"
+                  >
+                    <ArrowLeft className="size-3.5" aria-hidden="true" />
+                  </button>
+                  <Layers className="size-3.5 shrink-0 text-ink-700" aria-hidden="true" />
+                  <span className="truncate text-xs font-semibold text-ink-950">
+                    Pilih Model Plan &amp; Eksekusi
+                  </span>
+                </div>
+                <span className="shrink-0 text-[10px] text-muted tabular-nums">
+                  {allModelOptions.length} model
+                </span>
+              </div>
+
+              {/* 2 Slot Pilihan: 1. Plan & 2. Eksekusi */}
+              <div className="mb-2 grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setOrchestratorStep('plan')}
+                  className={`flex min-h-11 flex-col items-start justify-center rounded-lg border px-2 py-1.5 text-left transition-colors ${
+                    orchestratorStep === 'plan'
+                      ? 'border-ink-900 bg-ink-900 text-white'
+                      : draftPlanOption
+                        ? 'border-line bg-paper text-ink-900 hover:border-ink-400'
+                        : 'border-dashed border-line bg-surface text-ink-700 hover:bg-paper'
+                  }`}
+                >
+                  <span
+                    className={`text-[10px] font-semibold uppercase tracking-wide ${
+                      orchestratorStep === 'plan' ? 'text-white/75' : 'text-muted'
+                    }`}
+                  >
+                    1. Model Plan
+                  </span>
+                  <span className="mt-0.5 w-full truncate text-[11px] font-medium">
+                    {draftPlanOption ? shortModelDisplay(draftPlanOption) : 'Belum dipilih'}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setOrchestratorStep('exec')}
+                  className={`flex min-h-11 flex-col items-start justify-center rounded-lg border px-2 py-1.5 text-left transition-colors ${
+                    orchestratorStep === 'exec'
+                      ? 'border-ink-900 bg-ink-900 text-white'
+                      : draftExecOption
+                        ? 'border-line bg-paper text-ink-900 hover:border-ink-400'
+                        : 'border-dashed border-line bg-surface text-ink-700 hover:bg-paper'
+                  }`}
+                >
+                  <span
+                    className={`text-[10px] font-semibold uppercase tracking-wide ${
+                      orchestratorStep === 'exec' ? 'text-white/75' : 'text-muted'
+                    }`}
+                  >
+                    2. Model Eksekusi
+                  </span>
+                  <span className="mt-0.5 w-full truncate text-[11px] font-medium">
+                    {draftExecOption ? shortModelDisplay(draftExecOption) : 'Belum dipilih'}
+                  </span>
+                </button>
+              </div>
+
+              <div className="relative mb-1.5">
+                <Search
+                  className="pointer-events-none absolute left-2.5 top-1/2 size-3 -translate-y-1/2 text-ink-400"
+                  aria-hidden="true"
+                />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder={`Cari model untuk ${orchestratorStep === 'plan' ? 'Plan' : 'Eksekusi'}...`}
+                  className="min-h-8 w-full rounded-md border border-line bg-paper pl-7 pr-2 text-base text-ink-900 placeholder:text-ink-400 focus:border-ink-700 focus:outline-hidden sm:text-xs"
+                />
+              </div>
+
+              <div className="min-h-0 flex-1 space-y-2 overflow-y-auto pr-0.5">
+                {filteredOrchestratorGroups.length === 0 ? (
+                  <p className="px-2 py-6 text-center text-xs text-muted">
+                    Model tidak ditemukan
+                  </p>
+                ) : (
+                  filteredOrchestratorGroups.map(({ provider, models }) => (
+                    <div key={provider.id} className="space-y-0.5">
+                      <div className="flex items-center justify-between px-1.5 pt-1 text-[10px] font-semibold uppercase tracking-wider text-muted">
+                        <span className="inline-flex items-center gap-1">
+                          <ProviderIcon id={provider.id} />
+                          {SHORT_PROVIDER_NAME[provider.id]}
+                        </span>
+                        {provider.id === 'tunnel' && tunnelStatus ? (
+                          <span
+                            className={
+                              tunnelStatus.active ? 'text-[var(--color-ok-fg)]' : 'text-[var(--color-crit-fg)]'
+                            }
+                          >
+                            {tunnelStatus.active ? 'Aktif' : 'Offline'}
+                          </span>
+                        ) : null}
+                      </div>
+                      {models.map((opt) => {
+                        const isPickedPlan = opt.id === draftPlanId
+                        const isPickedExec = opt.id === draftExecId
+                        const isActiveChoice =
+                          (orchestratorStep === 'plan' && isPickedPlan) ||
+                          (orchestratorStep === 'exec' && isPickedExec)
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            title={opt.model || opt.description}
+                            onClick={() => handlePickOrchestratorModel(opt.id)}
+                            className={`flex min-h-9 w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left transition-colors sm:min-h-8 ${
+                              isActiveChoice
+                                ? 'bg-ink-900/8 font-semibold text-ink-950'
+                                : 'text-ink-800 hover:bg-paper'
+                            }`}
+                          >
+                            <span className="truncate text-xs">{shortModelDisplay(opt)}</span>
+                            <span className="flex shrink-0 items-center gap-1">
+                              {isPickedPlan ? (
+                                <span className="rounded bg-ink-900 px-1.5 py-0.5 text-[9px] font-semibold text-white">
+                                  Plan
+                                </span>
+                              ) : null}
+                              {isPickedExec ? (
+                                <span className="rounded bg-[var(--color-ok-bg)] px-1.5 py-0.5 text-[9px] font-semibold text-[var(--color-ok-fg)]">
+                                  Exec
+                                </span>
+                              ) : null}
+                            </span>
+                          </button>
+                        )
+                      })}
+                    </div>
+                  ))
+                )}
+              </div>
+
+              <div className="mt-2 border-t border-line pt-2">
+                <button
+                  type="button"
+                  disabled={!draftPlanId || !draftExecId}
+                  onClick={handleConfirmOrchestrator}
+                  className="flex min-h-10 w-full items-center justify-center gap-1.5 rounded-lg bg-ink-900 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-ink-800 active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-ink-200 disabled:text-ink-500 sm:min-h-8"
+                >
+                  {draftPlanId && draftExecId ? (
+                    <>
+                      <Check className="size-3.5" aria-hidden="true" />
+                      Gunakan Orchestrator
+                    </>
+                  ) : !draftPlanId ? (
+                    'Pilih Model Plan dulu'
+                  ) : (
+                    'Pilih Model Eksekusi dulu'
+                  )}
+                </button>
+              </div>
+            </div>
+          ) : activeProvider ? (
             <div className="flex w-[min(86vw,268px)] max-h-[320px] flex-col p-1.5">
               <div className="flex items-center justify-between gap-1.5 px-1.5 pb-1.5">
                 <div className="flex min-w-0 items-center gap-1.5">

@@ -168,6 +168,11 @@ Before starting, ask the user when antislop applies: during the work, or after i
 
 ### Catatan Perubahan Harian (Daily Changelog)
 
+#### 2026-12-05
+- **Pemilih Model Plan & Eksekusi Kustom pada Mode Orchestrator Chat AI (`apps/api/src/modules/assistant/llm-client.ts`, `apps/api/src/modules/assistant/index.ts`, `apps/api/src/modules/assistant/llm-client.test.ts`, `apps/web/src/components/inventory/chat-model-selector.tsx`, `apps/web/src/components/inventory/admin-chat-room.tsx`, `apps/web/src/components/inventory/mitra-chat-room.tsx`)**:
+  - Memperluas format `model_choice` (`orchestrator:<planModelId>|<execModelId>`, batas panjang 320 karakter) serta `parseModelChoice()` dan `generateLlmReply()` agar tahap Planner dan Executor mengeksekusi tepat pada provider & model yang dipilih pengguna (tetap mendukung fallback otomatis).
+  - Memperbarui `ChatModelSelector` agar saat pengguna (Mitra maupun Admin) memilih mode **Orchestrator**, panel konfigurasi terbuka untuk memilih **1. Model Plan** dan **2. Model Eksekusi** dari seluruh model terdaftar lintas provider (Daisuki AI, Cloudflare AI, OpenRouter) lengkap dengan pencarian sebelum mengaktifkan mode Orchestrator.
+
 #### 2026-12-04
 - **Indikator Hari Berjalan pada Ringkasan & Riwayat Penjualan Mingguan Admin (`apps/api/src/modules/orders/index.ts`, `apps/web/src/lib/api/orders.ts`, `apps/web/src/lib/week-progress.ts`, `apps/web/src/lib/week-progress.test.ts`, `apps/web/src/routes/admin.tsx`)**:
   - Menambahkan `today_day` (WIB) ke respons `GET /orders/finance/summary` serta helper `getWeekProgressInfo()` (beserta 3 unit test) untuk menghitung progres hari berjalan di dalam pekan aktif (mis. `Hari ke-4 dari 7` dan rentang berjalan `1–4 Desember 2026` di dalam periode `1–7`).

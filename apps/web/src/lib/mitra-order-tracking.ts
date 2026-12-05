@@ -73,6 +73,10 @@ export function pickDefaultOrderStatusFilter(
     }
   }
 
+  if (orders.every((order) => order.status === 'selesai')) {
+    return 'semua'
+  }
+
   const latest = orders[0]
   if (isTrackableOrderFilter(latest.status)) {
     return latest.status

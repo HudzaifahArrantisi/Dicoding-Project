@@ -533,3 +533,55 @@ test("mode Default Model selalu memakai provider utama dan getAvailableModelCata
     { workersAi: mockAi },
   );
 });
+
+test("mode orchestrator dengan pilihan model Plan dan Eksekusi spesifik memanggil kedua model sesuai pilihan", async () => {
+  process.env.LLM_ENABLED = "true";
+  process.env.LLM_API_KEY = "tunnel-key";
+  process.env.LLM_BASE_URL = "https://tunnel-orch.test/v1";
+  process.env.LLM_TUNNEL_URL = "";
+  process.env.LLM_MODEL = "glyph-cluster:free";
+  process.env.OPENROUTER_API_KEY = "or-key";
+  process.env.OPENROUTER_BASE_URL = "https://openrouter-orch.test/api/v1";
+  process.env.OPENROUTER_MODEL = "openrouter/free";
+  process.env.CF_AI_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
+
+  const calls: Array<{ provider: string; model: string }> = [];
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    const body = JSON.parse(String(init?.body)) as { model: string };
+    const provider = url.includes("openrouter-orch.test") ? "openrouter" : "tunnel";
+    calls.push({ provider, model: body.model });
+    return new Response(
+      JSON.stringify({ choices: [{ message: { content: `${provider}:${body.model}` } }] }),
+      { status: 200 },
+    );
+  }) as typeof fetch;
+
+  const mockAi = {
+    async run(model: string) {
+      calls.push({ provider: "cloudflare_ai", model });
+      return { response: `cf:${model}` };
+    },
+  };
+
+  await withRequestDatabase(
+    async () => {
+      const reply = await generateLlmReply({
+        systemPrompt: "KONTEKS_SISTEM",
+        userMessage: "Buat ringkasan stok cabang",
+        modelChoice:
+          "orchestrator:model:openrouter:meta-llama/llama-3.3-70b-instruct:free|model:cloudflare_ai:@cf/aisingapore/gemma-sea-lion-v4-27b-it",
+      });
+      expect(reply).toBe("cf:@cf/aisingapore/gemma-sea-lion-v4-27b-it");
+      expect(calls).toEqual([
+        { provider: "openrouter", model: "meta-llama/llama-3.3-70b-instruct:free" },
+        { provider: "cloudflare_ai", model: "@cf/aisingapore/gemma-sea-lion-v4-27b-it" },
+      ]);
+      expect(getLastLlmProvider()?.contributors).toEqual([
+        { provider: "openrouter", model: "meta-llama/llama-3.3-70b-instruct:free", role: "planner" },
+        { provider: "cloudflare_ai", model: "@cf/aisingapore/gemma-sea-lion-v4-27b-it", role: "executor" },
+      ]);
+    },
+    { workersAi: mockAi },
+  );
+});

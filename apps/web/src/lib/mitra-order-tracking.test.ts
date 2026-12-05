@@ -29,7 +29,7 @@ describe('pickDefaultOrderStatusFilter', () => {
     expect(pickDefaultOrderStatusFilter(orders)).toBe('dalam_pengiriman')
   })
 
-  test('falls back to latest completed or rejected order when no order is active', () => {
+  test('returns semua when all orders are already selesai, or ditolak if latest is ditolak', () => {
     expect(
       pickDefaultOrderStatusFilter([
         { id: '1', order_no: 'PO-001', status: 'ditolak' },
@@ -40,8 +40,9 @@ describe('pickDefaultOrderStatusFilter', () => {
     expect(
       pickDefaultOrderStatusFilter([
         { id: '1', order_no: 'PO-001', status: 'selesai' },
+        { id: '2', order_no: 'PO-002', status: 'selesai' },
       ]),
-    ).toBe('selesai')
+    ).toBe('semua')
   })
 
   test('returns semua if latest order is dibatalkan', () => {

@@ -495,7 +495,7 @@ export const assistantModule = new Elysia({ prefix: "/assistant" })
       releaseInFlightChatLock(user.userId);
     }
   },
-  { body: t.Object({ message: t.String({ minLength: 1, maxLength: 500 }), session_id: t.String({ format: "uuid" }), model_choice: t.Optional(t.String({ maxLength: 160 })) }, { additionalProperties: false }) },
+  { body: t.Object({ message: t.String({ minLength: 1, maxLength: 500 }), session_id: t.String({ format: "uuid" }), model_choice: t.Optional(t.String({ maxLength: 320 })) }, { additionalProperties: false }) },
 ).patch(
   "/mitra/chat/:id/feedback",
   async ({ headers, params, body, set }) => {
@@ -975,7 +975,7 @@ export const assistantModule = new Elysia({ prefix: "/assistant" })
       releaseInFlightChatLock(user.userId);
     }
   },
-  { body: t.Object({ message: t.String({ minLength: 1, maxLength: 500 }), session_id: t.String({ format: "uuid" }), model_choice: t.Optional(t.String({ maxLength: 160 })) }, { additionalProperties: false }) },
+  { body: t.Object({ message: t.String({ minLength: 1, maxLength: 500 }), session_id: t.String({ format: "uuid" }), model_choice: t.Optional(t.String({ maxLength: 320 })) }, { additionalProperties: false }) },
 ).patch(
   "/admin/chat/:id/feedback",
   async ({ headers, params, body, set }) => {

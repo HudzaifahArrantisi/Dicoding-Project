@@ -834,7 +834,13 @@ export async function checkLlmHealth(
   modelChoice?: string,
 ): Promise<AssistantAiStatus> {
   const choice = parseModelChoice(modelChoice);
-  const hasExplicitChoice = choice.kind === "provider";
+  const explicitTarget =
+    choice.kind === "provider"
+      ? choice
+      : choice.kind === "orchestrator"
+        ? (choice.executor ?? choice.planner)
+        : undefined;
+  const hasExplicitChoice = Boolean(explicitTarget);
   if (!force && !hasExplicitChoice && lastHealthSnapshot && Date.now() < lastHealthSnapshot.expiresAt) {
     return lastHealthSnapshot.status;
   }
@@ -845,14 +851,13 @@ export async function checkLlmHealth(
   }
 
   const activeProviders = providers.map((p) => p.id);
-  const targetProviders =
-    choice.kind === "provider"
-      ? prioritizeProviders(providers, choice.provider)
-      : providers;
+  const targetProviders = explicitTarget
+    ? prioritizeProviders(providers, explicitTarget.provider)
+    : providers;
 
   // Jika user sedang menguji provider non-tunnel (mis. OpenRouter / CF AI), tetap cek status Tunnel lokal secara paralel
   const tunnelHealthPromise =
-    choice.kind === "provider" && choice.provider !== "tunnel"
+    explicitTarget && explicitTarget.provider !== "tunnel"
       ? checkTunnelHealth(force, false)
       : null;
 
@@ -867,14 +872,14 @@ export async function checkLlmHealth(
     status: "error",
     latencyMs: 0,
     endpointHost: providerHost(targetProviders[0]),
-    modelName: (choice.kind === "provider" && choice.model) || primaryModelOf(targetProviders[0]),
+    modelName: explicitTarget?.model || primaryModelOf(targetProviders[0]),
     providerName: targetProviders[0].id,
   };
 
   for (const [idx, provider] of targetProviders.entries()) {
     const preferredModel =
-      choice.kind === "provider" && idx === 0 && provider.id === choice.provider
-        ? choice.model
+      explicitTarget && idx === 0 && provider.id === explicitTarget.provider
+        ? explicitTarget.model
         : undefined;
 
     if (provider.id === "tunnel") {
@@ -1196,11 +1201,36 @@ async function callWorkersAiBinding(params: {
   }
 }
 
+type ProviderModelTarget = { provider: LlmProviderId; model?: string };
+
 type ParsedModelChoice =
   | { kind: "default" }
   | { kind: "round_robin" }
-  | { kind: "orchestrator" }
+  | { kind: "orchestrator"; planner?: ProviderModelTarget; executor?: ProviderModelTarget }
   | { kind: "provider"; provider: LlmProviderId; model?: string };
+
+function parseProviderModelRef(raw: string): ProviderModelTarget | null {
+  const trimmed = raw.trim();
+  if (trimmed.startsWith("model:")) {
+    const rest = trimmed.slice(6);
+    const sep = rest.indexOf(":");
+    if (sep > 0) {
+      const provider = rest.slice(0, sep) as LlmProviderId;
+      const model = rest.slice(sep + 1).trim();
+      if (provider === "tunnel" || provider === "openrouter" || provider === "cloudflare_ai") {
+        return { provider, model: model || undefined };
+      }
+    }
+    return null;
+  }
+  if (trimmed.startsWith("provider:")) {
+    const provider = trimmed.slice(9).trim() as LlmProviderId;
+    if (provider === "tunnel" || provider === "openrouter" || provider === "cloudflare_ai") {
+      return { provider };
+    }
+  }
+  return null;
+}
 
 function parseModelChoice(choice?: string): ParsedModelChoice {
   const trimmed = choice?.trim();
@@ -1213,22 +1243,16 @@ function parseModelChoice(choice?: string): ParsedModelChoice {
   if (trimmed === "auto:orchestrator" || trimmed === "orchestrator") {
     return { kind: "orchestrator" };
   }
-  if (trimmed.startsWith("model:")) {
-    const rest = trimmed.slice(6);
-    const sep = rest.indexOf(":");
-    if (sep > 0) {
-      const provider = rest.slice(0, sep) as LlmProviderId;
-      const model = rest.slice(sep + 1).trim();
-      if (provider === "tunnel" || provider === "openrouter" || provider === "cloudflare_ai") {
-        return { kind: "provider", provider, model: model || undefined };
-      }
-    }
+  if (trimmed.startsWith("orchestrator:")) {
+    const payload = trimmed.slice("orchestrator:".length);
+    const [rawPlanner = "", rawExecutor = ""] = payload.split("|");
+    const planner = rawPlanner ? parseProviderModelRef(rawPlanner) ?? undefined : undefined;
+    const executor = rawExecutor ? parseProviderModelRef(rawExecutor) ?? undefined : undefined;
+    return { kind: "orchestrator", planner, executor };
   }
-  if (trimmed.startsWith("provider:")) {
-    const provider = trimmed.slice(9).trim() as LlmProviderId;
-    if (provider === "tunnel" || provider === "openrouter" || provider === "cloudflare_ai") {
-      return { kind: "provider", provider };
-    }
+  const direct = parseProviderModelRef(trimmed);
+  if (direct) {
+    return { kind: "provider", ...direct };
   }
   return { kind: "round_robin" };
 }
@@ -1525,12 +1549,14 @@ export async function generateLlmReply({
     const orchestratorStartedAt = Date.now();
     const plannerDeadline = Math.min(deadline, Date.now() + Math.max(8_000, Math.floor(timeout * 0.4)));
 
-    // Urutan prioritas Planner: Cloudflare AI / OpenRouter (cepat untuk menyusun plan) lalu Tunnel
-    const plannerOrder: LlmProviderConfig[] = [
-      ...providers.filter((p) => p.id === "cloudflare_ai"),
-      ...providers.filter((p) => p.id === "openrouter"),
-      ...providers.filter((p) => p.id === "tunnel"),
-    ];
+    // Urutan prioritas Planner: gunakan pilihan spesifik user jika ada, selain itu Cloudflare AI -> OpenRouter -> Tunnel
+    const plannerOrder: LlmProviderConfig[] = choice.planner
+      ? prioritizeProviders(providers, choice.planner.provider)
+      : [
+          ...providers.filter((p) => p.id === "cloudflare_ai"),
+          ...providers.filter((p) => p.id === "openrouter"),
+          ...providers.filter((p) => p.id === "tunnel"),
+        ];
 
     const plannerSystemPrompt = [
       "Anda adalah AI Planner untuk Daisuki Inventory.",
@@ -1542,7 +1568,11 @@ export async function generateLlmReply({
     ].join("\n");
 
     let planResult: Awaited<ReturnType<typeof invokeProvider>> = null;
-    for (const plannerProvider of plannerOrder) {
+    for (const [idx, plannerProvider] of plannerOrder.entries()) {
+      const preferredPlannerModel =
+        choice.planner && idx === 0 && plannerProvider.id === choice.planner.provider
+          ? choice.planner.model
+          : undefined;
       planResult = await invokeProvider({
         provider: plannerProvider,
         systemPrompt: plannerSystemPrompt,
@@ -1552,19 +1582,22 @@ export async function generateLlmReply({
         multiProvider,
         activeProviders,
         providerTimeoutDefault: Math.min(providerTimeoutDefault, 20_000),
+        preferredModel: preferredPlannerModel,
         routingMode: "orchestrator",
         recordStatus: false,
       });
       if (planResult) break;
     }
 
-    // Urutan prioritas Executor: usahakan memakai provider berbeda dari Planner (mis. Tunnel -> OpenRouter -> Cloudflare AI)
-    const executorOrder: LlmProviderConfig[] = planResult && providers.length > 1
-      ? [
-          ...providers.filter((p) => p.id !== planResult!.provider),
-          ...providers.filter((p) => p.id === planResult!.provider),
-        ]
-      : [...providers];
+    // Urutan prioritas Executor: gunakan pilihan spesifik user jika ada, selain itu usahakan provider berbeda dari Planner
+    const executorOrder: LlmProviderConfig[] = choice.executor
+      ? prioritizeProviders(providers, choice.executor.provider)
+      : planResult && providers.length > 1
+        ? [
+            ...providers.filter((p) => p.id !== planResult!.provider),
+            ...providers.filter((p) => p.id === planResult!.provider),
+          ]
+        : [...providers];
 
     const executorUserMessage = planResult
       ? [
@@ -1576,7 +1609,11 @@ export async function generateLlmReply({
         ].join("\n")
       : userMessage;
 
-    for (const executorProvider of executorOrder) {
+    for (const [idx, executorProvider] of executorOrder.entries()) {
+      const preferredExecutorModel =
+        choice.executor && idx === 0 && executorProvider.id === choice.executor.provider
+          ? choice.executor.model
+          : undefined;
       const execResult = await invokeProvider({
         provider: executorProvider,
         systemPrompt,
@@ -1586,6 +1623,7 @@ export async function generateLlmReply({
         multiProvider,
         activeProviders,
         providerTimeoutDefault,
+        preferredModel: preferredExecutorModel,
         routingMode: "orchestrator",
         recordStatus: false,
       });

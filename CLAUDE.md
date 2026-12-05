@@ -166,6 +166,9 @@ daisuki-inventory/
 
 ## Catatan Perubahan Harian (Daily Changelog)
 
+### 2026-12-05
+- **Pemilih Model Plan & Eksekusi Kustom pada Mode Orchestrator Chat AI (`llm-client.ts`, `assistant/index.ts`, `llm-client.test.ts`, `chat-model-selector.tsx`, `admin-chat-room.tsx`, `mitra-chat-room.tsx`)**: Memperluas `model_choice` (`orchestrator:<planModelId>|<execModelId>`) agar saat pengguna memilih mode **Orchestrator**, pengguna memilih **Model Plan** dan **Model Eksekusi** terlebih dahulu dari seluruh model terdaftar lintas provider (Daisuki AI, Cloudflare AI, OpenRouter).
+
 ### 2026-12-04
 - **Indikator Hari Berjalan pada Ringkasan & Riwayat Penjualan Mingguan Admin (`apps/api/src/modules/orders/index.ts`, `apps/web/src/lib/api/orders.ts`, `apps/web/src/lib/week-progress.ts`, `apps/web/src/lib/week-progress.test.ts`, `apps/web/src/routes/admin.tsx`)**: Menambahkan `today_day` (WIB) pada `GET /orders/finance/summary` dan helper `getWeekProgressInfo()` untuk menampilkan progres hari berjalan (mis. `Hari ke-4 dari 7`, `Berjalan 1–4 Desember 2026 (periode 1–7)`) pada kartu ringkasan mingguan dan modal **Riwayat penjualan mingguan** Admin.
 - **Pemilih Model AI Expandable per Provider + Metode Default, Round-Robin, & Orchestrator Plan+Eksekusi (`llm-client.ts`, `assistant/index.ts`, `apps/api/wrangler*.jsonc`, `apps/web/src/lib/api/assistant.ts`, `chat-model-selector.tsx`, `admin-chat-room.tsx`, `mitra-chat-room.tsx`, `mitra-ai-assistant.tsx`, `llm-client.test.ts`)**: Menambahkan endpoint `GET /assistant/{mitra,admin}/models` (`getAvailableModelCatalog`) untuk mengambil semua model `:free` live dari OpenRouter, model Tunnel lokal, dan katalog model free Cloudflare AI, serta mengupgrade `ChatModelSelector` dengan 3 metode (**Default Model**, **Round-Robin**, **Orchestrator Plan+Eksekusi**) dan tombol provider yang dapat diklik untuk memilih detail model spesifik.

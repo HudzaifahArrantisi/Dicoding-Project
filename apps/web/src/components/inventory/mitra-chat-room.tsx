@@ -36,7 +36,7 @@ import {
   type MitraTour,
 } from '@/lib/api/assistant'
 import { AiStatusBadge } from '@/components/inventory/ai-status-badge'
-import { ChatModelSelector } from '@/components/inventory/chat-model-selector'
+import { ChatModelSelector, formatModelChoiceBadge } from '@/components/inventory/chat-model-selector'
 import { ChatQuotaBar } from '@/components/inventory/chat-quota-bar'
 import { AssistantMessageText } from '@/components/inventory/mitra-ai-assistant'
 import { ChatToolChart } from '@/components/inventory/chat-tools'
@@ -145,16 +145,7 @@ export function MitraChatRoom({
     void refreshAiStatus(false, nextId)
   }
 
-  const selectedModelBadgeLabel = (() => {
-    if (modelChoice === 'auto:round_robin') return 'Round-Robin'
-    if (modelChoice === 'auto:orchestrator') return 'Orchestrator'
-    if (modelChoice.startsWith('model:')) {
-      const parts = modelChoice.slice(6).split(':')
-      const rawModel = parts.slice(1).join(':')
-      return rawModel.split('/').pop() || rawModel
-    }
-    return undefined
-  })()
+  const selectedModelBadgeLabel = formatModelChoiceBadge(modelChoice)
   const feedRef = useRef<HTMLDivElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const activeSessionIdRef = useRef(sessionId)
