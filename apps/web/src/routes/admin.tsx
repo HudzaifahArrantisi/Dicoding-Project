@@ -3487,16 +3487,21 @@ function AdminDashboard() {
                   onClick={() => setWeeklyHistoryOpen(true)}
                   className="group min-w-0 cursor-pointer rounded-xl border border-line bg-surface shadow-xs p-4 text-left transition-colors hover:border-[#E04F33]/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900 sm:p-5"
                 >
-                  <p className="text-xs font-semibold uppercase tracking-wide text-muted sm:text-sm">Estimasi penjualan hari ini (WIB)</p>
-                  <strong className="num mt-3 block break-words font-display text-3xl font-bold leading-tight tabular-nums text-ink-900 sm:text-4xl">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-muted">Penjualan hari ini</p>
+                    <span className="text-[11px] font-medium text-muted">WIB</span>
+                  </div>
+                  <strong className="num mt-2.5 block break-words font-display text-2xl font-bold leading-tight tabular-nums text-ink-900 sm:text-4xl">
                     {Number(finance.data.sales_estimate_today).toLocaleString('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 })}
                   </strong>
-                  <span className="mt-2 block text-xs font-medium tabular-nums text-muted">
-                    {finance.data.stock_outflow_units_today.toLocaleString('id-ID')} pcs keluar hari ini
-                  </span>
-                  <span className="mt-3 inline-flex items-center gap-1 text-[11px] font-semibold text-[#E04F33]">
-                    Lihat riwayat mingguan <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
-                  </span>
+                  <div className="mt-2.5 flex items-center justify-between gap-2 text-xs">
+                    <span className="font-medium tabular-nums text-muted">
+                      {finance.data.stock_outflow_units_today.toLocaleString('id-ID')} pcs keluar
+                    </span>
+                    <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-semibold text-[#E04F33]">
+                      Riwayat <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+                    </span>
+                  </div>
                 </button>
                 <button
                   type="button"
@@ -3511,26 +3516,32 @@ function AdminDashboard() {
                     )
                     return (
                       <>
-                        <p className="text-xs font-semibold uppercase tracking-wide text-muted sm:text-sm">
-                          Estimasi penjualan minggu ini (Minggu {finance.data.current_week} · {weekProgress.dayProgressLabel})
-                        </p>
-                        <strong className="num mt-3 block break-words font-display text-3xl font-bold leading-tight tabular-nums text-ink-900 sm:text-4xl">
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="truncate text-xs font-semibold uppercase tracking-wide text-muted">
+                            Minggu {finance.data.current_week}
+                          </p>
+                          <span className="shrink-0 rounded-full bg-ink-900 px-2 py-0.5 text-[10px] font-semibold tabular-nums text-white">
+                            Hari {weekProgress.dayInWeek}/{weekProgress.totalDays}
+                          </span>
+                        </div>
+                        <strong className="num mt-2.5 block break-words font-display text-2xl font-bold leading-tight tabular-nums text-ink-900 sm:text-4xl">
                           {Number(finance.data.sales_estimate_current_week).toLocaleString('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 })}
                         </strong>
-                        <span className="mt-2 block text-xs font-medium tabular-nums text-muted">
-                          {finance.data.stock_outflow_units_current_week.toLocaleString('id-ID')} pcs keluar · Berjalan {weekProgress.elapsedRangeLabel} {finance.data.current_month_label} (periode {weekProgress.startDay}–{weekProgress.endDay})
-                        </span>
+                        <div className="mt-2.5 flex items-center justify-between gap-2 text-xs">
+                          <span className="truncate font-medium tabular-nums text-muted">
+                            {finance.data.stock_outflow_units_current_week.toLocaleString('id-ID')} pcs · Tgl {weekProgress.elapsedRangeLabel}
+                          </span>
+                          <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-semibold text-[#E04F33]">
+                            Riwayat <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+                          </span>
+                        </div>
                       </>
                     )
                   })()}
-                  <span className="mt-3 inline-flex items-center gap-1 text-[11px] font-semibold text-[#E04F33]">
-                    Lihat riwayat mingguan <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
-                  </span>
                 </button>
               </div>
-              <div className="flex flex-col gap-1 rounded-xl border border-line bg-surface shadow-xs px-4 py-3 text-xs text-muted sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-                <span>Estimasi 30 hari <strong className="num ml-1 font-semibold tabular-nums text-ink-900">{Number(finance.data.sales_estimate_30d).toLocaleString('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 })}</strong></span>
-                <span>Log stok keluar · Seblak Rp27.500/pcs · Produk lain Rp25.000/pcs · Perlu verifikasi stok fisik</span>
+              <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-xl border border-line bg-surface shadow-xs px-4 py-2.5 text-xs text-muted">
+                <span>Estimasi Dalam 30 hari <strong className="num ml-1 font-semibold tabular-nums text-ink-900">{Number(finance.data.sales_estimate_30d).toLocaleString('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 })}</strong></span>
               </div>
             </section>
           ) : null}
@@ -3756,67 +3767,70 @@ function WeeklySalesHistoryModal({
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-50 bg-ink-900/45 backdrop-blur-xs" />
-        <Dialog.Content className="fixed left-1/2 top-1/2 z-50 max-h-[90vh] w-[calc(100%-1.5rem)] max-w-2xl -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-xl border border-line bg-surface shadow-xs shadow-2xl focus:outline-none">
-          <div className="sticky top-0 z-10 border-b border-line bg-surface/95 px-5 py-4 backdrop-blur-md">
-            <div className="flex items-start justify-between gap-4">
+        <Dialog.Content className="fixed left-1/2 top-1/2 z-50 max-h-[88vh] w-[calc(100%-1.25rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-line bg-surface shadow-2xl focus:outline-none">
+          <div className="sticky top-0 z-10 border-b border-line bg-surface/95 px-4 py-3.5 backdrop-blur-md sm:px-5">
+            <div className="flex items-center justify-between gap-3">
               <div>
-                <Dialog.Title className="font-display text-lg font-bold text-ink-900 sm:text-xl">
-                  Riwayat penjualan mingguan
+                <Dialog.Title className="font-display text-base font-bold text-ink-900 sm:text-lg">
+                  Penjualan Mingguan
                 </Dialog.Title>
-                <Dialog.Description className="mt-1 text-xs text-muted">
-                  Estimasi dari log stok keluar mitra per pekan. Seblak Rp27.500/pcs · produk lain Rp25.000/pcs.
+                <Dialog.Description className="sr-only">
+                  Ringkasan estimasi penjualan mingguan dari log stok keluar mitra.
                 </Dialog.Description>
               </div>
               <Dialog.Close asChild>
                 <button
                   type="button"
                   aria-label="Tutup riwayat mingguan"
-                  className="inline-flex size-10 shrink-0 items-center justify-center rounded-lg border border-line text-muted transition-colors hover:bg-ink-50 hover:text-ink-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-700"
+                  className="inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-muted transition-colors hover:bg-ink-50 hover:text-ink-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-700"
                 >
                   <X className="size-5" aria-hidden="true" />
                 </button>
               </Dialog.Close>
             </div>
-            <div className="mt-3 flex items-center justify-between gap-2">
+            <div className="mt-2.5 flex items-center justify-between gap-2">
               <button
                 type="button"
                 onClick={() => onMonthChange(shiftMonthKey(baseMonth, -1))}
-                className="inline-flex min-h-9 items-center gap-1 rounded-md border border-line px-2.5 text-xs font-semibold text-ink-800 transition-colors hover:bg-ink-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900"
+                aria-label="Bulan sebelumnya"
+                className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-lg border border-line px-2.5 text-xs font-semibold text-ink-800 transition-colors hover:bg-ink-50 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900 sm:min-h-9"
               >
                 <ChevronLeft className="size-4" aria-hidden="true" />
                 <span className="hidden sm:inline">Sebelumnya</span>
               </button>
-              <span className="font-display text-sm font-semibold text-ink-900">{data?.month_label ?? baseMonth}</span>
+              <span className="font-display text-sm font-bold text-ink-900">{data?.month_label ?? baseMonth}</span>
               <button
                 type="button"
                 onClick={() => onMonthChange(shiftMonthKey(baseMonth, 1))}
-                className="inline-flex min-h-9 items-center gap-1 rounded-md border border-line px-2.5 text-xs font-semibold text-ink-800 transition-colors hover:bg-ink-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900"
+                aria-label="Bulan berikutnya"
+                className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-lg border border-line px-2.5 text-xs font-semibold text-ink-800 transition-colors hover:bg-ink-50 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900 sm:min-h-9"
               >
                 <span className="hidden sm:inline">Berikutnya</span>
                 <ChevronRight className="size-4" aria-hidden="true" />
               </button>
             </div>
           </div>
-          <div className="px-5 py-4">
+          <div className="space-y-3 px-4 py-4 sm:px-5">
             {loading ? (
-              <LoadingState label="Memuat riwayat mingguan..." />
+              <LoadingState label="Memuat riwayat..." />
             ) : error ? (
               <ErrorState message={getErrorMessage(error)} onRetry={onRetry} />
             ) : data ? (
               <>
-                <div className="mb-3 grid grid-cols-2 gap-3">
-                  <div className="rounded-lg border border-line bg-ink-50/60 p-3">
-                    <p className="text-[11px] font-semibold text-muted">
-                      {data.is_current_month ? `Total ${data.month_label} (bulan berjalan)` : `Total ${data.month_label}`}
+                <div className="flex items-baseline justify-between gap-3 rounded-xl border border-line bg-ink-50/60 px-3.5 py-3">
+                  <div>
+                    <p className="text-[11px] font-medium text-muted">
+                      {data.is_current_month ? 'Total bulan berjalan' : 'Total bulan'}
                     </p>
-                    <strong className="num mt-1 block font-display text-lg tabular-nums text-ink-900">{currency(data.total_gross)}</strong>
+                    <strong className="num mt-0.5 block font-display text-xl font-bold tabular-nums text-ink-900">
+                      {currency(data.total_gross)}
+                    </strong>
                   </div>
-                  <div className="rounded-lg border border-line bg-ink-50/60 p-3">
-                    <p className="text-[11px] font-semibold text-muted">Total pcs keluar</p>
-                    <strong className="num mt-1 block font-display text-lg tabular-nums text-ink-900">{data.total_units.toLocaleString('id-ID')} pcs</strong>
-                  </div>
+                  <span className="num shrink-0 text-xs font-semibold tabular-nums text-ink-700">
+                    {data.total_units.toLocaleString('id-ID')} pcs
+                  </span>
                 </div>
-                <ul className="space-y-2">
+                <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
                   {data.weeks.map((week) => {
                     const weekProgress = week.is_current
                       ? getWeekProgressInfo(week.start_date, week.end_date, data.today_day)
@@ -3824,27 +3838,26 @@ function WeeklySalesHistoryModal({
                     return (
                       <li
                         key={week.week}
-                        className={`rounded-lg border p-3 ${week.is_current ? 'border-ink-900 bg-ink-50' : 'border-line bg-surface'} ${week.is_future ? 'opacity-60' : ''}`}
+                        className={`px-3.5 py-3 ${week.is_current ? 'bg-ink-50/80' : ''} ${week.is_future ? 'opacity-50' : ''}`}
                       >
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="text-sm font-semibold text-ink-900">
-                            Minggu {week.week}
-                            <span className="font-normal text-muted">
-                              {' '}· Tanggal {Number(week.start_date.slice(8))}–{Number(week.end_date.slice(8))}
-                              {weekProgress ? ` (berjalan s.d. tgl ${weekProgress.todayDay})` : ''}
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex min-w-0 items-center gap-2">
+                            <span className="text-xs font-bold text-ink-900">Minggu {week.week}</span>
+                            <span className="num text-xs text-muted">
+                              {Number(week.start_date.slice(8))}–{Number(week.end_date.slice(8))}
                             </span>
-                          </span>
+                          </div>
                           {weekProgress ? (
-                            <span className="rounded-full bg-ink-900 px-2.5 py-0.5 text-[10px] font-semibold text-white">
-                              Minggu ini · {weekProgress.dayProgressLabel}
+                            <span className="shrink-0 rounded-full bg-ink-900 px-2 py-0.5 text-[10px] font-semibold tabular-nums text-white">
+                              Hari {weekProgress.dayInWeek}/{weekProgress.totalDays}
                             </span>
-                          ) : week.is_future ? (
-                            <span className="text-[11px] text-muted">Belum berjalan</span>
                           ) : null}
                         </div>
                         <div className="mt-1 flex items-baseline justify-between gap-3">
-                          <strong className="num font-display text-lg tabular-nums text-ink-900">{currency(week.gross)}</strong>
-                          <span className="text-xs tabular-nums text-ink-700">
+                          <strong className="num font-display text-base font-bold tabular-nums text-ink-900 sm:text-lg">
+                            {currency(week.gross)}
+                          </strong>
+                          <span className="num shrink-0 text-xs tabular-nums text-muted">
                             {week.units.toLocaleString('id-ID')} pcs · {week.partner_count} mitra
                           </span>
                         </div>
@@ -3852,9 +3865,6 @@ function WeeklySalesHistoryModal({
                     )
                   })}
                 </ul>
-                <p className="mt-3 text-xs text-muted">
-                  Pembagian pekan: 1–7, 8–14, 15–21, dan 22–akhir bulan. Angka berasal dari log pengeluaran stok fisik mitra.
-                </p>
               </>
             ) : null}
           </div>

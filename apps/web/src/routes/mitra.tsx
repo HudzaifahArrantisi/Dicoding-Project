@@ -1864,15 +1864,15 @@ function OrderHistory({
     return allOrders.filter((o) => o.status === statusFilter)
   }, [allOrders, statusFilter])
 
-  const filterTabs: { status: MitraOrderStatusFilter; label: string }[] = [
-    { status: 'semua', label: 'Semua' },
-    { status: 'ditunda', label: 'Menunggu stok' },
-    { status: 'diproses', label: 'Menunggu Persetujuan' },
-    { status: 'disetujui', label: 'Disetujui' },
-    { status: 'dipacking', label: 'Dipacking' },
-    { status: 'dalam_pengiriman', label: 'Dalam Pengiriman' },
-    { status: 'selesai', label: 'Selesai' },
-    { status: 'ditolak', label: 'Ditolak' },
+  const filterTabs: { status: MitraOrderStatusFilter; label: string; fullLabel: string }[] = [
+    { status: 'semua', label: 'Semua', fullLabel: 'Semua' },
+    { status: 'ditunda', label: 'Tunda', fullLabel: 'Menunggu stok' },
+    { status: 'diproses', label: 'Diproses', fullLabel: 'Menunggu Persetujuan' },
+    { status: 'disetujui', label: 'Disetujui', fullLabel: 'Disetujui' },
+    { status: 'dipacking', label: 'Packing', fullLabel: 'Dipacking' },
+    { status: 'dalam_pengiriman', label: 'Dikirim', fullLabel: 'Dalam Pengiriman' },
+    { status: 'selesai', label: 'Selesai', fullLabel: 'Selesai' },
+    { status: 'ditolak', label: 'Ditolak', fullLabel: 'Ditolak' },
   ]
 
   return (
@@ -1884,7 +1884,7 @@ function OrderHistory({
         data-tour="order-history-list"
         className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
       >
-        <div>
+        <div className="min-w-0">
           <h1
             id="history-heading"
             className="font-display text-2xl font-bold tracking-tight text-ink-900 sm:text-3xl"
@@ -1892,7 +1892,7 @@ function OrderHistory({
             Status pesanan
           </h1>
           <p className="mt-0.5 text-xs text-muted sm:text-sm">
-            Pantau progres persetujuan, pengiriman, dan riwayat penerimaan barang cabang.
+            Pantau progres dan riwayat restock cabang.
           </p>
         </div>
 
@@ -1900,7 +1900,7 @@ function OrderHistory({
           <button
             type="button"
             onClick={onOpenOrder}
-            className="inline-flex min-h-11 items-center justify-center gap-1.5 self-start rounded-lg bg-emerald-600 px-4 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-emerald-700 active:scale-[0.98] sm:self-auto cursor-pointer"
+            className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-emerald-700 active:scale-[0.98] sm:w-auto sm:rounded-lg cursor-pointer"
           >
             <PackagePlus className="size-4" aria-hidden="true" />
             <span>Ajukan Restock Baru</span>
@@ -1937,25 +1937,41 @@ function OrderHistory({
       ) : null}
 
       {allOrders.length > 0 ? (
-        <div
-          role="group"
-          aria-label="Filter status pesanan"
-          className="mt-5 flex flex-wrap items-center gap-2 border-b border-line pb-4"
-        >
-          {filterTabs.map(({ status, label }) => {
-            const count = statusCounts[status]
-            return (
-              <button
-                key={status}
-                type="button"
-                aria-pressed={statusFilter === status}
-                onClick={() => setStatusFilter(status)}
-                className={statusFilterButtonClass(status, statusFilter === status, count)}
-              >
-                {label} <span className="tabular-nums">({count})</span>
-              </button>
-            )
-          })}
+        <div className="mt-4 border-b border-line pb-3 sm:mt-5 sm:pb-4">
+          <div
+            role="group"
+            aria-label="Filter status pesanan"
+            className="-mx-4 flex snap-x snap-mandatory flex-nowrap items-center gap-1.5 overflow-x-auto px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:mx-0 sm:flex-wrap sm:gap-2 sm:overflow-visible sm:px-0"
+          >
+            {filterTabs.map(({ status, label, fullLabel }) => {
+              const count = statusCounts[status]
+              const isSelected = statusFilter === status
+              return (
+                <button
+                  key={status}
+                  type="button"
+                  aria-pressed={isSelected}
+                  title={fullLabel}
+                  onClick={() => setStatusFilter(status)}
+                  className={`${statusFilterButtonClass(status, isSelected, count)} inline-flex snap-start items-center gap-1.5 rounded-full px-3.5 active:scale-95 sm:rounded-lg sm:px-3`}
+                >
+                  <span className="sm:hidden">{label}</span>
+                  <span className="hidden sm:inline">{fullLabel}</span>
+                  <span
+                    className={`inline-flex min-w-5 items-center justify-center rounded-full px-1.5 py-0.5 text-[11px] font-bold tabular-nums leading-none ${
+                      isSelected
+                        ? 'bg-white/20 text-white'
+                        : count > 0
+                          ? 'bg-ink-900/8 text-current'
+                          : 'text-muted'
+                    }`}
+                  >
+                    {count}
+                  </span>
+                </button>
+              )
+            })}
+          </div>
         </div>
       ) : null}
       {showDeliverySimulation ? <DeliveryTourSimulation step={deliveryTourStep} onClose={() => { setSimulationOpen(false); setDemoScannerOpen(false) }} onOpenScanner={() => setDemoScannerOpen(true)} /> : null}
@@ -2003,24 +2019,18 @@ function OrderHistory({
                     setReceiptPhotoError('')
                   }
                 }}
-                className="group relative flex cursor-pointer flex-col gap-2.5 rounded-xl border border-line bg-surface p-4 transition-colors hover:border-ink-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900 sm:p-4"
+                className="group relative flex cursor-pointer flex-col gap-2 rounded-xl border border-line bg-surface p-3.5 shadow-2xs transition-all hover:border-ink-400 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900 sm:gap-2.5 sm:p-4"
               >
                 {/* Baris Atas: Nomor PO + Status + Total pcs + Panah */}
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="font-display text-base font-bold tabular-nums text-ink-900">
+                <div className="flex items-start justify-between gap-2 sm:items-center">
+                  <div className="flex min-w-0 flex-wrap items-center gap-1.5 sm:gap-2">
+                    <h2 className="truncate font-display text-sm font-bold tabular-nums text-ink-900 sm:text-base">
                       {order.order_no}
                     </h2>
                     <OrderStatusBadge status={order.status} />
-                    {order.admin_note ? (
-                      <span className="inline-flex items-center gap-1 text-xs font-medium text-ink-700">
-                        <MessageSquare className="size-3.5 text-muted" aria-hidden="true" />
-                        <span>Ada catatan</span>
-                      </span>
-                    ) : null}
                   </div>
 
-                  <div className="flex items-center gap-1.5 text-sm font-bold tabular-nums">
+                  <div className="flex shrink-0 items-center gap-1 text-sm font-bold tabular-nums">
                     {isApproved ? (
                       <span className="text-ok-fg">
                         {totalApproved.toLocaleString('id-ID')} pcs
@@ -2038,15 +2048,24 @@ function OrderHistory({
                 </div>
 
                 {/* Baris Bawah: Metadata Ringkas */}
-                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs text-muted">
+                <div className="flex flex-col gap-1 text-xs text-muted sm:flex-row sm:items-center sm:justify-between sm:gap-4">
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                     <span className="font-medium text-ink-800">
                       {order.items.length} produk
                     </span>
                     <span aria-hidden="true">·</span>
                     <span className="tabular-nums">
-                      Diajukan {formatOrderDate(order.created_at)}
+                      {formatOrderDate(order.created_at)}
                     </span>
+                    {order.admin_note ? (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span className="inline-flex items-center gap-1 font-medium text-ink-700">
+                          <MessageSquare className="size-3 text-muted" aria-hidden="true" />
+                          <span>Ada catatan</span>
+                        </span>
+                      </>
+                    ) : null}
                   </div>
 
                   {order.status === 'selesai' && order.receipt_photo_present ? (
@@ -2064,7 +2083,7 @@ function OrderHistory({
                 </div>
 
                 {order.status === 'dalam_pengiriman' ? (
-                  <span className="mt-1 inline-flex min-h-11 items-center gap-2 self-start rounded-lg bg-ink-900 px-4 text-sm font-semibold text-white">
+                  <span className="mt-1 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-ink-900 px-4 text-sm font-semibold text-white sm:w-auto sm:self-start">
                     <Truck className="size-4" aria-hidden="true" /> Pindai
                     Barcode Kardus &amp; Terima
                   </span>
