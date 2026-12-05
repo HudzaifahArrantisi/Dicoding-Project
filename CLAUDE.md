@@ -166,6 +166,9 @@ daisuki-inventory/
 
 ## Catatan Perubahan Harian (Daily Changelog)
 
+### 2026-12-06
+- **Pemisahan Modal Detail Penjualan Harian vs Mingguan Admin (`apps/api/src/modules/orders/index.ts`, `apps/web/src/lib/api/orders.ts`, `apps/web/src/lib/inventory-events.ts`, `apps/web/src/routes/admin.tsx`)**: Menambahkan endpoint `GET /orders/finance/daily-history` dan modal `DailySalesHistoryModal` pada kartu kiri (**Penjualan hari ini**) untuk menampilkan rincian penjualan per hari dalam pekan berjalan (Hari 1 s.d. hari ini), terpisah dari modal `WeeklySalesHistoryModal` (**Penjualan Mingguan**, Minggu 1–4) pada kartu kanan.
+
 ### 2026-12-05
 - **Stabilisasi & Skalabilitas LLM Multi-Node & AI Gateway (`apps/api/src/db/client.ts`, `apps/api/src/modules/assistant/llm-client.ts`, `apps/api/src/modules/assistant/llm-client.test.ts`, `apps/web/src/lib/api/assistant-sse.ts`, `apps/web/src/lib/api/assistant.ts`, `apps/web/src/lib/api/assistant.test.ts`)**: Menambahkan **Shared KV Cooldown** lintas node via `DAISUKI_MODEL`, **Tunnel Concurrency Guard** (`LLM_TUNNEL_MAX_CONCURRENCY`, default `4`) dengan spillover otomatis ke Cloudflare AI/OpenRouter, **Smart Orchestrator Bypass + Tight Planner Budget** (`isSimpleQueryForOrchestrator()`, timeout Planner maks 8 detik, `max_tokens: 220`), dukungan **Cloudflare AI Gateway** (`CF_AI_GATEWAY_ID`, `CF_AI_GATEWAY_URL`, `CF_AIG_TOKEN`), serta dukungan `event: status` pada `readAssistantSse()`.
 - **Penyederhanaan label `ChatQuotaBar` (`apps/web/src/components/inventory/chat-quota-bar.tsx`)**: Menyederhanakan teks status kuota dari `Kuota {accountLabel} X% / 100% · Sisa Y%` menjadi `Kuota X%/100%` agar lebih ringkas dan bersih.

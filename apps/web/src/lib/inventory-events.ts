@@ -63,6 +63,7 @@ const queryKeys: Record<Role, Partial<Record<Topic, string[][]>>> = {
       ['admin-live-weekly-details'],
       ['admin-finance-summary'],
       ['admin-finance-weekly-history'],
+      ['admin-finance-daily-history'],
     ],
     products: [
       ['admin-central-products'],

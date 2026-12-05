@@ -168,6 +168,11 @@ Before starting, ask the user when antislop applies: during the work, or after i
 
 ### Catatan Perubahan Harian (Daily Changelog)
 
+#### 2026-12-06
+- **Pemisahan Modal Detail Penjualan Harian vs Mingguan pada Dashboard Admin (`apps/api/src/modules/orders/index.ts`, `apps/web/src/lib/api/orders.ts`, `apps/web/src/lib/inventory-events.ts`, `apps/web/src/routes/admin.tsx`)**:
+  - Menambahkan endpoint `GET /orders/finance/daily-history` untuk mengembalikan rincian estimasi penjualan per hari pada pekan berjalan (Hari 1 s.d. hari berjalan saat ini, lengkap dengan `units`, `gross`, `partner_count`, dan penanda `is_today`).
+  - Memisahkan perilaku klik kedua kartu ringkasan Admin: kartu kiri (**Penjualan hari ini**) membuka modal baru `DailySalesHistoryModal` (**Penjualan Harian**) berisi daftar pendapatan tiap hari dalam pekan berjalan, sedangkan kartu kanan (**Minggu X**) tetap membuka `WeeklySalesHistoryModal` (**Penjualan Mingguan**) berisi ringkasan Minggu 1–4.
+
 #### 2026-12-05
 - **Stabilisasi & Skalabilitas LLM Multi-Node & AI Gateway (`apps/api/src/db/client.ts`, `apps/api/src/modules/assistant/llm-client.ts`, `apps/api/src/modules/assistant/llm-client.test.ts`, `apps/web/src/lib/api/assistant-sse.ts`, `apps/web/src/lib/api/assistant.ts`, `apps/web/src/lib/api/assistant.test.ts`)**:
   - Menambahkan **Shared KV Cooldown** lintas node/isolate lewat Cloudflare KV `DAISUKI_MODEL` (`llm_cooldown:<providerId>`) beserta `sortCoolingLast()` untuk mode `default` dan `round_robin`.

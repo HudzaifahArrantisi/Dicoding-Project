@@ -307,6 +307,81 @@ export const ordersModule = new Elysia({ prefix: "/orders" })
       total_gross: weeks.reduce((total, week) => total + Number(week.gross), 0).toString(),
     } };
   }, { query: t.Object({ month: t.Optional(t.String()) }) })
+  .get("/finance/daily-history", async ({ headers, set }) => {
+    const user = await getAuthUser(headers);
+    if (!user) { set.status = 401; return { error: "Unauthorized" }; }
+    if (user.role !== "admin") { set.status = 403; return { error: "Hanya admin yang dapat melihat rincian harian" }; }
+
+    const weekWindow = getWibCalendarWeekWindow();
+    const [year, monthNumber] = weekWindow.month.split("-").map(Number);
+
+    const rows = await db.execute<{ day_of_month: number; units: number; gross: string; partner_count: number }>(sql`
+      SELECT
+        EXTRACT(DAY FROM (sl.created_at AT TIME ZONE 'Asia/Jakarta'))::int AS day_of_month,
+        COALESCE(SUM(sl.qty_before - sl.qty_after), 0)::int AS units,
+        COALESCE(SUM((sl.qty_before - sl.qty_after) *
+          CASE WHEN pr.sku = 'DSK-SB-001' THEN ${RETAIL_PRICE_SEBLAK}::bigint ELSE ${RETAIL_PRICE_OTHER}::bigint END), 0)::text AS gross,
+        COUNT(DISTINCT sl.partner_id)::int AS partner_count
+      FROM stock_logs sl
+      JOIN products pr ON pr.id = sl.product_id
+      WHERE sl.source = 'manual_update'
+        AND sl.qty_before > sl.qty_after
+        AND sl.created_at >= ${weekWindow.startIso}::timestamptz
+        AND sl.created_at < ${weekWindow.endExclusiveIso}::timestamptz
+        AND pr.sku IN ('DSK-SB-001', 'DSK-BR-002', 'DSK-MK-003', 'DSK-KP-004')
+      GROUP BY 1
+    `);
+
+    const byDay = new Map(rows.map((row) => [Number(row.day_of_month), row]));
+    const dayFormatter = new Intl.DateTimeFormat("id-ID", {
+      weekday: "long",
+      day: "numeric",
+      month: "short",
+      timeZone: "UTC",
+    });
+
+    const elapsedLastDay = Math.min(weekWindow.todayDay, weekWindow.endDay);
+    const days: Array<{
+      day_in_week: number;
+      day_of_month: number;
+      date: string;
+      day_label: string;
+      units: number;
+      gross: string;
+      partner_count: number;
+      is_today: boolean;
+    }> = [];
+
+    for (let day = elapsedLastDay; day >= weekWindow.startDay; day -= 1) {
+      const row = byDay.get(day);
+      days.push({
+        day_in_week: day - weekWindow.startDay + 1,
+        day_of_month: day,
+        date: `${weekWindow.month}-${String(day).padStart(2, "0")}`,
+        day_label: dayFormatter.format(new Date(Date.UTC(year, monthNumber - 1, day))),
+        units: Number(row?.units ?? 0),
+        gross: row?.gross ?? "0",
+        partner_count: Number(row?.partner_count ?? 0),
+        is_today: day === weekWindow.todayDay,
+      });
+    }
+
+    return {
+      data: {
+        month: weekWindow.month,
+        month_label: weekWindow.monthLabel,
+        week: weekWindow.week,
+        start_date: weekWindow.startDate,
+        end_date: weekWindow.endDate,
+        today_day: weekWindow.todayDay,
+        day_in_week: elapsedLastDay - weekWindow.startDay + 1,
+        total_days_in_week: weekWindow.endDay - weekWindow.startDay + 1,
+        days,
+        total_units: days.reduce((total, d) => total + d.units, 0),
+        total_gross: days.reduce((total, d) => total + Number(d.gross), 0).toString(),
+      },
+    };
+  })
   .post(
     "/",
     async ({ headers, body, set }) => {

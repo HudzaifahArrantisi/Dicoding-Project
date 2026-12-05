@@ -59,7 +59,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { toast } from 'sonner'
-import { getFinanceSummary, getFinanceWeeklyHistory, type FinanceSummary, type FinanceWeeklyHistory } from '@/lib/api/orders'
+import { getFinanceDailyHistory, getFinanceSummary, getFinanceWeeklyHistory, type FinanceDailyHistory, type FinanceSummary, type FinanceWeeklyHistory } from '@/lib/api/orders'
 import { getWeekProgressInfo } from '@/lib/week-progress'
 import {
   EmptyState,
@@ -3080,6 +3080,7 @@ function AdminDashboard() {
   const [tab, setTabState] = useState<AdminTab>(chat ? 'chat' : 'stocks')
   const [requestedAnalysisRunId, setRequestedAnalysisRunId] = useState<string | null>(null)
   const [lastChatId, setLastChatId] = useState<string | null>(chat ?? null)
+  const [dailyHistoryOpen, setDailyHistoryOpen] = useState(false)
   const [weeklyHistoryOpen, setWeeklyHistoryOpen] = useState(false)
   const [weeklyHistoryMonth, setWeeklyHistoryMonth] = useState<string | null>(null)
 
@@ -3175,6 +3176,12 @@ function AdminDashboard() {
     queryKey: ['admin-finance-summary'],
     queryFn: getFinanceSummary,
     enabled: user?.role === 'admin' && tab === 'stocks',
+    staleTime: 60_000,
+  })
+  const dailyHistory = useQuery<FinanceDailyHistory>({
+    queryKey: ['admin-finance-daily-history'],
+    queryFn: getFinanceDailyHistory,
+    enabled: user?.role === 'admin' && dailyHistoryOpen,
     staleTime: 60_000,
   })
   const weeklyHistory = useQuery<FinanceWeeklyHistory>({
@@ -3487,7 +3494,7 @@ function AdminDashboard() {
               <div className="grid grid-cols-1 gap-3 min-[480px]:grid-cols-2">
                 <button
                   type="button"
-                  onClick={() => setWeeklyHistoryOpen(true)}
+                  onClick={() => setDailyHistoryOpen(true)}
                   className="group min-w-0 cursor-pointer rounded-xl border border-line bg-surface shadow-xs p-4 text-left transition-colors hover:border-[#E04F33]/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900 sm:p-5"
                 >
                   <div className="flex items-center justify-between gap-2">
@@ -3502,7 +3509,7 @@ function AdminDashboard() {
                       {finance.data.stock_outflow_units_today.toLocaleString('id-ID')} pcs keluar
                     </span>
                     <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-semibold text-[#E04F33]">
-                      Riwayat <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+                      Detail harian <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
                     </span>
                   </div>
                 </button>
@@ -3548,6 +3555,14 @@ function AdminDashboard() {
               </div>
             </section>
           ) : null}
+          <DailySalesHistoryModal
+            open={dailyHistoryOpen}
+            onOpenChange={setDailyHistoryOpen}
+            data={dailyHistory.data}
+            loading={dailyHistory.isLoading}
+            error={dailyHistory.error}
+            onRetry={() => void dailyHistory.refetch()}
+          />
           <WeeklySalesHistoryModal
             open={weeklyHistoryOpen}
             onOpenChange={(open) => { setWeeklyHistoryOpen(open); if (!open) setWeeklyHistoryMonth(null) }}
@@ -3744,6 +3759,118 @@ function shiftMonthKey(key: string, delta: number): string {
   const [year, month] = key.split('-').map(Number)
   const shifted = new Date(Date.UTC(year, month - 1 + delta, 1))
   return `${shifted.getUTCFullYear()}-${String(shifted.getUTCMonth() + 1).padStart(2, '0')}`
+}
+
+function DailySalesHistoryModal({
+  open,
+  onOpenChange,
+  data,
+  loading,
+  error,
+  onRetry,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  data?: FinanceDailyHistory
+  loading: boolean
+  error: Error | null
+  onRetry: () => void
+}) {
+  const currency = (value: string | number) =>
+    Number(value).toLocaleString('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 })
+
+  const startDay = data ? Number(data.start_date.slice(8)) : null
+  const endDay = data ? Number(data.end_date.slice(8)) : null
+
+  return (
+    <Dialog.Root open={open} onOpenChange={onOpenChange}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-50 bg-ink-900/45 backdrop-blur-xs" />
+        <Dialog.Content className="fixed left-1/2 top-1/2 z-50 max-h-[88vh] w-[calc(100%-1.25rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-line bg-surface shadow-2xl focus:outline-none">
+          <div className="sticky top-0 z-10 border-b border-line bg-surface/95 px-4 py-3.5 backdrop-blur-md sm:px-5">
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <Dialog.Title className="font-display text-base font-bold text-ink-900 sm:text-lg">
+                  Penjualan Harian
+                </Dialog.Title>
+                <Dialog.Description className="mt-0.5 text-xs text-muted">
+                  {data
+                    ? `Minggu ${data.week} (${startDay}–${endDay} ${data.month_label}) · Hari ${data.day_in_week}/${data.total_days_in_week}`
+                    : 'Rincian estimasi penjualan harian pada minggu berjalan.'}
+                </Dialog.Description>
+              </div>
+              <Dialog.Close asChild>
+                <button
+                  type="button"
+                  aria-label="Tutup rincian harian"
+                  className="inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-muted transition-colors hover:bg-ink-50 hover:text-ink-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-700"
+                >
+                  <X className="size-5" aria-hidden="true" />
+                </button>
+              </Dialog.Close>
+            </div>
+          </div>
+
+          <div className="space-y-3 px-4 py-4 sm:px-5">
+            {loading ? (
+              <LoadingState label="Memuat rincian harian..." />
+            ) : error ? (
+              <ErrorState message={getErrorMessage(error)} onRetry={onRetry} />
+            ) : data ? (
+              <>
+                <div className="flex items-baseline justify-between gap-3 rounded-xl border border-line bg-ink-50/60 px-3.5 py-3">
+                  <div>
+                    <p className="text-[11px] font-medium text-muted">
+                      Total Minggu {data.week} (Hari 1–{data.day_in_week})
+                    </p>
+                    <strong className="num mt-0.5 block font-display text-xl font-bold tabular-nums text-ink-900">
+                      {currency(data.total_gross)}
+                    </strong>
+                  </div>
+                  <span className="num shrink-0 text-xs font-semibold tabular-nums text-ink-700">
+                    {data.total_units.toLocaleString('id-ID')} pcs
+                  </span>
+                </div>
+
+                <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
+                  {data.days.map((day) => (
+                    <li
+                      key={day.date}
+                      className={`px-3.5 py-3 ${day.is_today ? 'bg-ink-50/80' : ''}`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex min-w-0 items-center gap-2">
+                          <span className="text-xs font-bold text-ink-900">
+                            Hari {day.day_in_week}
+                          </span>
+                          <span className="truncate text-xs text-muted">
+                            {day.day_label}
+                          </span>
+                        </div>
+                        {day.is_today ? (
+                          <span className="shrink-0 rounded-full bg-ink-900 px-2 py-0.5 text-[10px] font-semibold text-white">
+                            Hari ini
+                          </span>
+                        ) : null}
+                      </div>
+                      <div className="mt-1 flex items-baseline justify-between gap-3">
+                        <strong className="num font-display text-base font-bold tabular-nums text-ink-900 sm:text-lg">
+                          {currency(day.gross)}
+                        </strong>
+                        <span className="num shrink-0 text-xs tabular-nums text-muted">
+                          {day.units.toLocaleString('id-ID')} pcs · {day.partner_count} mitra
+                        </span>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            ) : null}
+          </div>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  )
 }
 
 function WeeklySalesHistoryModal({

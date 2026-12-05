@@ -56,6 +56,36 @@ export async function getFinanceWeeklyHistory(month?: string): Promise<FinanceWe
   return response.data
 }
 
+export interface FinanceDailyHistoryDay {
+  day_in_week: number
+  day_of_month: number
+  date: string
+  day_label: string
+  units: number
+  gross: string
+  partner_count: number
+  is_today: boolean
+}
+
+export interface FinanceDailyHistory {
+  month: string
+  month_label: string
+  week: number
+  start_date: string
+  end_date: string
+  today_day: number
+  day_in_week: number
+  total_days_in_week: number
+  days: FinanceDailyHistoryDay[]
+  total_units: number
+  total_gross: string
+}
+
+export async function getFinanceDailyHistory(): Promise<FinanceDailyHistory> {
+  const response = await apiClient.get<{ data: FinanceDailyHistory }>('/orders/finance/daily-history')
+  return response.data
+}
+
 export interface CreateOrderPayload {
   items: CreateOrderItemPayload[]
   note?: string
