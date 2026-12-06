@@ -169,7 +169,9 @@ Before starting, ask the user when antislop applies: during the work, or after i
 ### Catatan Perubahan Harian (Daily Changelog)
 
 #### 2026-12-06
-- **Desain Panel Keuangan Bertema Merah untuk Ringkasan Estimasi Penjualan Mitra (`apps/web/src/routes/mitra.tsx`)**: Membungkus kedua kartu **Estimasi penjualan hari ini (WIB)** dan **Estimasi minggu ini** di dalam satu kontainer berlatar gradasi merah (`from-[#dc2626] via-[#b91c1c] to-[#7f1d1d]`, full-bleed di mobile dengan sudut bawah `rounded-b-[40px]` dan overlay gradasi bawah 40%) bergaya UI/UX aplikasi keuangan dengan header **Ringkasan Pemasukan** dan badge `Estimasi WIB`, serta menaikkan panel **Laporan stok fisik & stok toko** (`-mt-7 z-10 bg-surface rounded-2xl`) menimpa tepi bawah latar merah dan mencakup hingga tombol **Simpan Laporan Stok Fisik**.
+- **Peningkatan UI/UX Halaman Stok Saya Mitra (`apps/web/src/routes/mitra.tsx`)**:
+  - Membuat latar merah **Ringkasan Pemasukan** menempel ke tepi atas serta tetap sejajar dengan lebar kontainer `max-w-6xl` di desktop (tidak *full-bleed* ujung ke ujung) dan *full-bleed* di mobile, dengan kartu *liquid glass*.
+  - Meratakan hierarki kartu di dalam panel **Laporan stok fisik & stok toko** (menghilangkan nested card berlapis), menambahkan *stock health bar* 3px per kartu produk, tombol cepat `−5` / `−10` / `Reset`, indikator slide `1 / 4` + fade tepi kanan, serta *sticky action bar* mengambang saat ada perubahan stok.
 - **Perapian Format Surat Jalan (A4) & Struk Thermal (80mm) Admin (`apps/web/src/components/inventory/delivery-receipt-modal.tsx`)**:
   - Menghapus `@import` Google Font eksternal pada HTML cetak A4 dan Thermal (diganti `Arial, Helvetica, sans-serif` + `monospace` untuk kode) serta menghapus elemen/kolom yang tidak perlu (badge `DISTRIBUTION`, `DELIVERY NOTE`, telepon/email fiktif, dan kolom SKU internal di cetakan A4).
   - Memperbaiki bug `<svg className="hidden">` pada generator `JsBarcode` (diganti wrapper `sr-only` + `removeAttribute('class')`) sehingga **barcode CODE128 kini tampil jelas** baik di preview maupun hasil cetak A4 & Thermal.
