@@ -60,4 +60,38 @@ describe.skipIf(!renderToStaticMarkup)('AssistantMessageText', () => {
     expect(html).toContain('Unduh')
     expect(html).not.toContain('<pre')
   })
+
+  test('renders csv_export, quick_nav, restock_draft, and stock_report_draft tool cards', () => {
+    const html = render(
+      [
+        '```tool:csv_export\n{"title":"Data Omset","file_name":"omset","headers":["Produk","Qty"],"rows":[["Basreng",10]]}\n```',
+        '```tool:quick_nav\n{"title":"Navigasi Cepat","actions":[{"label":"Buka Restock","target":"restock"}]}\n```',
+        '```tool:restock_draft\n{"title":"Saran Restock","items":[{"product_name":"Basreng Daun Jeruk","qty":25}]}\n```',
+        '```tool:stock_report_draft\n{"title":"Konfirmasi Stok","items":[{"product_name":"Seblak Jadul Instan","qty":8}]}\n```',
+      ].join('\n\n'),
+    )
+
+    expect(html).toContain('Unduh Excel (.xls)')
+    expect(html).toContain('Unduh File CSV')
+    expect(html).toContain('<table')
+    expect(html).toContain('Buka Restock')
+    expect(html).toContain('Basreng Daun Jeruk')
+    expect(html).toContain('Konfirmasi &amp; Simpan Stok')
+    expect(html).not.toContain('<pre')
+  })
+
+  test('renders kpi_cards and order_card tool blocks cleanly', () => {
+    const html = render(
+      [
+        '```tool:kpi_cards\n{"title":"Ringkasan Pekan Ini","items":[{"label":"Total Omset","value":"Rp 107.635.000","tone":"ok"}]}\n```',
+        '```tool:order_card\n{"order_no":"PO-20261201-001","status":"disetujui","partner_name":"Kopken Cijeruk","items":[{"product_name":"Basreng Daun Jeruk","qty_requested":20,"qty_approved":15}]}\n```',
+      ].join('\n\n'),
+    )
+
+    expect(html).toContain('Ringkasan Pekan Ini')
+    expect(html).toContain('Rp 107.635.000')
+    expect(html).toContain('PO-20261201-001')
+    expect(html).toContain('Disetujui')
+    expect(html).not.toContain('<pre')
+  })
 })

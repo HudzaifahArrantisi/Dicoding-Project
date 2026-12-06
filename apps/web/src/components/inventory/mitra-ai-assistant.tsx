@@ -2,11 +2,24 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowUp, Loader2, MessageCircle, ThumbsDown, ThumbsUp, Trash2, X } from 'lucide-react'
 import {
   ChatToolChart,
+  ChatToolCsvExport,
   ChatToolFlowDiagram,
+  ChatToolKpiCards,
+  ChatToolOrderCard,
   ChatToolPdfExport,
+  ChatToolQuickNav,
+  ChatToolRestockDraft,
+  ChatToolStockReportDraft,
   CopyButton,
   type ChartToolData,
+  type CsvExportData,
   type FlowDiagramData,
+  type KpiCardsData,
+  type OrderCardData,
+  type QuickNavAction,
+  type QuickNavData,
+  type RestockDraftData,
+  type StockReportDraftData,
 } from '@/components/inventory/chat-tools'
 import type { PdfExportData } from '@/lib/pdf/sales-report-pdf'
 import {
@@ -244,8 +257,39 @@ function isChartToolPayload(obj: unknown): obj is ChartToolData {
   )
 }
 
-export function AssistantMessageText({ text }: { text: string }) {
-  const blocks: Array<{ kind: 'paragraph' | 'bullets' | 'numbered' | 'heading' | 'table' | 'code' | 'tool_chart' | 'tool_pdf'; lines: string[] }> = []
+function isCsvExportPayload(obj: unknown): obj is CsvExportData {
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return false
+  const rec = obj as Record<string, unknown>
+  return Array.isArray(rec.headers) && Array.isArray(rec.rows)
+}
+
+export function AssistantMessageText({
+  text,
+  onQuickNav,
+  onApplyRestockDraft,
+}: {
+  text: string
+  onQuickNav?: (action: QuickNavAction) => void
+  onApplyRestockDraft?: (draft: RestockDraftData) => void
+}) {
+  const blocks: Array<{
+    kind:
+      | 'paragraph'
+      | 'bullets'
+      | 'numbered'
+      | 'heading'
+      | 'table'
+      | 'code'
+      | 'tool_chart'
+      | 'tool_pdf'
+      | 'tool_csv'
+      | 'tool_quick_nav'
+      | 'tool_restock_draft'
+      | 'tool_stock_report_draft'
+      | 'tool_kpi_cards'
+      | 'tool_order_card'
+    lines: string[]
+  }> = []
   let inCodeBlock = false
   let startNewBlock = false
   for (const rawLine of cleanLatexMath(text).split('\n')) {
@@ -263,6 +307,18 @@ export function AssistantMessageText({ text }: { text: string }) {
           tag === 'pdf'
         ) {
           blocks.push({ kind: 'tool_pdf', lines: [] })
+        } else if (tag.startsWith('tool:csv_export') || tag === 'tool:csv' || tag === 'csv_export') {
+          blocks.push({ kind: 'tool_csv', lines: [] })
+        } else if (tag.startsWith('tool:quick_nav') || tag === 'quick_nav') {
+          blocks.push({ kind: 'tool_quick_nav', lines: [] })
+        } else if (tag.startsWith('tool:restock_draft') || tag === 'restock_draft') {
+          blocks.push({ kind: 'tool_restock_draft', lines: [] })
+        } else if (tag.startsWith('tool:stock_report_draft') || tag === 'stock_report_draft') {
+          blocks.push({ kind: 'tool_stock_report_draft', lines: [] })
+        } else if (tag.startsWith('tool:kpi_cards') || tag === 'kpi_cards') {
+          blocks.push({ kind: 'tool_kpi_cards', lines: [] })
+        } else if (tag.startsWith('tool:order_card') || tag === 'order_card') {
+          blocks.push({ kind: 'tool_order_card', lines: [] })
         } else {
           blocks.push({ kind: 'code', lines: [] })
         }
@@ -318,6 +374,9 @@ export function AssistantMessageText({ text }: { text: string }) {
         if (isChartToolPayload(parsedJson)) {
           return <ChatToolChart key={index} data={parsedJson} />
         }
+        if (isCsvExportPayload(parsedJson)) {
+          return <ChatToolCsvExport key={index} data={parsedJson} />
+        }
         return (
           <div key={index} className="my-2.5 max-w-full overflow-hidden rounded-xl border border-line bg-ink-950 shadow-xs">
             <div className="flex items-center justify-between border-b border-ink-800 bg-ink-900/90 px-3.5 py-1.5 text-[11px] text-ink-300">
@@ -347,6 +406,48 @@ export function AssistantMessageText({ text }: { text: string }) {
           return <ChatToolPdfExport key={index} data={json} />
         }
         return <pre key={index} className="w-full max-w-full overflow-x-auto rounded-lg bg-ink-900 p-3 text-xs leading-relaxed text-white"><code>{block.lines.join('\n')}</code></pre>
+      }
+      if (block.kind === 'tool_csv') {
+        const json = tryParseToolJson<CsvExportData>(block.lines.join('\n'))
+        if (json && Array.isArray(json.headers) && Array.isArray(json.rows)) {
+          return <ChatToolCsvExport key={index} data={json} />
+        }
+        return <pre key={index} className="w-full max-w-full overflow-x-auto rounded-lg bg-ink-900 p-3 text-xs leading-relaxed text-white"><code>{block.lines.join('\n')}</code></pre>
+      }
+      if (block.kind === 'tool_quick_nav') {
+        const json = tryParseToolJson<QuickNavData>(block.lines.join('\n'))
+        if (json && Array.isArray(json.actions)) {
+          return <ChatToolQuickNav key={index} data={json} onQuickNav={onQuickNav} />
+        }
+        return null
+      }
+      if (block.kind === 'tool_restock_draft') {
+        const json = tryParseToolJson<RestockDraftData>(block.lines.join('\n'))
+        if (json && Array.isArray(json.items)) {
+          return <ChatToolRestockDraft key={index} data={json} onApplyRestockDraft={onApplyRestockDraft} />
+        }
+        return null
+      }
+      if (block.kind === 'tool_stock_report_draft') {
+        const json = tryParseToolJson<StockReportDraftData>(block.lines.join('\n'))
+        if (json && Array.isArray(json.items)) {
+          return <ChatToolStockReportDraft key={index} data={json} />
+        }
+        return null
+      }
+      if (block.kind === 'tool_kpi_cards') {
+        const json = tryParseToolJson<KpiCardsData>(block.lines.join('\n'))
+        if (json && Array.isArray(json.items)) {
+          return <ChatToolKpiCards key={index} data={json} />
+        }
+        return null
+      }
+      if (block.kind === 'tool_order_card') {
+        const json = tryParseToolJson<OrderCardData>(block.lines.join('\n'))
+        if (json && typeof json.order_no === 'string') {
+          return <ChatToolOrderCard key={index} data={json} />
+        }
+        return null
       }
       if (block.kind === 'table') {
         const rows = block.lines.filter((line) => !isTableSeparator(line)).map(parseTableRow)

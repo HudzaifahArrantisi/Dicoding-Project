@@ -43,6 +43,7 @@ import { AiStatusBadge } from '@/components/inventory/ai-status-badge'
 import { ChatModelSelector, formatModelChoiceBadge } from '@/components/inventory/chat-model-selector'
 import { ChatQuotaBar } from '@/components/inventory/chat-quota-bar'
 import { AssistantMessageText } from '@/components/inventory/mitra-ai-assistant'
+import type { QuickNavAction } from '@/components/inventory/chat-tools'
 
 type Message = { id: string; author: 'admin' | 'assistant'; text: string; time?: string }
 
@@ -82,11 +83,13 @@ export function AdminChatRoom({
   onSelectSession,
   onSessionStarted,
   onNewSession,
+  onQuickNav,
 }: {
   sessionId: string | null
   onSelectSession: (id: string) => void
   onSessionStarted?: (id: string) => void
   onNewSession: () => void
+  onQuickNav?: (action: QuickNavAction) => void
 }) {
   const [sessions, setSessions] = useState<MitraChatSession[]>([])
   const [messages, setMessages] = useState<Message[]>([])
@@ -919,7 +922,7 @@ export function AdminChatRoom({
                   {isUser ? (
                     <p className="whitespace-pre-wrap break-words">{item.text}</p>
                   ) : (
-                    <AssistantMessageText text={item.text} />
+                    <AssistantMessageText text={item.text} onQuickNav={onQuickNav} />
                   )}
 
                   {item.time ? (

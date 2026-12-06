@@ -5,6 +5,7 @@ import { OFFICIAL_RETAIL_PRICES, retailPriceForProduct } from "@daisuki/shared";
 import type { HistoricalDateRangeSummary, HistoricalDay } from "./historical-consumption";
 import { partnerNameSimilarity, type MonthlyArchiveEntry } from "./worker-classifier";
 import { buildRegionalAnalytics } from "./region-analytics";
+import type { BranchComparisonRow, PoLookupDetail } from "./on-demand-tools";
 
 const wibDateTimeFormatter = new Intl.DateTimeFormat("sv-SE", {
   timeZone: "Asia/Jakarta",
@@ -33,6 +34,8 @@ export interface BuildAdminPromptOptions {
   companyData?: { company_profile?: unknown; sop_procedures?: unknown; business_rules?: unknown } | null;
   memory?: { summary: string; recent: string };
   userMessage?: string;
+  poLookupDetails?: PoLookupDetail[];
+  branchComparison?: BranchComparisonRow[];
 }
 
 export function buildAdminRagPrompt(options: BuildAdminPromptOptions): string {
@@ -47,6 +50,8 @@ export function buildAdminRagPrompt(options: BuildAdminPromptOptions): string {
     companyData,
     memory,
     userMessage = "",
+    poLookupDetails = [],
+    branchComparison = [],
   } = options;
 
   const warehouseFacts = context.warehouse.map((w) => ({
@@ -220,6 +225,11 @@ PEDOMAN UTAMA:
 6. SKILL TOOLS TERSEDIA:
    - Jika admin meminta grafik, diagram, atau visualisasi (misal perbandingan stok gudang pusat, status cabang, atau performa produk), sertakan blok \`\`\`tool:chart berisi JSON { "type": "bar"|"pie", "title": string, "unit_label": string, "data": [{ "label": string, "value": number, "formatted_value": string, "color": string }] }.
    - Jika admin meminta dokumen PDF atau cetak laporan, sertakan blok \`\`\`tool:pdf_export berisi JSON { "title": string, "file_name": string, "doc_type": "sales_summary"|"inventory_report", "period": string, "partner_name": "Admin Daisuki Pusat", "city": "Pusat", "summary_metrics": { "total_units_sold": number, "total_revenue": number, "formatted_revenue": string, "top_product": string }, "items": [{ "product_name": string, "sold_qty": number, "unit_price": number, "subtotal": number, "current_stock": number, "stock_status": string }], "recommendation": string }. WAJIB isi \`period\`, \`summary_metrics\`, dan \`items\` dari \`penjualan_dan_omzet_realtime_live\` (default: pekan berjalan \`current_week_label\` dengan \`current_week_units\` & \`current_week_revenue\` agar sama persis dengan Riwayat Penjualan Mingguan Admin).
+   - Jika admin meminta ekspor CSV/Excel/spreadsheet, sertakan blok \`\`\`tool:csv_export berisi JSON { "title": string, "file_name": string, "headers": string[], "rows": (string|number)[][] }.
+   - Jika relevan membuka halaman/tab tertentu (mis. antrean pesanan PO, daftar cabang kritis, gudang pusat, atau log stok), sertakan blok \`\`\`tool:quick_nav berisi JSON { "title"?: string, "actions": [{ "label": string, "target": "orders"|"branches"|"warehouse"|"logs"|"insights", "po_number"?: string, "partner_name"?: string }] }.
+   - Untuk ringkasan beberapa metrik utama (total omset, unit terjual, cabang kritis), sertakan blok \`\`\`tool:kpi_cards berisi JSON { "title"?: string, "items": [{ "label": string, "value": string, "hint"?: string, "tone"?: "neutral"|"ok"|"warn"|"crit" }] } bila membantu keterbacaan.
+   - Jika admin menanyakan detail nomor PO tertentu (dari FAKTA_PO_DETAIL), sertakan blok \`\`\`tool:order_card berisi JSON { "order_no": string, "status": string, "partner_name"?: string, "partner_city"?: string, "note"?: string, "admin_note"?: string, "rejected_reason"?: string, "items": [{ "product_name": string, "qty_requested": number, "qty_approved"?: number }] }.
+   - FORMAT OUTPUT RAPI & ANTI-DUPLIKASI: Awali dengan 1 kalimat kesimpulan dengan angka utama ditebalkan (format Indonesia: **Rp 1.250.000**, **4.205 pcs**), gunakan tabel Markdown untuk >= 3 baris rincian, dan jika sudah menyertakan kartu tool (pdf_export, csv_export, chart, kpi_cards, order_card) jangan mengulang seluruh isi barisnya dalam paragraf panjang.
 
 <fakta_database_realtime>
 FAKTA_DATABASE_REALTIME:
@@ -245,7 +255,7 @@ ${JSON.stringify({
 </fakta_database_realtime>
 
 ${dateRangeSummary ? `<fakta_rentang_tanggal_exact>\nFAKTA_RENTANG_TANGGAL_EXACT:\n${JSON.stringify(dateRangeSummary)}\n</fakta_rentang_tanggal_exact>\n` : ""}
-<fakta_konsumsi_harian>
+${poLookupDetails.length > 0 ? `<fakta_po_detail>\nFAKTA_PO_DETAIL:\n${JSON.stringify(poLookupDetails)}\n</fakta_po_detail>\n` : ""}${branchComparison.length > 0 ? `<fakta_perbandingan_cabang>\nFAKTA_PERBANDINGAN_CABANG:\n${JSON.stringify(branchComparison)}\n</fakta_perbandingan_cabang>\n` : ""}<fakta_konsumsi_harian>
 FAKTA_KONSUMSI_HARIAN:
 ${JSON.stringify((historicalDays ?? []).map((day) => {
   const matchedPartners = userMessage

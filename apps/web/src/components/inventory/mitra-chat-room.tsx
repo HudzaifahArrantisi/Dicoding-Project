@@ -47,7 +47,7 @@ import { AiStatusBadge } from '@/components/inventory/ai-status-badge'
 import { ChatModelSelector, formatModelChoiceBadge } from '@/components/inventory/chat-model-selector'
 import { ChatQuotaBar } from '@/components/inventory/chat-quota-bar'
 import { AssistantMessageText } from '@/components/inventory/mitra-ai-assistant'
-import { ChatToolChart } from '@/components/inventory/chat-tools'
+import { ChatToolChart, type QuickNavAction, type RestockDraftData } from '@/components/inventory/chat-tools'
 
 type Message = { id: string; author: 'mitra' | 'assistant'; text: string; time?: string; tour?: MitraTour; tourLabel?: string; visualization?: MitraStockVisualization | null }
 
@@ -99,6 +99,8 @@ export function MitraChatRoom({
   onSessionStarted,
   onNewSession,
   onStartTour,
+  onQuickNav,
+  onApplyRestockDraft,
 }: {
   sessionId: string | null
   partnerName?: string | null
@@ -108,6 +110,8 @@ export function MitraChatRoom({
   onSessionStarted?: (id: string) => void
   onNewSession: () => void
   onStartTour: (tour: MitraTour) => void
+  onQuickNav?: (action: QuickNavAction) => void
+  onApplyRestockDraft?: (draft: RestockDraftData) => void
 }) {
   const displayPartnerName = partnerName?.trim() || 'Mitra'
   const partnerInitial = displayPartnerName.charAt(0).toUpperCase() || 'M'
@@ -997,7 +1001,11 @@ export function MitraChatRoom({
                     <p className="whitespace-pre-wrap break-words">{item.text}</p>
                   ) : (
                     <>
-                      <AssistantMessageText text={item.text} />
+                      <AssistantMessageText
+                        text={item.text}
+                        onQuickNav={onQuickNav}
+                        onApplyRestockDraft={onApplyRestockDraft}
+                      />
                       {item.visualization ? (
                         <ChatToolChart
                           data={{

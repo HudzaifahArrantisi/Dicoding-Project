@@ -579,9 +579,7 @@ function DataSciencePanel({
     <section className="dashboard-panel-enter space-y-4" aria-labelledby="data-science-title">
       <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
         <div className="min-w-0">
-          <h1 id="data-science-title" className="font-display text-2xl font-semibold text-ink-900 sm:text-3xl">Log & Data</h1>
-          <p className="mt-1 text-sm text-muted">Membuat laporan empat kategori sesuai rentang tanggal yang dipilih (default Senin minggu ini sampai hari ini WIB).</p>
-        </div>
+          <h1 id="data-science-title" className="font-display text-2xl font-semibold text-ink-900 sm:text-3xl">Log & Data</h1>        </div>
         <button type="button" onClick={() => setPeriodModalOpen(true)} disabled={startingAi}
           className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-md bg-ink-900 px-4 text-sm font-semibold text-white hover:bg-ink-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900 disabled:cursor-not-allowed disabled:opacity-50">
           {startingAi ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <RefreshCw className="size-4" aria-hidden="true" />}
@@ -3723,6 +3721,21 @@ function AdminDashboard() {
               onNewSession={() => {
                 setLastChatId(null)
                 void navigate({ to: '/admin', search: { chat: undefined }, replace: true })
+              }}
+              onQuickNav={(action) => {
+                if (action.target === 'orders') {
+                  setTab('orders')
+                } else if (action.target === 'delivery') {
+                  setTab('shipments')
+                } else if (action.target === 'branches') {
+                  handleNavigateToStock(action.partner_name)
+                } else if (action.target === 'warehouse') {
+                  setTab('stocks')
+                } else if (action.target === 'logs') {
+                  setTab('data-science')
+                } else if (action.target === 'insights') {
+                  setTab('ai-insights')
+                }
               }}
             />
           ) : null}

@@ -1,6 +1,8 @@
 import { useState } from 'react'
-import { ArrowRight, BarChart3, Check, CheckCircle2, Copy, Download, FileText, PieChart } from 'lucide-react'
+import { ArrowRight, BarChart3, Check, CheckCircle2, ClipboardList, Copy, Download, FileSpreadsheet, FileText, Loader2, Navigation, PackagePlus, PieChart, Save } from 'lucide-react'
 import { generateDaisukiPdf, type PdfExportData } from '@/lib/pdf/sales-report-pdf'
+import { getStocks } from '@/lib/api/inventory'
+import { reportDailyStock } from '@/lib/api/stock-reports'
 
 export function CopyButton({
   text,
@@ -321,6 +323,599 @@ export function ChatToolPdfExport({ data }: { data: PdfExportData }) {
           )}
         </button>
       </div>
+    </div>
+  )
+}
+
+export interface CsvExportData {
+  title?: string
+  file_name?: string
+  headers: string[]
+  rows: Array<Array<string | number>>
+}
+
+function escapeCsvCell(value: string | number | null | undefined): string {
+  const raw = value === null || value === undefined ? '' : String(value)
+  if (/[",\n\r;]/.test(raw)) {
+    return `"${raw.replace(/"/g, '""')}"`
+  }
+  return raw
+}
+
+function escapeHtmlCell(value: string | number | null | undefined): string {
+  const raw = value === null || value === undefined ? '' : String(value)
+  return raw
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+}
+
+function triggerBlobDownload(blob: Blob, fileName: string) {
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = fileName
+  document.body.appendChild(link)
+  link.click()
+  document.body.removeChild(link)
+  URL.revokeObjectURL(url)
+}
+
+export function ChatToolCsvExport({ data }: { data: CsvExportData }) {
+  const [downloadedKind, setDownloadedKind] = useState<'csv' | 'xls' | null>(null)
+  const headers = Array.isArray(data.headers) ? data.headers : []
+  const rows = Array.isArray(data.rows) ? data.rows : []
+  const title = data.title || 'Ekspor Tabel Data'
+  const baseName = (data.file_name || 'daisuki_export').replace(/[^a-zA-Z0-9_-]/g, '_')
+  const csvFileName = `${baseName}.csv`
+  const xlsFileName = `${baseName}.xls`
+  const previewRows = rows.slice(0, 5)
+
+  function handleDownloadCsv() {
+    // Pakai pemisah ';' agar Microsoft Excel locale Indonesia langsung memisahkan kolom A, B, C, dst.
+    const csvLines = [
+      headers.map(escapeCsvCell).join(';'),
+      ...rows.map((row) => (Array.isArray(row) ? row.map(escapeCsvCell).join(';') : '')),
+    ].join('\r\n')
+    const blob = new Blob([`\uFEFF${csvLines}`], { type: 'text/csv;charset=utf-8;' })
+    triggerBlobDownload(blob, csvFileName)
+    setDownloadedKind('csv')
+    setTimeout(() => setDownloadedKind(null), 4000)
+  }
+
+  function handleDownloadExcel() {
+    const headerCells = headers
+      .map(
+        (h) =>
+          `<th style="background:#18181b;color:#ffffff;font-weight:700;padding:8px 10px;border:1px solid #cbd5e1;text-align:left;white-space:nowrap;">${escapeHtmlCell(h)}</th>`,
+      )
+      .join('')
+    const bodyRows = rows
+      .map((row, rowIndex) => {
+        const bg = rowIndex % 2 === 1 ? '#f8fafc' : '#ffffff'
+        const cells = (Array.isArray(row) ? row : [])
+          .map((cell) => {
+            const isNum = typeof cell === 'number' && Number.isFinite(cell)
+            const align = isNum ? 'right' : 'left'
+            return `<td style="background:${bg};color:#0f172a;padding:6px 10px;border:1px solid #cbd5e1;text-align:${align};">${escapeHtmlCell(cell)}</td>`
+          })
+          .join('')
+        return `<tr>${cells}</tr>`
+      })
+      .join('')
+
+    const html = `<!DOCTYPE html>
+<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel">
+<head><meta charset="UTF-8" /></head>
+<body style="font-family:Calibri,Arial,sans-serif;font-size:11pt;">
+  <h3 style="margin:0 0 8px 0;">${escapeHtmlCell(title)}</h3>
+  <table style="border-collapse:collapse;">
+    <thead><tr>${headerCells}</tr></thead>
+    <tbody>${bodyRows}</tbody>
+  </table>
+</body>
+</html>`
+    const blob = new Blob([`\uFEFF${html}`], { type: 'application/vnd.ms-excel;charset=utf-8;' })
+    triggerBlobDownload(blob, xlsFileName)
+    setDownloadedKind('xls')
+    setTimeout(() => setDownloadedKind(null), 4000)
+  }
+
+  return (
+    <div className="my-3 overflow-hidden rounded-xl border border-line bg-paper p-3.5 shadow-xs">
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex items-center gap-2.5">
+          <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-700 border border-emerald-500/20">
+            <FileSpreadsheet className="size-4.5" />
+          </div>
+          <div>
+            <h4 className="font-display text-xs font-bold text-ink-950">{title}</h4>
+            <p className="text-[11px] text-muted tabular-nums">
+              {rows.length} baris · {headers.length} kolom
+            </p>
+          </div>
+        </div>
+        <span className="inline-flex items-center rounded-full bg-surface px-2 py-0.5 text-[10px] font-medium text-ink-700 border border-line">
+          Excel / CSV
+        </span>
+      </div>
+
+      {headers.length > 0 ? (
+        <div className="mt-3 max-w-full overflow-x-auto rounded-lg border border-line bg-surface/50">
+          <table className="w-full border-collapse text-left text-[11px] tabular-nums">
+            <thead>
+              <tr className="border-b border-line bg-surface text-ink-950">
+                {headers.map((header, idx) => (
+                  <th key={`${header}-${idx}`} className="whitespace-nowrap px-2.5 py-2 font-bold">
+                    {header}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line/60">
+              {previewRows.map((row, rowIdx) => (
+                <tr key={rowIdx} className="bg-paper/70">
+                  {(Array.isArray(row) ? row : []).map((cell, cellIdx) => (
+                    <td key={cellIdx} className="whitespace-nowrap px-2.5 py-1.5 text-ink-800">
+                      {typeof cell === 'number' ? cell.toLocaleString('id-ID') : String(cell)}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {rows.length > previewRows.length ? (
+            <div className="border-t border-line/60 bg-surface/70 px-2.5 py-1 text-[10px] text-muted">
+              Menampilkan {previewRows.length} dari {rows.length} baris. Unduh untuk lihat semua.
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
+      <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <button
+          type="button"
+          onClick={handleDownloadExcel}
+          className={`flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold shadow-xs transition-colors ${
+            downloadedKind === 'xls'
+              ? 'bg-emerald-600 text-white'
+              : 'bg-ink-900 text-white hover:bg-ink-800 active:scale-[0.99]'
+          }`}
+        >
+          {downloadedKind === 'xls' ? (
+            <>
+              <CheckCircle2 className="size-4" />
+              <span>Excel (.xls) Diunduh</span>
+            </>
+          ) : (
+            <>
+              <Download className="size-4" />
+              <span>Unduh Excel (.xls)</span>
+            </>
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={handleDownloadCsv}
+          className={`flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg border px-3.5 py-2 text-xs font-semibold transition-colors ${
+            downloadedKind === 'csv'
+              ? 'border-emerald-600 bg-emerald-600 text-white'
+              : 'border-line bg-paper text-ink-900 hover:bg-ink-100 active:scale-[0.99]'
+          }`}
+        >
+          {downloadedKind === 'csv' ? (
+            <>
+              <CheckCircle2 className="size-4" />
+              <span>File CSV Diunduh</span>
+            </>
+          ) : (
+            <>
+              <FileSpreadsheet className="size-4" />
+              <span>Unduh File CSV</span>
+            </>
+          )}
+        </button>
+      </div>
+    </div>
+  )
+}
+
+export interface QuickNavAction {
+  label: string
+  target: 'restock' | 'delivery' | 'stock_report' | 'logs' | 'profile' | 'orders' | 'branches' | 'warehouse' | 'insights'
+  po_number?: string
+  partner_name?: string
+}
+
+export interface QuickNavData {
+  title?: string
+  actions: QuickNavAction[]
+}
+
+export function ChatToolQuickNav({
+  data,
+  onQuickNav,
+}: {
+  data: QuickNavData
+  onQuickNav?: (action: QuickNavAction) => void
+}) {
+  const actions = Array.isArray(data.actions) ? data.actions.filter((a) => Boolean(a.label && a.target)) : []
+  if (actions.length === 0) return null
+
+  return (
+    <div className="my-3 rounded-xl border border-line bg-surface/70 p-3 shadow-xs">
+      <div className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold text-ink-700">
+        <Navigation className="size-3.5 text-ink-600" aria-hidden="true" />
+        <span>{data.title || 'Akses Cepat'}</span>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {actions.map((action, index) => (
+          <button
+            key={`${action.target}-${action.po_number ?? index}`}
+            type="button"
+            onClick={() => onQuickNav?.(action)}
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-line bg-paper px-3.5 py-2 text-xs font-semibold text-ink-900 transition-colors hover:border-ink-300 hover:bg-ink-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900"
+          >
+            <span>{action.label}</span>
+            <ArrowRight className="size-3.5 text-muted" aria-hidden="true" />
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+export interface RestockDraftItem {
+  product_name: string
+  qty: number
+  reason?: string
+}
+
+export interface RestockDraftData {
+  title?: string
+  note?: string
+  items: RestockDraftItem[]
+}
+
+export function ChatToolRestockDraft({
+  data,
+  onApplyRestockDraft,
+}: {
+  data: RestockDraftData
+  onApplyRestockDraft?: (draft: RestockDraftData) => void
+}) {
+  const [applied, setApplied] = useState(false)
+  const items = Array.isArray(data.items)
+    ? data.items.filter((item) => Boolean(item.product_name) && Number(item.qty) > 0)
+    : []
+  if (items.length === 0) return null
+
+  function handleApply() {
+    onApplyRestockDraft?.({ ...data, items })
+    setApplied(true)
+  }
+
+  return (
+    <div className="my-3 overflow-hidden rounded-xl border border-line bg-paper p-3.5 shadow-xs">
+      <div className="flex items-start justify-between gap-2 border-b border-line/60 pb-2.5">
+        <div className="flex items-center gap-2">
+          <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-ink-900/5 text-ink-900 border border-line">
+            <PackagePlus className="size-4" />
+          </div>
+          <div>
+            <h4 className="font-display text-xs font-bold text-ink-950">
+              {data.title || 'Draft Pengajuan Restock'}
+            </h4>
+            {data.note ? <p className="text-[11px] text-muted">{data.note}</p> : null}
+          </div>
+        </div>
+        <span className="rounded-full bg-surface px-2 py-0.5 text-[10px] font-medium text-ink-700 border border-line">
+          {items.length} item
+        </span>
+      </div>
+
+      <ul className="mt-2.5 divide-y divide-line/60 text-xs">
+        {items.map((item, idx) => (
+          <li key={`${item.product_name}-${idx}`} className="flex items-center justify-between gap-2 py-1.5">
+            <div className="min-w-0">
+              <span className="font-medium text-ink-900">{item.product_name}</span>
+              {item.reason ? <p className="text-[11px] text-muted">{item.reason}</p> : null}
+            </div>
+            <span className="shrink-0 font-display font-bold text-ink-950 tabular-nums">
+              {Number(item.qty).toLocaleString('id-ID')} pcs
+            </span>
+          </li>
+        ))}
+      </ul>
+
+      {onApplyRestockDraft ? (
+        <button
+          type="button"
+          onClick={handleApply}
+          className={`mt-3 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold shadow-xs transition-colors ${
+            applied
+              ? 'bg-emerald-600 text-white'
+              : 'bg-ink-900 text-white hover:bg-ink-800 active:scale-[0.99]'
+          }`}
+        >
+          {applied ? (
+            <>
+              <CheckCircle2 className="size-4" />
+              <span>Draft Dimasukkan ke Form Pesan</span>
+            </>
+          ) : (
+            <>
+              <PackagePlus className="size-4" />
+              <span>Masukkan ke Form Pesan</span>
+            </>
+          )}
+        </button>
+      ) : null}
+    </div>
+  )
+}
+
+export interface StockReportDraftItem {
+  product_name: string
+  qty: number
+}
+
+export interface StockReportDraftData {
+  title?: string
+  items: StockReportDraftItem[]
+}
+
+export function ChatToolStockReportDraft({
+  data,
+  onSaved,
+}: {
+  data: StockReportDraftData
+  onSaved?: () => void
+}) {
+  const [submitting, setSubmitting] = useState(false)
+  const [saved, setSaved] = useState(false)
+  const [errorMsg, setErrorMsg] = useState('')
+
+  const items = Array.isArray(data.items)
+    ? data.items.filter((item) => Boolean(item.product_name) && Number.isFinite(Number(item.qty)) && Number(item.qty) >= 0)
+    : []
+  if (items.length === 0) return null
+
+  async function handleConfirmSave() {
+    if (submitting || saved) return
+    setSubmitting(true)
+    setErrorMsg('')
+    try {
+      const stocks = await getStocks()
+      const payloadItems = items.flatMap((draftItem) => {
+        const needle = draftItem.product_name.trim().toLowerCase()
+        const matched = stocks.find(
+          (stock) =>
+            stock.product_name.toLowerCase() === needle ||
+            stock.product_name.toLowerCase().includes(needle) ||
+            needle.includes(stock.product_name.toLowerCase().split(' ')[0] ?? ''),
+        )
+        return matched
+          ? [{ product_id: matched.product_id, current_qty: Math.max(0, Math.round(Number(draftItem.qty))) }]
+          : []
+      })
+
+      if (payloadItems.length === 0) {
+        setErrorMsg('Produk tidak cocok dengan daftar stok cabang.')
+        return
+      }
+
+      await reportDailyStock({ items: payloadItems })
+      setSaved(true)
+      onSaved?.()
+    } catch (reason) {
+      setErrorMsg(reason instanceof Error ? reason.message : 'Gagal menyimpan laporan stok.')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  return (
+    <div className="my-3 overflow-hidden rounded-xl border border-line bg-paper p-3.5 shadow-xs">
+      <div className="flex items-center justify-between border-b border-line/60 pb-2.5">
+        <div className="flex items-center gap-2">
+          <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-ink-900/5 text-ink-900 border border-line">
+            <Save className="size-4" />
+          </div>
+          <div>
+            <h4 className="font-display text-xs font-bold text-ink-950">
+              {data.title || 'Konfirmasi Laporan Stok Fisik'}
+            </h4>
+            <p className="text-[11px] text-muted">Periksa angka sebelum menyimpan ke database</p>
+          </div>
+        </div>
+      </div>
+
+      <ul className="mt-2.5 divide-y divide-line/60 text-xs">
+        {items.map((item, idx) => (
+          <li key={`${item.product_name}-${idx}`} className="flex items-center justify-between gap-2 py-1.5">
+            <span className="font-medium text-ink-900">{item.product_name}</span>
+            <span className="font-display font-bold text-ink-950 tabular-nums">
+              {Math.max(0, Math.round(Number(item.qty))).toLocaleString('id-ID')} pcs
+            </span>
+          </li>
+        ))}
+      </ul>
+
+      {errorMsg ? (
+        <p className="mt-2 text-[11px] font-medium text-red-600">{errorMsg}</p>
+      ) : null}
+
+      <button
+        type="button"
+        onClick={() => void handleConfirmSave()}
+        disabled={submitting || saved}
+        className={`mt-3 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold shadow-xs transition-colors ${
+          saved
+            ? 'bg-emerald-600 text-white'
+            : 'bg-ink-900 text-white hover:bg-ink-800 active:scale-[0.99] disabled:opacity-60'
+        }`}
+      >
+        {saved ? (
+          <>
+            <CheckCircle2 className="size-4" />
+            <span>Laporan Stok Berhasil Disimpan</span>
+          </>
+        ) : submitting ? (
+          <>
+            <Loader2 className="size-4 animate-spin" />
+            <span>Menyimpan Stok...</span>
+          </>
+        ) : (
+          <>
+            <Check className="size-4" />
+            <span>Konfirmasi & Simpan Stok</span>
+          </>
+        )}
+      </button>
+    </div>
+  )
+}
+
+export interface KpiCardItem {
+  label: string
+  value: string
+  hint?: string
+  tone?: 'neutral' | 'ok' | 'warn' | 'crit'
+}
+
+export interface KpiCardsData {
+  title?: string
+  items: KpiCardItem[]
+}
+
+export function ChatToolKpiCards({ data }: { data: KpiCardsData }) {
+  const items = Array.isArray(data.items)
+    ? data.items.filter((item) => Boolean(item.label && item.value)).slice(0, 6)
+    : []
+  if (items.length === 0) return null
+
+  const toneClass: Record<NonNullable<KpiCardItem['tone']>, string> = {
+    neutral: 'border-line bg-surface/70 text-ink-950',
+    ok: 'border-emerald-500/30 bg-emerald-500/5 text-emerald-900',
+    warn: 'border-amber-500/30 bg-amber-500/5 text-amber-900',
+    crit: 'border-red-500/30 bg-red-500/5 text-red-900',
+  }
+
+  return (
+    <div className="my-3">
+      {data.title ? (
+        <div className="mb-2 font-display text-xs font-bold text-ink-950">{data.title}</div>
+      ) : null}
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        {items.map((item, idx) => (
+          <div
+            key={`${item.label}-${idx}`}
+            className={`rounded-xl border px-3 py-2.5 shadow-2xs ${toneClass[item.tone ?? 'neutral']}`}
+          >
+            <div className="text-[11px] font-medium text-muted">{item.label}</div>
+            <div className="mt-0.5 font-display text-sm font-bold tabular-nums">{item.value}</div>
+            {item.hint ? <div className="mt-0.5 text-[10px] text-muted">{item.hint}</div> : null}
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+export interface OrderCardItem {
+  product_name: string
+  qty_requested: number
+  qty_approved?: number | null
+}
+
+export interface OrderCardData {
+  order_no: string
+  status: string
+  partner_name?: string
+  partner_city?: string
+  created_at?: string
+  note?: string | null
+  admin_note?: string | null
+  rejected_reason?: string | null
+  items: OrderCardItem[]
+}
+
+const ORDER_STATUS_BADGE: Record<string, { label: string; cls: string }> = {
+  ditunda: { label: 'Ditunda', cls: 'border-amber-500/30 bg-amber-500/10 text-amber-800' },
+  diproses: { label: 'Diproses', cls: 'border-sky-500/30 bg-sky-500/10 text-sky-800' },
+  disetujui: { label: 'Disetujui', cls: 'border-indigo-500/30 bg-indigo-500/10 text-indigo-800' },
+  dipacking: { label: 'Dipacking', cls: 'border-violet-500/30 bg-violet-500/10 text-violet-800' },
+  dalam_pengiriman: { label: 'Dalam Pengiriman', cls: 'border-blue-500/30 bg-blue-500/10 text-blue-800' },
+  selesai: { label: 'Selesai', cls: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-800' },
+  ditolak: { label: 'Ditolak', cls: 'border-red-500/30 bg-red-500/10 text-red-800' },
+  dibatalkan: { label: 'Dibatalkan', cls: 'border-line bg-surface text-muted' },
+}
+
+export function ChatToolOrderCard({ data }: { data: OrderCardData }) {
+  if (!data.order_no) return null
+  const items = Array.isArray(data.items) ? data.items : []
+  const statusInfo = ORDER_STATUS_BADGE[data.status] ?? {
+    label: data.status || 'Diproses',
+    cls: 'border-line bg-surface text-ink-800',
+  }
+
+  return (
+    <div className="my-3 overflow-hidden rounded-xl border border-line bg-paper p-3.5 shadow-xs">
+      <div className="flex flex-wrap items-start justify-between gap-2 border-b border-line/60 pb-2.5">
+        <div className="flex items-center gap-2">
+          <div className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-line bg-surface text-ink-900">
+            <ClipboardList className="size-4" />
+          </div>
+          <div>
+            <h4 className="font-display text-xs font-bold text-ink-950 tabular-nums">
+              {data.order_no}
+            </h4>
+            {(data.partner_name || data.partner_city) ? (
+              <p className="text-[11px] text-muted">
+                {[data.partner_name, data.partner_city].filter(Boolean).join(' · ')}
+              </p>
+            ) : null}
+          </div>
+        </div>
+        <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[10px] font-semibold ${statusInfo.cls}`}>
+          {statusInfo.label}
+        </span>
+      </div>
+
+      {items.length > 0 ? (
+        <ul className="mt-2.5 divide-y divide-line/60 text-xs">
+          {items.map((item, idx) => (
+            <li key={`${item.product_name}-${idx}`} className="flex items-center justify-between gap-2 py-1.5">
+              <span className="font-medium text-ink-900">{item.product_name}</span>
+              <span className="shrink-0 text-right font-display font-bold text-ink-950 tabular-nums">
+                {Number(item.qty_requested).toLocaleString('id-ID')} pcs
+                {item.qty_approved != null && item.qty_approved !== item.qty_requested ? (
+                  <span className="ml-1.5 text-[11px] font-medium text-muted">
+                    (Disetujui {Number(item.qty_approved).toLocaleString('id-ID')})
+                  </span>
+                ) : null}
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+
+      {(data.admin_note || data.rejected_reason || data.note) ? (
+        <div className="mt-2.5 rounded-lg border border-line/60 bg-surface/70 px-2.5 py-2 text-[11px] text-ink-700">
+          {data.rejected_reason ? (
+            <p><strong className="text-red-700">Alasan ditolak:</strong> {data.rejected_reason}</p>
+          ) : null}
+          {data.admin_note ? (
+            <p><strong>Catatan admin:</strong> {data.admin_note}</p>
+          ) : null}
+          {data.note && !data.admin_note && !data.rejected_reason ? (
+            <p><strong>Catatan:</strong> {data.note}</p>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   )
 }

@@ -757,6 +757,40 @@ function MitraPortal() {
               void navigate({ to: '/mitra', search: { chat: undefined }, replace: true })
             }}
             onStartTour={setActiveTour}
+            onQuickNav={(action) => {
+              if (action.target === 'restock') setActiveTab('order')
+              else if (action.target === 'delivery') setActiveTab('history')
+              else if (action.target === 'stock_report') setActiveTab('stocks')
+              else if (action.target === 'logs') setActiveTab('logs')
+              else if (action.target === 'profile') setActiveTab('profile')
+            }}
+            onApplyRestockDraft={(draft) => {
+              const available = stocksQuery.data ?? []
+              const nextItems: DraftOrderItem[] = []
+              for (const item of draft.items) {
+                const needle = item.product_name.trim().toLowerCase()
+                const matched = available.find(
+                  (stock) =>
+                    stock.product_name.toLowerCase() === needle ||
+                    stock.product_name.toLowerCase().includes(needle) ||
+                    needle.includes(stock.product_name.toLowerCase().split(' ')[0] ?? ''),
+                )
+                if (matched && Number(item.qty) > 0) {
+                  nextItems.push({
+                    product_id: matched.product_id,
+                    qty: String(Math.round(Number(item.qty))),
+                  })
+                }
+              }
+              if (nextItems.length > 0) {
+                setOrderItems(nextItems)
+                if (draft.note) setOrderNote(draft.note)
+                setActiveTab('order')
+                toast.success('Draft restock dimasukkan ke form pesan')
+              } else {
+                setActiveTab('order')
+              }
+            }}
           />
         ) : null}
       </main>
