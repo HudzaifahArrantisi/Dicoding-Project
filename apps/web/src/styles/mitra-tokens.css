@@ -256,6 +256,20 @@
     }
   }
 
+  /* Cream shimmer skeleton override for LoadingState inside Mitra shell */
+  .mitra-shell [role='status'] .animate-pulse {
+    border-radius: var(--mitra-radius-card);
+    border-color: var(--mitra-line);
+    background: linear-gradient(
+      90deg,
+      #f7ebe0 0%,
+      #fff7f0 45%,
+      #f7ebe0 90%
+    );
+    background-size: 200% 100%;
+    animation: mitra-shimmer-keyframes 1.4s ease-in-out infinite;
+  }
+
   /* Focus ring override inside mitra shell */
   .mitra-shell :focus-visible {
     outline: 2px solid var(--mitra-brand);
@@ -264,7 +278,10 @@
 
   @media (prefers-reduced-motion: reduce) {
     .mitra-fade-up,
-    .mitra-shimmer {
+    .mitra-shimmer,
+    .mitra-shell .animate-bounce,
+    .mitra-shell .animate-pulse,
+    .mitra-shell .animate-in {
       animation: none !important;
     }
     .mitra-press,

@@ -71,3 +71,18 @@ Friendly, hangat, modern, dan ceria seperti brand snack: latar cream hangat (`#F
 
 ### Komponen Util (`@/components/mitra/ui`)
 - `MitraCard`, `MitraStatusChip`, `MitraButton`, `MitraStatBlock`, `MitraSectionHeader`, `getMitraProductTint`.
+
+### Komponen Bersama dengan Tema Opsional (`theme="mitra"`)
+Agar tampilan Portal Admin tetap utuh 100%, komponen bersama berikut mendukung prop opsional `theme?: 'default' | 'mitra'`:
+- `BatchDetailModal` (`apps/web/src/components/inventory/batch-detail-modal.tsx`): modal bottom-sheet mobile / modal `28px` desktop untuk rincian log stok.
+- `RegionPicker` (`apps/web/src/components/inventory/region-picker.tsx`): grup Wilayah dalam panel cream hangat dengan input `48px` radius `16px`.
+- `ChatQuotaBar` (`apps/web/src/components/inventory/chat-quota-bar.tsx`): kartu kuota chat dengan progress bar `8px` bergradasi hijau→kuning→merah.
+
+### Cakupan Halaman Portal Mitra (Tahap 0–8)
+- **Navigasi & Shell**: Floating glass vertical pill desktop (`>=1024px`) & floating bottom bar mobile (`<1024px`, label adaptif pada `360px` agar tidak terpotong).
+- **Stok Saya**: Hero merah gradasi + 2 kartu *liquid glass* dengan count-up, sheet putih `-mt-6` radius `32px`, strip 4 chip pastel stok pusat, carousel kartu produk bertint dengan stepper bulat & sticky save bar.
+- **Pesan (Ajukan Restock)**: Grid 2×2 desktop / 1 kolom mobile, status terpilih border brand + badge qty, chip kuning `+10`/`+20`, bar ringkasan sticky mobile.
+- **Lacak & Modal Detail**: Filter chip horizontal sesuai warna status, kartu PO radius `24px` dengan strip status `4px` + progress stepper tipis, modal bottom-sheet mobile dengan thumbnail produk & area upload dashed.
+- **Log Stok & Modal Rincian**: Segmented control pill Kalender/Daftar, 3 kartu stat pastel (scroll-snap mobile), week picker, daftar log berikon panah bulat, dan `BatchDetailModal theme="mitra"`.
+- **Profil Mitra**: Form card `32px` dengan header gradasi peach→cream, avatar `96px` ber-ring putih, input `48px` berlabel fokus brand, dan `RegionPicker theme="mitra"`.
+- **Chat AI Mitra**: Sidebar `#FBEFE4`, kartu kuota `8px`, empty state sapaan gradasi + 4 kartu saran pastel, bubble user brand / AI putih, serta input kapsul melayang.
