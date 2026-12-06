@@ -115,35 +115,6 @@ function errorMessage(error: unknown) {
   return 'Periksa koneksi anda, lalu coba lagi'
 }
 
-function MitraProfileAvatar({ photo, name }: { photo: string | null | undefined; name: string }) {
-  const [imageFailed, setImageFailed] = useState(false)
-  const imageUrl = resolveImageUrl(photo)
-  const initials = name
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((word) => word[0])
-    .join('')
-    .toLocaleUpperCase('id-ID') || 'M'
-
-  if (imageUrl && !imageFailed) {
-    return (
-      <img
-        src={imageUrl}
-        alt=""
-        onError={() => setImageFailed(true)}
-        className="size-11 shrink-0 rounded-full border border-line object-cover"
-      />
-    )
-  }
-
-  return (
-    <span aria-hidden="true" className="grid size-11 shrink-0 place-items-center rounded-full bg-ume/10 font-display text-sm font-bold text-ume">
-      {initials}
-    </span>
-  )
-}
-
 function MitraPortal() {
   const {
     user,
@@ -520,44 +491,7 @@ function MitraPortal() {
 
   return (
     <div className={`dashboard-page mitra-dashboard bg-[#f6f7f9] font-sans text-text ${activeTab === 'chat' ? 'flex h-dvh flex-col overflow-hidden' : 'min-h-screen pb-44 sm:pb-48'}`}>
-      <header className="sticky top-0 z-20 border-b border-line bg-surface">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <button
-            type="button"
-            onClick={() => openTab('profile')}
-            aria-label={`Buka profil ${user.partner_name || 'mitra'}`}
-            aria-current={activeTab === 'profile' ? 'page' : undefined}
-            className="flex min-h-11 min-w-0 items-center gap-3 rounded-md text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900"
-          >
-            <MitraProfileAvatar
-              key={user.partner_photo ?? ''}
-              photo={user.partner_photo}
-              name={user.partner_name || user.full_name}
-            />
-            <div className="min-w-0">
-              <p className="truncate font-display text-base font-semibold text-ink-900 sm:text-lg">
-                {user.partner_name || 'Portal mitra'}
-              </p>
-              <p className="truncate text-xs text-muted sm:text-sm">
-                Cabang mitra · PIC {user.partner_pic_name || user.full_name}
-              </p>
-            </div>
-          </button>
-          <div className="flex items-center gap-1 sm:gap-2">
-            <button
-              type="button"
-              onClick={handleLogout}
-              aria-label="Keluar dari akun"
-              className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-md px-2 text-sm font-semibold text-muted transition-colors hover:bg-crit-bg hover:text-crit-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-crit cursor-pointer sm:px-3"
-            >
-              <LogOut className="size-4" aria-hidden="true" />
-              <span className="hidden sm:inline">Keluar</span>
-            </button>
-          </div>
-        </div>
-      </header>
-
-      <main className={`mx-auto max-w-6xl px-4 sm:px-6 lg:pr-28 ${activeTab === 'chat' ? 'flex min-h-0 w-full flex-1 flex-col overflow-hidden pt-3 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:pt-4 lg:pb-4' : 'py-6 sm:py-8'}`}>
+      <main className={activeTab === 'chat' ? 'flex min-h-0 w-full flex-1 flex-col overflow-hidden p-0 pb-[calc(5rem+env(safe-area-inset-bottom))] lg:pr-24 lg:pb-0' : 'mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8 lg:pr-28'}>
         {activeTab !== 'chat' && pendingRecalls.length > 0 ? (
           <section
             role="alert"
@@ -815,14 +749,14 @@ function MitraPortal() {
                 '--hover-index': hoveredIndex ?? activeIndex,
               } as React.CSSProperties
             }
-            className="pointer-events-auto relative mx-auto grid w-full max-w-[450px] grid-cols-6 items-center overflow-hidden rounded-full border border-ink-700/30 bg-surface/70 p-1.5 shadow-[0_20px_50px_rgba(15,23,42,0.16),0_4px_16px_rgba(15,23,42,0.08),inset_0_1.5px_1px_rgba(255,255,255,0.9),inset_0_-1px_1px_rgba(0,0,0,0.04)] ring-1 ring-ink-700/10 backdrop-blur-2xl backdrop-saturate-150 sm:max-w-[490px] lg:mx-0 lg:flex lg:max-h-[calc(100dvh-2rem)] lg:w-[84px] lg:flex-col lg:gap-2 lg:overflow-y-auto lg:rounded-[2.2rem] lg:p-2"
+            className="pointer-events-auto relative mx-auto grid w-full max-w-[490px] grid-cols-7 items-center overflow-hidden rounded-full border border-ink-700/30 bg-surface/70 p-1.5 shadow-[0_20px_50px_rgba(15,23,42,0.16),0_4px_16px_rgba(15,23,42,0.08),inset_0_1.5px_1px_rgba(255,255,255,0.9),inset_0_-1px_1px_rgba(0,0,0,0.04)] ring-1 ring-ink-700/10 backdrop-blur-2xl backdrop-saturate-150 sm:max-w-[540px] lg:mx-0 lg:flex lg:max-h-[calc(100dvh-2rem)] lg:w-[84px] lg:flex-col lg:gap-2 lg:overflow-y-auto lg:rounded-[2.2rem] lg:p-2"
             aria-label="Menu mitra"
           >
             {/* Liquid Glass Gliding Hover Pill */}
             <div
               aria-hidden="true"
               className={`liquid-pill-hover-mitra pointer-events-none absolute z-0 rounded-full lg:rounded-[1.4rem] border border-white/90 bg-surface/80 shadow-[0_4px_16px_rgba(15,23,42,0.08),inset_0_1px_1px_rgba(255,255,255,0.95)] backdrop-blur-md
-                top-1.5 bottom-1.5 left-1.5 w-[calc((100%-12px)/6)]
+                top-1.5 bottom-1.5 left-1.5 w-[calc((100%-12px)/7)]
                 lg:top-2 lg:bottom-auto lg:left-2 lg:h-[62px] lg:w-[calc(100%-16px)]
                 ${
                   hoveredIndex !== null && hoveredIndex !== activeIndex
@@ -835,7 +769,7 @@ function MitraPortal() {
             <div
               aria-hidden="true"
               className="liquid-pill-active-mitra pointer-events-none absolute z-0 rounded-full lg:rounded-[1.4rem] bg-gradient-to-b from-ink-900 via-ink-900 to-ink-950 shadow-[0_8px_20px_rgba(15,23,42,0.32),inset_0_1px_1px_rgba(255,255,255,0.35)]
-                top-1.5 bottom-1.5 left-1.5 w-[calc((100%-12px)/6)]
+                top-1.5 bottom-1.5 left-1.5 w-[calc((100%-12px)/7)]
                 lg:top-2 lg:bottom-auto lg:left-2 lg:h-[62px] lg:w-[calc(100%-16px)]"
             >
               {/* Glossy Liquid Specular Sheen */}
@@ -882,6 +816,21 @@ function MitraPortal() {
                 </button>
               )
             })}
+
+            <button
+              type="button"
+              onMouseEnter={() => setHoveredIndex(null)}
+              onClick={handleLogout}
+              aria-label="Keluar dari akun"
+              title="Keluar"
+              className="group relative z-10 flex h-[54px] w-full flex-col items-center justify-center gap-1 rounded-full px-1 py-1 text-[10px] font-semibold text-slate-600 transition-colors duration-200 ease-out hover:bg-crit-bg/70 hover:text-crit-fg active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-crit cursor-pointer sm:text-[11px] lg:h-[62px] lg:rounded-[1.4rem]"
+            >
+              <LogOut
+                className="size-4.5 shrink-0 transition-transform duration-200 ease-out group-hover:scale-110 group-active:scale-95 sm:size-5"
+                aria-hidden="true"
+              />
+              <span className="max-w-full truncate leading-none tracking-tight">Keluar</span>
+            </button>
           </nav>
         </div>
       </div>

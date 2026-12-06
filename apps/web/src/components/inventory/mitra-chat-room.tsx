@@ -783,7 +783,7 @@ export function MitraChatRoom({
   return (
     <section
       aria-label="Ruang Chat AI Mitra Daisuki"
-      className="flex min-h-0 w-full flex-1 overflow-hidden rounded-lg border border-line bg-surface shadow-xs"
+      className="flex min-h-0 w-full flex-1 overflow-hidden bg-surface"
     >
       {/* Mobile Backdrop with Smooth Fade */}
       <div
@@ -825,7 +825,7 @@ export function MitraChatRoom({
       {/* Main Chat Conversation Space */}
       <div className="flex min-w-0 flex-1 flex-col bg-surface">
         {/* Header Ruang Chat (1 Baris Ringkas Tanpa Tumpukan Kotak) */}
-        <header className="flex min-h-14 items-center justify-between gap-2 border-b border-line px-3 py-2 sm:px-6">
+        <header className="flex min-h-14 items-center justify-between gap-2 border-b border-line/50 px-3 py-2 sm:px-6">
           <div className="flex min-w-0 items-center gap-2.5">
             <button
               type="button"
@@ -1077,7 +1077,7 @@ export function MitraChatRoom({
         </div>
 
         {/* Footer Input Area */}
-        <footer className="border-t border-line bg-paper p-2.5 sm:p-4">
+        <footer className="bg-surface px-3 pb-3 pt-1 sm:px-6 sm:pb-5">
           {error ? (
             <p role="alert" className="mb-2 text-center text-xs font-medium text-crit-fg">
               {error}

@@ -200,16 +200,6 @@ type OrderCategoryTab =
   | 'selesai'
   | 'ditolak'
 
-const adminTabLabels: Record<AdminTab, string> = {
-  stocks: 'Stok cabang',
-  orders: 'Persetujuan pesanan',
-  shipments: 'Log pengiriman',
-  partners: 'Manajemen mitra',
-  'data-science': 'Log & Data',
-  'ai-insights': 'AI Insights',
-  chat: 'Chat AI',
-}
-
 const adminNavTabs: Array<{
   id: AdminTab
   label: string
@@ -3422,71 +3412,17 @@ function AdminDashboard() {
         onSelectTab={setTab}
         orderStatusBadges={orderStatusBadges}
         userName={user.full_name}
+        unreadNotifications={unread}
+        notificationModalOpen={notificationModalOpen}
+        onOpenNotifications={() => {
+          void notifications.refetch()
+          setNotificationModalOpen(true)
+        }}
         onLogout={() => { void logout().then(() => navigate({ to: '/login' })).catch((error) => toast.error(getErrorMessage(error))) }}
       />
 
       <div className={tab === 'chat' ? 'flex min-h-0 min-w-0 flex-1 flex-col' : 'min-w-0 flex-1'}>
-        <header className="admin-topbar sticky top-0 z-30 border-b border-line bg-surface">
-          <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
-            <div className="flex min-w-0 items-center gap-3">
-              <span className="grid size-10 shrink-0 place-items-center rounded-full bg-ume/10 text-ume lg:hidden">
-                <Boxes className="size-5" aria-hidden="true" />
-              </span>
-              <div className="min-w-0">
-                <p className="truncate font-display text-base font-semibold text-ink-900 sm:text-lg">
-                  {adminTabLabels[tab]}
-                </p>
-                <p className="truncate text-xs font-semibold text-ume sm:text-sm">
-                  Portal Admin Pusat · {user.full_name}
-                </p>
-              </div>
-            </div>
-            <div className="flex items-center gap-1 sm:gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  void notifications.refetch()
-                  setNotificationModalOpen(true)
-                }}
-                aria-haspopup="dialog"
-                aria-expanded={notificationModalOpen}
-                aria-label={`${unread} notifikasi belum dibaca`}
-                className="relative inline-flex min-h-11 shrink-0 items-center gap-2 rounded-md px-3 text-sm font-semibold text-muted transition-colors hover:bg-ume/5 hover:text-ume focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ume cursor-pointer"
-              >
-                <Bell className="size-4" aria-hidden="true" />
-                <span className="hidden sm:inline">Notifikasi</span>
-                {unread ? (
-                  <span className="grid min-w-4 h-4 place-items-center rounded-full bg-crit px-1 text-[10px] font-bold text-white tabular-nums">
-                    {unread > 99 ? '99+' : unread}
-                  </span>
-                ) : null}
-              </button>
-              <button
-                type="button"
-                onClick={() => setTab('partners')}
-                aria-label="Manajemen mitra"
-                className={`inline-flex min-h-11 shrink-0 items-center gap-2 rounded-md px-3 text-sm font-semibold transition ${
-                  tab === 'partners'
-                    ? 'bg-ume/10 text-ume ring-1 ring-ume/20'
-                    : 'text-muted hover:bg-ume/5 hover:text-ume'
-                }`}
-              >
-                <Building2 className="size-4" aria-hidden="true" />
-                <span className="hidden sm:inline">Mitra</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => { void logout().then(() => navigate({ to: '/login' })).catch((error) => toast.error(getErrorMessage(error))) }}
-                className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-md px-3 text-sm font-semibold text-muted transition-colors hover:bg-crit-bg hover:text-crit-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-crit cursor-pointer"
-              >
-                <LogOut className="size-4" aria-hidden="true" />
-                <span className="hidden sm:inline">Keluar</span>
-              </button>
-            </div>
-          </div>
-        </header>
-
-        <main className={`mx-auto min-w-0 max-w-7xl px-4 sm:px-6 lg:px-8 ${tab === 'chat' ? 'flex min-h-0 w-full flex-1 flex-col overflow-hidden pt-3 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:pt-4 lg:pb-4' : 'space-y-6 py-6 pb-28 sm:py-8 lg:pb-8'}`}>
+        <main className={tab === 'chat' ? 'flex min-h-0 w-full flex-1 flex-col overflow-hidden p-0 pb-[calc(5rem+env(safe-area-inset-bottom))] lg:pb-0' : 'mx-auto min-w-0 max-w-7xl space-y-6 px-4 py-6 pb-28 sm:px-6 sm:py-8 lg:px-8 lg:pb-8'}>
           {tab === 'stocks' && finance.data ? (
             <section aria-label="Estimasi penjualan titip jual" className="space-y-3">
               <div className="grid grid-cols-1 gap-3 min-[480px]:grid-cols-2">
@@ -4133,12 +4069,18 @@ function AdminSidebar({
   onSelectTab,
   orderStatusBadges = [],
   userName,
+  unreadNotifications = 0,
+  notificationModalOpen = false,
+  onOpenNotifications,
   onLogout,
 }: {
   tab: AdminTab
   onSelectTab: (tab: AdminTab) => void
   orderStatusBadges?: ReadonlyArray<AdminOrderStatusBadge>
   userName: string
+  unreadNotifications?: number
+  notificationModalOpen?: boolean
+  onOpenNotifications: () => void
   onLogout: () => void
 }) {
   const [collapsed, setCollapsed] = useState(false)
@@ -4375,7 +4317,53 @@ function AdminSidebar({
           </div>
         </nav>
 
-        <div className="border-t border-line/60 pt-4">
+        <div className="space-y-1 border-t border-line/60 pt-3">
+          <button
+            type="button"
+            onClick={onOpenNotifications}
+            aria-haspopup="dialog"
+            aria-expanded={notificationModalOpen}
+            aria-label={`${unreadNotifications} notifikasi belum dibaca`}
+            title={unreadNotifications > 0 ? `Notifikasi (${unreadNotifications})` : 'Notifikasi'}
+            className={`relative flex min-h-11 w-full items-center rounded-xl text-sm font-semibold text-slate-600 transition-colors hover:bg-ink-100/70 hover:text-ink-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900 cursor-pointer ${
+              collapsed ? 'justify-center px-0' : 'gap-3 px-3 text-left'
+            }`}
+          >
+            <Bell className="size-4.5 shrink-0" aria-hidden="true" />
+            {!collapsed ? <span className="min-w-0 flex-1 truncate">Notifikasi</span> : null}
+            {unreadNotifications > 0 ? (
+              <span
+                className={
+                  collapsed
+                    ? 'absolute right-2 top-2 size-2 rounded-full bg-crit ring-1 ring-surface'
+                    : 'grid h-5 min-w-5 place-items-center rounded-full bg-crit px-1.5 text-[11px] font-bold text-white tabular-nums'
+                }
+              >
+                {collapsed ? null : unreadNotifications > 99 ? '99+' : unreadNotifications}
+              </span>
+            ) : null}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onSelectTab('partners')}
+            aria-current={tab === 'partners' ? 'page' : undefined}
+            aria-label="Manajemen mitra"
+            title="Mitra"
+            className={`flex min-h-11 w-full items-center rounded-xl text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900 cursor-pointer ${
+              collapsed ? 'justify-center px-0' : 'gap-3 px-3 text-left'
+            } ${
+              tab === 'partners'
+                ? 'bg-ink-900 text-white shadow-xs'
+                : 'text-slate-600 hover:bg-ink-100/70 hover:text-ink-950'
+            }`}
+          >
+            <Building2 className="size-4.5 shrink-0" aria-hidden="true" />
+            {!collapsed ? <span className="min-w-0 flex-1 truncate">Mitra</span> : null}
+          </button>
+        </div>
+
+        <div className="mt-2 border-t border-line/60 pt-3">
           {!collapsed ? (
             <>
               <p className="truncate px-3 text-sm font-semibold text-ink-900">{userName}</p>
@@ -4386,7 +4374,7 @@ function AdminSidebar({
             type="button"
             onClick={onLogout}
             className={`flex min-h-11 w-full items-center rounded-xl border border-transparent text-sm font-medium text-slate-600 transition-all duration-200 hover:border-white/90 hover:bg-gradient-to-b hover:from-white/85 hover:to-white/50 hover:text-crit-fg hover:shadow-[0_6px_18px_rgba(15,23,42,0.07),inset_0_1px_1px_rgba(255,255,255,0.95)] hover:backdrop-blur-lg active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-crit cursor-pointer ${
-              collapsed ? 'justify-center px-0' : 'mt-3 gap-2 px-3'
+              collapsed ? 'justify-center px-0' : 'mt-2 gap-2 px-3'
             }`}
             aria-label="Keluar"
             title="Keluar"
@@ -5661,41 +5649,77 @@ function StockPanel({
       </section>
 
       {pendingRecalls.length > 0 ? (
-        <section className="dashboard-surface overflow-hidden" aria-labelledby="pending-recalls-title">
-          <div className="border-b border-line p-4">
-            <h2 id="pending-recalls-title" className="text-lg font-semibold text-ink-900">Menunggu penjemputan barang</h2>
-            <p className="mt-0.5 text-xs text-muted">
-              Stok cabang untuk kategori berikut sudah dinolkan dan tidak menambah stok gudang pusat. Tandai selesai setelah tim Daisuki mengambil stok fisik di lokasi mitra.
-            </p>
+        <section className="dashboard-surface overflow-hidden border-warn/40" aria-labelledby="pending-recalls-title">
+          <div className="border-b border-line bg-warn-bg/35 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-warn/30 bg-surface text-warn-fg">
+                  <Truck className="size-4" aria-hidden="true" />
+                </span>
+                <div>
+                  <h2 id="pending-recalls-title" className="font-display text-base font-semibold text-ink-950 sm:text-lg">
+                    Penarikan Barang · Menunggu Penjemputan
+                  </h2>
+                  <p className="text-xs text-muted">
+                    Stok cabang telah dinolkan (gudang pusat tidak bertambah). Klik selesai setelah barang fisik diambil dari lokasi mitra.
+                  </p>
+                </div>
+              </div>
+              <span className="inline-flex items-center rounded-full border border-warn/30 bg-surface px-2.5 py-1 text-xs font-semibold text-warn-fg tabular-nums">
+                {pendingRecalls.length} cabang menunggu
+              </span>
+            </div>
           </div>
           <div className="divide-y divide-line">
-            {pendingRecalls.map((recall) => (
-              <div key={recall.id} className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
-                <div className="min-w-0">
-                  <p className="font-semibold text-ink-900">{recall.partner_name}</p>
-                  <p className="text-xs tabular-nums text-ink-700">
-                    {recall.items.reduce((total, item) => total + item.quantity, 0).toLocaleString('id-ID')} pcs · {new Date(recall.created_at).toLocaleDateString('id-ID')}
-                  </p>
-                  <p className="mt-1 text-xs text-muted">{recall.reason}</p>
-                  <ul className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-ink-700">
-                    {recall.items.filter((item) => item.quantity > 0).map((item) => (
-                      <li key={item.product_id} className="tabular-nums">
-                        {item.product_name} · {item.quantity.toLocaleString('id-ID')} pcs
-                      </li>
-                    ))}
-                  </ul>
+            {pendingRecalls.map((recall) => {
+              const activeItems = recall.items.filter((item) => item.quantity > 0)
+              const totalQty = activeItems.reduce((total, item) => total + item.quantity, 0)
+              return (
+                <div key={recall.id} className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="min-w-0 flex-1 space-y-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="font-display text-sm font-bold text-ink-950">{recall.partner_name}</p>
+                      <span className="inline-flex items-center rounded-full border border-warn/30 bg-warn-bg/60 px-2 py-0.5 text-[11px] font-semibold text-warn-fg tabular-nums">
+                        Total {totalQty.toLocaleString('id-ID')} pcs
+                      </span>
+                      <span className="text-xs tabular-nums text-muted">
+                        Diajukan {new Date(recall.created_at).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })}
+                      </span>
+                    </div>
+
+                    <p className="text-xs text-ink-700">
+                      <span className="font-semibold text-ink-900">Alasan penarikan:</span> {recall.reason}
+                    </p>
+
+                    <ul className="flex flex-wrap gap-1.5 text-xs">
+                      {activeItems.map((item) => (
+                        <li
+                          key={item.product_id}
+                          className="inline-flex items-center gap-1.5 rounded-md border border-line bg-paper px-2.5 py-1 text-ink-800 tabular-nums"
+                        >
+                          <span className="font-medium">{item.product_name}</span>
+                          <span className="font-bold text-ink-950">{item.quantity.toLocaleString('id-ID')} pcs</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (window.confirm(`Konfirmasi bahwa ${totalQty.toLocaleString('id-ID')} pcs barang dari ${recall.partner_name} sudah dijemput tim Daisuki?`)) {
+                        completeRecall.mutate(recall.id)
+                      }
+                    }}
+                    disabled={completeRecall.isPending}
+                    className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-md bg-ink-900 px-4 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-ink-800 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900 cursor-pointer sm:text-sm"
+                  >
+                    <CheckCircle2 className="size-4" aria-hidden="true" />
+                    <span>{completeRecall.isPending ? 'Menyimpan...' : 'Tandai Sudah Dijemput'}</span>
+                  </button>
                 </div>
-                <button type="button" onClick={() => {
-                  if (window.confirm(`Barang dari ${recall.partner_name} sudah dijemput sesuai daftar?`)) {
-                    completeRecall.mutate(recall.id)
-                  }
-                }}
-                  disabled={completeRecall.isPending}
-                  className="min-h-11 shrink-0 rounded-md border border-line bg-surface px-4 text-sm font-semibold text-ink-900 hover:bg-paper disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900">
-                  Tandai sudah dijemput
-                </button>
-              </div>
-            ))}
+              )
+            })}
           </div>
         </section>
       ) : null}
@@ -5893,9 +5917,14 @@ function StockPanel({
             <Dialog.Title className="font-display text-lg font-semibold text-ink-900">
               Penarikan stok gudang mitra
             </Dialog.Title>
-            <Dialog.Description className="mt-1.5 text-sm leading-6 text-ink-700">
-              Pilih mitra dan kategori produk yang akan ditarik ke <strong>0 pcs</strong>. Halaman mitra akan menerima peringatan penarikan, stok gudang pusat <strong>tidak bertambah</strong>, dan tim Daisuki akan menjemput stok fisik langsung ke lokasi mitra.
+            <Dialog.Description className="mt-1 text-xs leading-relaxed text-muted">
+              Gunakan fitur ini untuk menarik stok cabang yang tidak terjual/rusak dan menjadwalkan penjemputan fisik oleh tim Daisuki.
             </Dialog.Description>
+            <ol className="mt-3 grid grid-cols-1 gap-2 rounded-lg border border-line bg-paper p-3 text-[11px] text-ink-800 sm:grid-cols-3">
+              <li><strong className="text-ink-950">1. Stok Cabang 0 pcs</strong><br />Kategori terpilih langsung dinolkan.</li>
+              <li><strong className="text-ink-950">2. Alert ke Mitra</strong><br />Mitra menerima daftar barang yang akan dijemput.</li>
+              <li><strong className="text-ink-950">3. Gudang Pusat Tetap</strong><br />Stok pusat tidak bertambah otomatis.</li>
+            </ol>
 
             <div className="mt-4">
               <label
