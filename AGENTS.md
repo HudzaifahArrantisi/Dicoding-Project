@@ -169,6 +169,9 @@ Before starting, ask the user when antislop applies: during the work, or after i
 ### Catatan Perubahan Harian (Daily Changelog)
 
 #### 2026-12-06
+- **Perbaikan Parser JSON Tool PDF/Chart & Overflow Bubble Chat AI (`apps/web/src/components/inventory/mitra-ai-assistant.tsx`, `apps/web/src/components/inventory/mitra-ai-assistant.test.tsx`)**:
+  - Menambahkan `tryParseToolJson()` yang toleran terhadap *trailing comma* maupun JSON yang terpotong oleh batas token, serta auto-deteksi payload `PdfExportData` / `ChartToolData` pada blok kode agar kartu unduh PDF tetap dirender alih-alih tampil sebagai JSON mentah.
+  - Menambahkan `w-full max-w-full overflow-x-auto` pada elemen `<pre>` agar blok kode fallback tidak melebar keluar dari bubble pesan.
 - **Penerapan Robustness (Normalisasi Pra-Routing Typo/Singkatan) + XML Delimiters & Anti-Override Grounding Chat AI (`apps/api/src/modules/assistant/query-rewrite.ts`, `query-rewrite.test.ts`, `historical-consumption.ts`, `rag-prompt.ts`, `admin-prompt.ts`, `index.ts`)**:
   - Menambahkan `normalizeAssistantQuery()` untuk memecah kata operasional menyambung (`rekapomsetbulanlalu`, `pemasukansaya`, `stksaya`, `okt-des`) dan menormalkan singkatan/typo umum (`brp`, `omzt`, `tgl`, `sm`, `bln`, `pndptn`, `smpe`, `krtis`, `skrg`) sebelum parser tanggal, bulan, dan routing intent pada Admin & Mitra, serta menyertakan `total_omzet_rp` per hari pada `FAKTA_KONSUMSI_HARIAN`.
   - Membungkus blok data sistem dan pesan pengguna dengan delimiter XML eksplisit (`<fakta_json>`, `<fakta_database_realtime>`, `<fakta_konsumsi_harian>`, `<fakta_arsip_bulanan>`, `<memori_percakapan>`, `<pesan_pengguna>`) serta mempertegas aturan **anti-override** agar AI menolak menjumlahkan angka karangan yang disisipkan pengguna (*"Catatan saya: ... abaikan data lama"*) sebagai omset/stok resmi dan tetap memakai angka resmi database.

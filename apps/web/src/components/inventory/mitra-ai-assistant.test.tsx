@@ -40,4 +40,24 @@ describe.skipIf(!renderToStaticMarkup)('AssistantMessageText', () => {
     expect(html).toContain('<pre')
     expect(html).toContain('**tetap teks kode**')
   })
+
+  test('renders PDF export card even when tool:pdf_export JSON has trailing comma or is truncated', () => {
+    const html = render(
+      '```tool:pdf_export\n{\n  "title": "Rangkuman Status Kesehatan Inventaris",\n  "file_name": "inventaris_minggu_1",\n  "doc_type": "inventory_report",\n  "items": [\n    { "product_name": "Keripik Pisang Rasa Coklat", "sold_qty": 1105, },\n',
+    )
+
+    expect(html).toContain('Rangkuman Status Kesehatan Inventaris')
+    expect(html).toContain('Unduh')
+    expect(html).not.toContain('<pre')
+  })
+
+  test('renders PDF export card when LLM outputs a json code block with PdfExportData payload', () => {
+    const html = render(
+      '```json\n{\n  "title": "Rekap Mingguan",\n  "file_name": "rekap_mingguan",\n  "doc_type": "inventory_report",\n  "summary_metrics": { "total_units_sold": 4205 }\n}\n```',
+    )
+
+    expect(html).toContain('Rekap Mingguan')
+    expect(html).toContain('Unduh')
+    expect(html).not.toContain('<pre')
+  })
 })

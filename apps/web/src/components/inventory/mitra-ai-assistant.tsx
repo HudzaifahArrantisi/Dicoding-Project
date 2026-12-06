@@ -8,6 +8,7 @@ import {
   type ChartToolData,
   type FlowDiagramData,
 } from '@/components/inventory/chat-tools'
+import type { PdfExportData } from '@/lib/pdf/sales-report-pdf'
 import {
   askMitraAssistant,
   AssistantQuotaError,
@@ -141,6 +142,108 @@ function parseMermaidDiagram(source: string):
   return edges.length ? { kind: 'flow', data: { title: 'Diagram Alur', direction, edges } } : null
 }
 
+function tryParseToolJson<T = Record<string, unknown>>(raw: string): T | null {
+  const trimmed = raw.trim()
+  if (!trimmed.startsWith('{')) return null
+
+  const clean = (input: string) => input.replace(/,\s*([}\]])/g, '$1')
+  for (const candidate of [trimmed, clean(trimmed)]) {
+    try {
+      const parsed: unknown = JSON.parse(candidate)
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return parsed as T
+      }
+    } catch {
+      // Lanjut ke perbaikan JSON terpotong
+    }
+  }
+
+  // Perbaiki JSON yang terpotong di tengah (misal karena batas max_tokens)
+  const stack: string[] = []
+  let inString = false
+  let escaped = false
+  let lastSafeBoundary = -1
+
+  for (let i = 0; i < trimmed.length; i += 1) {
+    const ch = trimmed[i]
+    if (escaped) {
+      escaped = false
+      continue
+    }
+    if (ch === '\\' && inString) {
+      escaped = true
+      continue
+    }
+    if (ch === '"') {
+      inString = !inString
+      continue
+    }
+    if (inString) continue
+    if (ch === '{' || ch === '[') {
+      stack.push(ch)
+    } else if (ch === '}' || ch === ']') {
+      stack.pop()
+      lastSafeBoundary = i + 1
+    } else if (ch === ',') {
+      lastSafeBoundary = i
+    }
+  }
+
+  if (lastSafeBoundary <= 0) return null
+  const prefix = clean(trimmed.slice(0, lastSafeBoundary).replace(/,\s*$/, ''))
+  const remainingStack: string[] = []
+  inString = false
+  escaped = false
+  for (const ch of prefix) {
+    if (escaped) {
+      escaped = false
+      continue
+    }
+    if (ch === '\\' && inString) {
+      escaped = true
+      continue
+    }
+    if (ch === '"') {
+      inString = !inString
+      continue
+    }
+    if (inString) continue
+    if (ch === '{') remainingStack.push('}')
+    else if (ch === '[') remainingStack.push(']')
+    else if (ch === '}' || ch === ']') remainingStack.pop()
+  }
+  const repaired = `${prefix}${remainingStack.reverse().join('')}`
+  try {
+    const parsed: unknown = JSON.parse(repaired)
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return parsed as T
+    }
+  } catch {
+    return null
+  }
+  return null
+}
+
+function isPdfExportPayload(obj: unknown): obj is PdfExportData {
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return false
+  const rec = obj as Record<string, unknown>
+  const hasDocIdentity =
+    typeof rec.doc_type === 'string' ||
+    typeof rec.file_name === 'string' ||
+    Boolean(rec.summary_metrics && typeof rec.summary_metrics === 'object')
+  const hasBody = typeof rec.title === 'string' || Array.isArray(rec.items)
+  return hasDocIdentity && hasBody
+}
+
+function isChartToolPayload(obj: unknown): obj is ChartToolData {
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return false
+  const rec = obj as Record<string, unknown>
+  return (
+    (rec.type === 'bar' || rec.type === 'line' || rec.type === 'pie') &&
+    Array.isArray(rec.data)
+  )
+}
+
 export function AssistantMessageText({ text }: { text: string }) {
   const blocks: Array<{ kind: 'paragraph' | 'bullets' | 'numbered' | 'heading' | 'table' | 'code' | 'tool_chart' | 'tool_pdf'; lines: string[] }> = []
   let inCodeBlock = false
@@ -152,7 +255,13 @@ export function AssistantMessageText({ text }: { text: string }) {
         const tag = line.slice(3).trim().toLowerCase()
         if (tag.startsWith('tool:chart') || tag.startsWith('chart:')) {
           blocks.push({ kind: 'tool_chart', lines: [] })
-        } else if (tag.startsWith('tool:pdf_export') || tag === 'pdf_export' || tag === 'pdf') {
+        } else if (
+          tag.startsWith('tool:pdf_export') ||
+          tag === 'tool:pdf' ||
+          tag === 'pdf_export' ||
+          tag === 'daisuki_pdf' ||
+          tag === 'pdf'
+        ) {
           blocks.push({ kind: 'tool_pdf', lines: [] })
         } else {
           blocks.push({ kind: 'code', lines: [] })
@@ -198,12 +307,19 @@ export function AssistantMessageText({ text }: { text: string }) {
         return <h3 key={index} className="font-display text-sm font-bold text-ink-950 pt-1">{inlineText(block.lines[0])}</h3>
       }
       if (block.kind === 'code') {
-        const diagram = parseMermaidDiagram(block.lines.join('\n'))
+        const codeText = block.lines.join('\n')
+        const diagram = parseMermaidDiagram(codeText)
         if (diagram?.kind === 'chart') return <ChatToolChart key={index} data={diagram.data} />
         if (diagram?.kind === 'flow') return <ChatToolFlowDiagram key={index} data={diagram.data} />
-        const codeText = block.lines.join('\n')
+        const parsedJson = tryParseToolJson<unknown>(codeText)
+        if (isPdfExportPayload(parsedJson)) {
+          return <ChatToolPdfExport key={index} data={parsedJson} />
+        }
+        if (isChartToolPayload(parsedJson)) {
+          return <ChatToolChart key={index} data={parsedJson} />
+        }
         return (
-          <div key={index} className="my-2.5 overflow-hidden rounded-xl border border-line bg-ink-950 shadow-xs">
+          <div key={index} className="my-2.5 max-w-full overflow-hidden rounded-xl border border-line bg-ink-950 shadow-xs">
             <div className="flex items-center justify-between border-b border-ink-800 bg-ink-900/90 px-3.5 py-1.5 text-[11px] text-ink-300">
               <span className="font-mono text-[10px] uppercase tracking-wider text-ink-400">Kode / Output</span>
               <CopyButton
@@ -212,27 +328,25 @@ export function AssistantMessageText({ text }: { text: string }) {
                 className="inline-flex min-h-[26px] items-center gap-1 rounded-md border border-ink-700/60 bg-ink-800/80 px-2 py-0.5 text-[10px] font-medium text-ink-200 transition-colors hover:bg-ink-700 hover:text-white focus-visible:outline-2 focus-visible:outline-ink-400"
               />
             </div>
-            <pre className="overflow-x-auto p-3.5 text-xs font-mono leading-relaxed text-ink-50">
+            <pre className="w-full max-w-full overflow-x-auto p-3.5 text-xs font-mono leading-relaxed text-ink-50">
               <code>{codeText}</code>
             </pre>
           </div>
         )
       }
       if (block.kind === 'tool_chart') {
-        try {
-          const json = JSON.parse(block.lines.join('\n'))
+        const json = tryParseToolJson<ChartToolData>(block.lines.join('\n'))
+        if (json) {
           return <ChatToolChart key={index} data={json} />
-        } catch {
-          return <pre key={index} className="overflow-x-auto rounded-lg bg-ink-900 p-3 text-xs leading-relaxed text-white"><code>{block.lines.join('\n')}</code></pre>
         }
+        return <pre key={index} className="w-full max-w-full overflow-x-auto rounded-lg bg-ink-900 p-3 text-xs leading-relaxed text-white"><code>{block.lines.join('\n')}</code></pre>
       }
       if (block.kind === 'tool_pdf') {
-        try {
-          const json = JSON.parse(block.lines.join('\n'))
+        const json = tryParseToolJson<PdfExportData>(block.lines.join('\n'))
+        if (json) {
           return <ChatToolPdfExport key={index} data={json} />
-        } catch {
-          return <pre key={index} className="overflow-x-auto rounded-lg bg-ink-900 p-3 text-xs leading-relaxed text-white"><code>{block.lines.join('\n')}</code></pre>
         }
+        return <pre key={index} className="w-full max-w-full overflow-x-auto rounded-lg bg-ink-900 p-3 text-xs leading-relaxed text-white"><code>{block.lines.join('\n')}</code></pre>
       }
       if (block.kind === 'table') {
         const rows = block.lines.filter((line) => !isTableSeparator(line)).map(parseTableRow)
