@@ -2,13 +2,10 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Dialog } from 'radix-ui'
 import {
   ArrowUp,
-  BarChart3,
   CheckCircle2,
-  FileText,
   Inbox,
   Loader2,
   Menu,
-  Package,
   PanelLeftClose,
   PanelLeftOpen,
   PlayCircle,
@@ -16,7 +13,6 @@ import {
   RefreshCw,
   Search,
   Trash2,
-  Truck,
   X,
 } from 'lucide-react'
 import {
@@ -75,31 +71,26 @@ const MITRA_SUGGESTIONS: Array<{
   title: string
   desc: string
   prompt: string
-  icon: 'stock' | 'pdf' | 'chart' | 'truck'
 }> = [
   {
     title: 'Cek stok toko saya',
     desc: 'Lihat sisa stok 4 produk dan buffer pengaman cabang',
     prompt: 'Berapa sisa stok fisik 4 produk di toko saya saat ini?',
-    icon: 'stock',
   },
   {
     title: 'Rekap penjualan dan PDF',
     desc: 'Hitung omzet 7 hari terakhir dan unduh laporan',
     prompt: 'Tolong buatkan rangkuman penjualan dan omset toko saya 7 hari terakhir, dan jadikan file PDF siap unduh.',
-    icon: 'pdf',
   },
   {
     title: 'Grafik komposisi stok',
     desc: 'Tampilkan perbandingan sisa stok produk toko',
     prompt: 'Tampilkan grafik visual perbandingan sisa stok produk di toko saya saat ini.',
-    icon: 'chart',
   },
   {
     title: 'Status pesanan dan kiriman',
     desc: 'Lacak pesanan restock yang sedang diproses atau dikirim',
     prompt: 'Bagaimana status pesanan restock dan pengiriman barang untuk toko saya?',
-    icon: 'truck',
   },
 ]
 
@@ -657,19 +648,17 @@ export function MitraChatRoom({
             />
           </div>
 
-          <MitraButton
+          <button
             type="button"
-            variant="primary"
-            size="sm"
             onClick={() => {
               if (isMobile) setSidebarOpen(false)
               onNewSession()
             }}
-            className="w-full"
+            className="mitra-press flex min-h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-[var(--mitra-radius-pill)] border border-[var(--mitra-line)] bg-[var(--mitra-surface)] px-4 text-xs font-semibold text-[var(--mitra-ink)] transition-colors hover:bg-[var(--mitra-surface-2)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--mitra-ink)]"
           >
             <Plus className="size-4 shrink-0" />
             <span>Buat chat baru</span>
-          </MitraButton>
+          </button>
         </div>
 
         {/* Label Seksi */}
@@ -785,7 +774,7 @@ export function MitraChatRoom({
         {/* Footer Akun Drawer */}
         <div className="flex items-center justify-between gap-2 border-t border-[var(--mitra-line)] px-3.5 py-3.5">
           <div className="flex min-w-0 items-center gap-2.5">
-            <span className="grid size-9 shrink-0 place-items-center rounded-full bg-[var(--mitra-brand)] font-[var(--mitra-font-display)] text-xs font-extrabold text-white">
+            <span className="grid size-8 shrink-0 place-items-center rounded-full bg-[var(--mitra-ink)] font-[var(--mitra-font-display)] text-xs font-bold text-white">
               {partnerInitial}
             </span>
             <div className="min-w-0">
@@ -976,49 +965,30 @@ export function MitraChatRoom({
               </div>
             ) : null}
 
-            {/* State Sesi Kosong Mitra */}
+            {/* State Sesi Kosong Mitra (Clean monokrom, tanpa ikon berwarna) */}
             {!loading && displayMessages.length === 0 && !closed ? (
               <div className="mitra-fade-up mx-auto flex min-h-[46dvh] max-w-2xl flex-col items-center justify-center py-6 text-center sm:min-h-[52vh] sm:py-10">
                 <div className="mb-8">
-                  <h2 className="font-[var(--mitra-font-display)] text-2xl font-extrabold tracking-tight text-[var(--mitra-ink)] sm:text-4xl">
-                    {getTimeGreeting()},{' '}
-                    <span className="text-[var(--mitra-brand)]">
-                      {displayPartnerName}
-                    </span>
+                  <h2 className="font-[var(--mitra-font-display)] text-2xl font-bold tracking-tight text-[var(--mitra-ink)] sm:text-3xl">
+                    {getTimeGreeting()}, {displayPartnerName}
                   </h2>
                 </div>
 
-                <div className="grid w-full grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="grid w-full grid-cols-1 gap-2.5 sm:grid-cols-2">
                   {MITRA_SUGGESTIONS.map((item, idx) => (
                     <button
                       key={item.title}
                       type="button"
                       title={item.desc}
                       onClick={() => void send(item.prompt)}
-                      className={`mitra-fade-up mitra-stagger-${idx + 1} mitra-lift group flex min-h-14 cursor-pointer items-start gap-3.5 rounded-[20px] border border-[var(--mitra-line)] bg-[var(--mitra-surface)] p-4 text-left shadow-[var(--mitra-shadow-card)] hover:border-[var(--mitra-brand)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--mitra-brand)] sm:p-5`}
+                      className={`mitra-fade-up mitra-stagger-${idx + 1} mitra-press flex min-h-14 cursor-pointer flex-col justify-center rounded-2xl border border-[var(--mitra-line)] bg-[var(--mitra-surface)] px-4 py-3.5 text-left transition-colors hover:border-[var(--mitra-ink)]/25 hover:bg-[var(--mitra-surface-2)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--mitra-ink)]`}
                     >
-                      <span
-                        aria-hidden="true"
-                        className="grid size-10 shrink-0 place-items-center rounded-full bg-[var(--mitra-brand-soft)] text-[var(--mitra-brand)]"
-                      >
-                        {item.icon === 'stock' ? (
-                          <Package className="size-4" />
-                        ) : item.icon === 'pdf' ? (
-                          <FileText className="size-4" />
-                        ) : item.icon === 'chart' ? (
-                          <BarChart3 className="size-4" />
-                        ) : (
-                          <Truck className="size-4" />
-                        )}
-                      </span>
-                      <div className="min-w-0">
-                        <p className="font-[var(--mitra-font-display)] text-sm font-bold text-[var(--mitra-ink)]">
-                          {item.title}
-                        </p>
-                        <p className="mt-0.5 line-clamp-2 text-xs text-[var(--mitra-ink-muted)]">
-                          {item.desc}
-                        </p>
-                      </div>
+                      <p className="text-sm font-semibold text-[var(--mitra-ink)]">
+                        {item.title}
+                      </p>
+                      <p className="mt-0.5 line-clamp-2 text-xs text-[var(--mitra-ink-muted)]">
+                        {item.desc}
+                      </p>
                     </button>
                   ))}
                 </div>
@@ -1044,7 +1014,7 @@ export function MitraChatRoom({
                   <div
                     className={`relative min-w-0 max-w-[calc(100%-2.75rem)] break-words px-4 py-3 text-sm leading-relaxed transition-all sm:max-w-[86%] ${!isUser && item.visualization ? 'w-full' : ''} ${
                       isUser
-                        ? 'rounded-[20px] rounded-br-[6px] bg-[var(--mitra-brand)] text-white'
+                        ? 'rounded-[20px] rounded-br-[6px] bg-[var(--mitra-ink)] text-white'
                         : 'rounded-[20px] rounded-bl-[6px] border border-[var(--mitra-line)] bg-[var(--mitra-surface)] text-[var(--mitra-ink)]'
                     }`}
                   >
@@ -1230,7 +1200,7 @@ export function MitraChatRoom({
                     type="submit"
                     disabled={busy || Boolean(togglingSessionId) || quotaExhausted || !draft.trim()}
                     aria-label="Kirim pesan"
-                    className="mitra-press grid size-11 shrink-0 cursor-pointer place-items-center rounded-full bg-[var(--mitra-brand)] text-white transition-colors hover:bg-[var(--mitra-brand-deep)] disabled:cursor-not-allowed disabled:bg-[var(--mitra-surface-2)] disabled:text-[var(--mitra-ink-muted)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--mitra-brand)] sm:size-10"
+                    className="mitra-press grid size-11 shrink-0 cursor-pointer place-items-center rounded-full bg-[var(--mitra-ink)] text-white transition-colors hover:opacity-90 disabled:cursor-not-allowed disabled:bg-[var(--mitra-surface-2)] disabled:text-[var(--mitra-ink-muted)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--mitra-ink)] sm:size-10"
                   >
                     {busy ? <Loader2 className="size-4 animate-spin" /> : <ArrowUp className="size-5 sm:size-4" />}
                   </button>

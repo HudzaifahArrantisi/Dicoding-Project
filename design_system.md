@@ -24,12 +24,13 @@ Tenang, bersih, dan fokus seperti aplikasi modern (Linear, Apple Wallet, Notion)
 ### Palet Warna (`--mitra-*`)
 | Token | Nilai | Kegunaan |
 |---|---|---|
-| `--mitra-bg-app` | `#FFF8F3` | Latar solid portal Mitra (`.mitra-shell`, tanpa blob latar halaman) |
+| `--mitra-bg-app` | `#FFFFFF` | Latar putih bersih di seluruh tab Portal Mitra (`.mitra-shell`) |
 | `--mitra-surface` | `#FFFFFF` | Permukaan kartu, modal, dan input |
-| `--mitra-surface-2` | `#FBF3EC` | Permukaan sekunder, sidebar Chat AI, panel rincian, kartu produk |
-| `--mitra-ink` | `#1B1B2F` | Teks utama, angka statistik, filter chip aktif solid |
+| `--mitra-surface-2` | `#F7F7F9` | Permukaan sekunder netral, panel rincian, kartu produk |
+| `--mitra-sidebar-bg` | `#FAFAFA` | Latar sidebar percakapan Chat AI |
+| `--mitra-ink` | `#1B1B2F` | Teks utama, angka statistik, filter chip aktif & Chat AI monokrom |
 | `--mitra-ink-muted` | `#6B6B80` | Teks sekunder, subjudul, label kecil |
-| `--mitra-line` | `#F1E7DE` | Garis pemisah dan border hangat 1px |
+| `--mitra-line` | `#E9E9EF` | Garis pemisah dan border netral 1px |
 | `--mitra-brand` | `#D62828` | Aksi utama solid, kapsul navigasi aktif (tanpa gradasi/glow) |
 | `--mitra-brand-deep` | `#9B1C1C` | Hover primer & teks status kritis |
 | `--mitra-brand-soft` | `#FDECEC` | Latar ikon saran Chat AI, hover halus, chip kritis |

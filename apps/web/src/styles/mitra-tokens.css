@@ -4,14 +4,14 @@
    ========================================================================== */
 
 :root {
-  /* Core Palette (60-30-10 Clean Pastel) */
-  --mitra-bg-app: #fff8f3;
+  /* Core Palette (Pure White & Clean Neutral) */
+  --mitra-bg-app: #ffffff;
   --mitra-surface: #ffffff;
-  --mitra-surface-2: #fbf3ec;
-  --mitra-sidebar-bg: var(--mitra-surface-2);
+  --mitra-surface-2: #f7f7f9;
+  --mitra-sidebar-bg: #fafafa;
   --mitra-ink: #1b1b2f;
   --mitra-ink-muted: #6b6b80;
-  --mitra-line: #f1e7de;
+  --mitra-line: #e9e9ef;
 
   /* Brand (10% — solid, no gradient, no glow) */
   --mitra-brand: #d62828;
@@ -221,13 +221,13 @@
     }
   }
 
-  /* Cream shimmer skeleton (for loading states) */
+  /* Neutral shimmer skeleton (for loading states) */
   .mitra-shimmer {
     background: linear-gradient(
       90deg,
-      #f7ebe0 0%,
-      #fff7f0 45%,
-      #f7ebe0 90%
+      #f2f2f6 0%,
+      #fafafa 45%,
+      #f2f2f6 90%
     );
     background-size: 200% 100%;
     animation: mitra-shimmer-keyframes 1.4s ease-in-out infinite;
@@ -242,15 +242,15 @@
     }
   }
 
-  /* Cream shimmer skeleton override for LoadingState inside Mitra shell */
+  /* Shimmer skeleton override for LoadingState inside Mitra shell */
   .mitra-shell [role='status'] .animate-pulse {
     border-radius: var(--mitra-radius-card);
     border-color: var(--mitra-line);
     background: linear-gradient(
       90deg,
-      #f7ebe0 0%,
-      #fff7f0 45%,
-      #f7ebe0 90%
+      #f2f2f6 0%,
+      #fafafa 45%,
+      #f2f2f6 90%
     );
     background-size: 200% 100%;
     animation: mitra-shimmer-keyframes 1.4s ease-in-out infinite;
