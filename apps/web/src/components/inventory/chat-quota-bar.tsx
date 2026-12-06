@@ -86,65 +86,61 @@ export function ChatQuotaBar({
 
   if (theme === 'mitra') {
     const mitraFillClass =
-      level === 'crit'
-        ? 'bg-gradient-to-r from-[var(--mitra-accent-orange)] to-[var(--mitra-brand)]'
-        : level === 'warn'
-          ? 'bg-gradient-to-r from-[var(--mitra-status-ok-dot)] via-[var(--mitra-accent-yellow)] to-[var(--mitra-accent-orange)]'
-          : 'bg-gradient-to-r from-[var(--mitra-status-ok-dot)] to-[var(--mitra-accent-yellow)]'
+      isExhausted || usedPercent >= 95
+        ? 'bg-[var(--mitra-brand)]'
+        : usedPercent >= 80
+          ? 'bg-[var(--mitra-status-warn-fg)]'
+          : 'bg-[var(--mitra-ink-muted)]'
 
     return (
       <div
         role="region"
         aria-label={`Status kuota chat ${accountLabel}`}
-        className={`px-3 pt-2.5 pb-1 sm:px-6 ${className}`}
+        className={`border-b border-[var(--mitra-line)] bg-[var(--mitra-surface)]/70 px-3 py-2 sm:px-6 ${className}`}
       >
-        <div className="rounded-[var(--mitra-radius-input)] border border-[var(--mitra-line)] bg-[var(--mitra-surface)] px-3.5 py-2.5 shadow-[var(--mitra-shadow-card)]">
-          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px]">
-            <div className="flex min-w-0 items-center text-[var(--mitra-ink-muted)]">
-              <span className="truncate font-medium">
-                Kuota{' '}
-                <strong className="font-bold tabular-nums text-[var(--mitra-ink)]">
-                  {usedPercent}%
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] text-[var(--mitra-ink-muted)]">
+          <span className="truncate">
+            Kuota{' '}
+            <strong className="font-semibold tabular-nums text-[var(--mitra-ink)]">
+              {usedPercent}%
+            </strong>
+            <span className="tabular-nums">/100%</span>
+          </span>
+
+          <div className="flex items-center gap-1.5 tabular-nums">
+            <Clock className="size-3 shrink-0" aria-hidden="true" />
+            {remainingWindowSeconds > 0 && countdownLabel ? (
+              <span>
+                {isExhausted ? 'Buka dalam ' : `Reset ${quota.window_hours}j: `}
+                <strong
+                  className={`font-semibold tabular-nums ${
+                    isExhausted
+                      ? 'text-[var(--mitra-status-crit-fg)]'
+                      : 'text-[var(--mitra-ink)]'
+                  }`}
+                >
+                  {countdownLabel}
                 </strong>
-                <span className="tabular-nums text-[var(--mitra-ink-muted)]">/100%</span>
               </span>
-            </div>
-
-            <div className="flex items-center gap-1.5 text-[11px] tabular-nums text-[var(--mitra-ink-muted)]">
-              <Clock className="size-3 shrink-0" aria-hidden="true" />
-              {remainingWindowSeconds > 0 && countdownLabel ? (
-                <span>
-                  {isExhausted ? 'Buka dalam ' : `Reset ${quota.window_hours}j: `}
-                  <strong
-                    className={`font-bold tabular-nums ${
-                      isExhausted
-                        ? 'text-[var(--mitra-status-crit-fg)]'
-                        : 'text-[var(--mitra-ink)]'
-                    }`}
-                  >
-                    {countdownLabel}
-                  </strong>
-                </span>
-              ) : (
-                <span>Jendela {quota.window_hours} jam siap</span>
-              )}
-            </div>
+            ) : (
+              <span>Jendela {quota.window_hours} jam siap</span>
+            )}
           </div>
+        </div>
 
+        <div
+          role="progressbar"
+          aria-label={`Pemakaian kuota chat ${accountLabel}`}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={usedPercent}
+          aria-valuetext={`${usedPercent}% dari 100% kuota ${quota.window_hours} jam terpakai`}
+          className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-[var(--mitra-line)]"
+        >
           <div
-            role="progressbar"
-            aria-label={`Pemakaian kuota chat ${accountLabel}`}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={usedPercent}
-            aria-valuetext={`${usedPercent}% dari 100% kuota ${quota.window_hours} jam terpakai`}
-            className="mt-2 h-2 w-full overflow-hidden rounded-full bg-[var(--mitra-bg-app)]"
-          >
-            <div
-              className={`h-full rounded-full transition-[width] duration-300 ease-out ${mitraFillClass}`}
-              style={{ width: `${usedPercent}%` }}
-            />
-          </div>
+            className={`h-full rounded-full transition-[width,background-color] duration-300 ease-out ${mitraFillClass}`}
+            style={{ width: `${usedPercent}%` }}
+          />
         </div>
       </div>
     )

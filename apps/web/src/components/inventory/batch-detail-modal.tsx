@@ -59,7 +59,7 @@ export function BatchDetailModal({
                     className={`inline-flex items-center rounded-[var(--mitra-radius-pill)] px-2.5 py-0.5 text-xs font-semibold ${
                       batch.source === 'order_received'
                         ? 'bg-[var(--mitra-status-ok-bg)] text-[var(--mitra-status-ok-fg)]'
-                        : 'bg-[var(--mitra-tint-lavender)] text-[var(--mitra-status-pack-fg)]'
+                        : 'border border-[var(--mitra-line)] bg-[var(--mitra-surface-2)] text-[var(--mitra-ink)]'
                     }`}
                   >
                     {batch.sourceLabel}

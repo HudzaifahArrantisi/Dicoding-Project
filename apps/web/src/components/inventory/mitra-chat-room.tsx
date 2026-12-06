@@ -51,7 +51,7 @@ import { ChatModelSelector } from '@/components/inventory/chat-model-selector'
 import { ChatQuotaBar } from '@/components/inventory/chat-quota-bar'
 import { AssistantMessageText } from '@/components/inventory/mitra-ai-assistant'
 import { ChatToolChart, type QuickNavAction, type RestockDraftData } from '@/components/inventory/chat-tools'
-import { MitraButton, MITRA_TINT_BG, type MitraTint } from '@/components/mitra/ui'
+import { MitraButton } from '@/components/mitra/ui'
 
 type Message = { id: string; author: 'mitra' | 'assistant'; text: string; time?: string; tour?: MitraTour; tourLabel?: string; visualization?: MitraStockVisualization | null }
 
@@ -75,35 +75,30 @@ const MITRA_SUGGESTIONS: Array<{
   title: string
   desc: string
   prompt: string
-  tint: MitraTint
   icon: 'stock' | 'pdf' | 'chart' | 'truck'
 }> = [
   {
     title: 'Cek stok toko saya',
     desc: 'Lihat sisa stok 4 produk dan buffer pengaman cabang',
     prompt: 'Berapa sisa stok fisik 4 produk di toko saya saat ini?',
-    tint: 'peach',
     icon: 'stock',
   },
   {
     title: 'Rekap penjualan dan PDF',
     desc: 'Hitung omzet 7 hari terakhir dan unduh laporan',
     prompt: 'Tolong buatkan rangkuman penjualan dan omset toko saya 7 hari terakhir, dan jadikan file PDF siap unduh.',
-    tint: 'sky',
     icon: 'pdf',
   },
   {
     title: 'Grafik komposisi stok',
     desc: 'Tampilkan perbandingan sisa stok produk toko',
     prompt: 'Tampilkan grafik visual perbandingan sisa stok produk di toko saya saat ini.',
-    tint: 'butter',
     icon: 'chart',
   },
   {
     title: 'Status pesanan dan kiriman',
     desc: 'Lacak pesanan restock yang sedang diproses atau dikirim',
     prompt: 'Bagaimana status pesanan restock dan pengiriman barang untuk toko saya?',
-    tint: 'lavender',
     icon: 'truck',
   },
 ]
@@ -705,10 +700,10 @@ export function MitraChatRoom({
             return (
               <div
                 key={item.session_id}
-                className={`group relative flex items-center gap-1 rounded-[14px] px-1.5 transition-all ${
+                className={`group relative flex items-center gap-1 rounded-[14px] border px-1.5 transition-colors ${
                   isCurrent
-                    ? 'bg-[var(--mitra-surface)] shadow-[var(--mitra-shadow-card)]'
-                    : 'hover:bg-[var(--mitra-surface)]/65'
+                    ? 'border-[var(--mitra-line)] bg-[var(--mitra-surface)]'
+                    : 'border-transparent hover:bg-[var(--mitra-surface)]/65'
                 }`}
               >
                 <button
@@ -721,26 +716,26 @@ export function MitraChatRoom({
                   className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-[12px] px-2 py-2 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--mitra-brand)]"
                 >
                   <span
-                    className={`size-2 shrink-0 rounded-full ${
-                      item.is_closed
-                        ? 'bg-[var(--mitra-ink-muted)]/40'
-                        : 'bg-[var(--mitra-status-ok-dot)]'
+                    className={`size-1.5 shrink-0 rounded-full ${
+                      isCurrent && !item.is_closed
+                        ? 'bg-[var(--mitra-status-ok-dot)]'
+                        : 'bg-[var(--mitra-ink-muted)]/45'
                     }`}
                     aria-hidden="true"
                   />
                   <span
-                    className={`block min-w-0 flex-1 truncate text-sm lg:text-xs ${
+                    className={`block min-w-0 flex-1 truncate text-[13px] ${
                       isCurrent
-                        ? 'font-bold text-[var(--mitra-ink)]'
-                        : 'font-medium text-[var(--mitra-ink)]/80'
+                        ? 'font-semibold text-[var(--mitra-ink)]'
+                        : 'font-normal text-[var(--mitra-ink)]/80'
                     }`}
                   >
                     {item.title || 'Percakapan'}
                   </span>
                 </button>
 
-                {/* Sesi Toggle & Hapus Actions */}
-                <div className="flex shrink-0 items-center opacity-75 transition-opacity group-hover:opacity-100">
+                {/* Sesi Toggle & Hapus Actions: sembunyi di desktop sampai hover/focus, kontras rendah di mobile */}
+                <div className="flex shrink-0 items-center opacity-60 transition-opacity lg:opacity-0 lg:group-hover:opacity-100 lg:group-focus-within:opacity-100">
                   <button
                     type="button"
                     onClick={() => void toggleSession(item)}
@@ -758,7 +753,7 @@ export function MitraChatRoom({
                           ? 'Buka kembali sesi'
                           : 'Tutup sesi'
                     }
-                    className="grid min-h-11 min-w-11 cursor-pointer place-items-center rounded-[10px] text-[11px] font-semibold text-[var(--mitra-ink-muted)] hover:bg-[var(--mitra-bg-app)] hover:text-[var(--mitra-ink)] disabled:opacity-30 focus-visible:outline-2 focus-visible:outline-[var(--mitra-brand)]"
+                    className="grid min-h-11 min-w-11 cursor-pointer place-items-center rounded-[10px] text-[11px] font-semibold text-[var(--mitra-ink-muted)] hover:bg-[var(--mitra-surface-2)] hover:text-[var(--mitra-ink)] disabled:opacity-30 focus-visible:outline-2 focus-visible:outline-[var(--mitra-brand)]"
                   >
                     {togglingSessionId === item.session_id ? (
                       <Loader2 className="size-3.5 animate-spin" />
@@ -790,7 +785,7 @@ export function MitraChatRoom({
         {/* Footer Akun Drawer */}
         <div className="flex items-center justify-between gap-2 border-t border-[var(--mitra-line)] px-3.5 py-3.5">
           <div className="flex min-w-0 items-center gap-2.5">
-            <span className="grid size-9 shrink-0 place-items-center rounded-full bg-[var(--mitra-brand)] font-[var(--mitra-font-display)] text-xs font-extrabold text-white shadow-[var(--mitra-shadow-brand)]">
+            <span className="grid size-9 shrink-0 place-items-center rounded-full bg-[var(--mitra-brand)] font-[var(--mitra-font-display)] text-xs font-extrabold text-white">
               {partnerInitial}
             </span>
             <div className="min-w-0">
@@ -984,10 +979,10 @@ export function MitraChatRoom({
             {/* State Sesi Kosong Mitra */}
             {!loading && displayMessages.length === 0 && !closed ? (
               <div className="mitra-fade-up mx-auto flex min-h-[46dvh] max-w-2xl flex-col items-center justify-center py-6 text-center sm:min-h-[52vh] sm:py-10">
-                <div className="mb-7">
+                <div className="mb-8">
                   <h2 className="font-[var(--mitra-font-display)] text-2xl font-extrabold tracking-tight text-[var(--mitra-ink)] sm:text-4xl">
                     {getTimeGreeting()},{' '}
-                    <span className="bg-gradient-to-r from-[var(--mitra-brand)] to-[var(--mitra-accent-orange)] bg-clip-text text-transparent">
+                    <span className="text-[var(--mitra-brand)]">
                       {displayPartnerName}
                     </span>
                   </h2>
@@ -1000,11 +995,11 @@ export function MitraChatRoom({
                       type="button"
                       title={item.desc}
                       onClick={() => void send(item.prompt)}
-                      className={`mitra-fade-up mitra-stagger-${idx + 1} mitra-lift group flex min-h-14 cursor-pointer items-start gap-3 rounded-[var(--mitra-radius-card)] p-4 text-left shadow-[var(--mitra-shadow-card)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--mitra-brand)] ${MITRA_TINT_BG[item.tint]}`}
+                      className={`mitra-fade-up mitra-stagger-${idx + 1} mitra-lift group flex min-h-14 cursor-pointer items-start gap-3.5 rounded-[20px] border border-[var(--mitra-line)] bg-[var(--mitra-surface)] p-4 text-left shadow-[var(--mitra-shadow-card)] hover:border-[var(--mitra-brand)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--mitra-brand)] sm:p-5`}
                     >
                       <span
                         aria-hidden="true"
-                        className="grid size-10 shrink-0 place-items-center rounded-full bg-white/85 text-[var(--mitra-brand)] shadow-2xs transition-transform duration-200 group-hover:scale-105"
+                        className="grid size-10 shrink-0 place-items-center rounded-full bg-[var(--mitra-brand-soft)] text-[var(--mitra-brand)]"
                       >
                         {item.icon === 'stock' ? (
                           <Package className="size-4" />
@@ -1020,7 +1015,7 @@ export function MitraChatRoom({
                         <p className="font-[var(--mitra-font-display)] text-sm font-bold text-[var(--mitra-ink)]">
                           {item.title}
                         </p>
-                        <p className="mt-0.5 line-clamp-2 text-xs text-[var(--mitra-ink)]/75">
+                        <p className="mt-0.5 line-clamp-2 text-xs text-[var(--mitra-ink-muted)]">
                           {item.desc}
                         </p>
                       </div>
@@ -1041,7 +1036,7 @@ export function MitraChatRoom({
                   }`}
                 >
                   {!isUser ? (
-                    <div className="mt-0.5 size-8 shrink-0 overflow-hidden rounded-full border-2 border-white shadow-[var(--mitra-shadow-card)]">
+                    <div className="mt-0.5 size-8 shrink-0 overflow-hidden rounded-full border border-[var(--mitra-line)]">
                       <img src="/icons/logo.jpg" alt="" className="size-full object-cover" />
                     </div>
                   ) : null}
@@ -1049,8 +1044,8 @@ export function MitraChatRoom({
                   <div
                     className={`relative min-w-0 max-w-[calc(100%-2.75rem)] break-words px-4 py-3 text-sm leading-relaxed transition-all sm:max-w-[86%] ${!isUser && item.visualization ? 'w-full' : ''} ${
                       isUser
-                        ? 'rounded-[20px] rounded-br-[6px] bg-[var(--mitra-brand)] text-white shadow-[var(--mitra-shadow-brand)]'
-                        : 'rounded-[20px] rounded-bl-[6px] border border-[var(--mitra-line)] bg-[var(--mitra-surface)] text-[var(--mitra-ink)] shadow-[var(--mitra-shadow-card)]'
+                        ? 'rounded-[20px] rounded-br-[6px] bg-[var(--mitra-brand)] text-white'
+                        : 'rounded-[20px] rounded-bl-[6px] border border-[var(--mitra-line)] bg-[var(--mitra-surface)] text-[var(--mitra-ink)]'
                     }`}
                   >
                     {isUser ? (
@@ -1110,14 +1105,14 @@ export function MitraChatRoom({
             {/* Loading Indicator Asisten */}
             {busy ? (
               <div className="flex max-w-3xl items-center gap-2.5">
-                <div className="size-8 shrink-0 overflow-hidden rounded-full border-2 border-white shadow-[var(--mitra-shadow-card)]">
+                <div className="size-8 shrink-0 overflow-hidden rounded-full border border-[var(--mitra-line)]">
                   <img src="/icons/logo.jpg" alt="" className="size-full object-cover" />
                 </div>
-                <div className="inline-flex items-center gap-2.5 rounded-[var(--mitra-radius-pill)] border border-[var(--mitra-line)] bg-[var(--mitra-surface)] px-4 py-2.5 text-xs font-medium text-[var(--mitra-ink-muted)] shadow-[var(--mitra-shadow-card)]">
+                <div className="inline-flex items-center gap-2.5 rounded-[var(--mitra-radius-pill)] border border-[var(--mitra-line)] bg-[var(--mitra-surface)] px-4 py-2 text-xs font-medium text-[var(--mitra-ink-muted)]">
                   <span className="inline-flex items-center gap-1" aria-hidden="true">
-                    <span className="size-1.5 animate-bounce rounded-full bg-[var(--mitra-brand)] [animation-delay:0ms]" />
-                    <span className="size-1.5 animate-bounce rounded-full bg-[var(--mitra-accent-orange)] [animation-delay:120ms]" />
-                    <span className="size-1.5 animate-bounce rounded-full bg-[var(--mitra-accent-yellow)] [animation-delay:240ms]" />
+                    <span className="size-1.5 animate-bounce rounded-full bg-[var(--mitra-ink-muted)] [animation-delay:0ms]" />
+                    <span className="size-1.5 animate-bounce rounded-full bg-[var(--mitra-ink-muted)] [animation-delay:120ms]" />
+                    <span className="size-1.5 animate-bounce rounded-full bg-[var(--mitra-ink-muted)] [animation-delay:240ms]" />
                   </span>
                   <span>{inflight?.statusText || 'Menyiapkan jawaban...'}</span>
                 </div>
@@ -1169,7 +1164,7 @@ export function MitraChatRoom({
                 e.preventDefault()
                 void send()
               }}
-              className="mx-auto flex max-w-3xl min-w-0 flex-col rounded-[var(--mitra-radius-card)] border border-[var(--mitra-line)] bg-[var(--mitra-surface)] p-2.5 shadow-[var(--mitra-shadow-float)] transition-all focus-within:border-[var(--mitra-brand)] focus-within:ring-2 focus-within:ring-[var(--mitra-brand)]/15"
+              className="mx-auto flex max-w-3xl min-w-0 flex-col rounded-[var(--mitra-radius-card)] border border-[var(--mitra-line)] bg-[var(--mitra-surface)] p-2.5 shadow-[var(--mitra-shadow-card)] transition-colors focus-within:border-[var(--mitra-ink)]/30"
             >
               <label htmlFor="mitra-chat-draft" className="sr-only">
                 Tulis pesan untuk Asisten Inventaris
@@ -1207,15 +1202,17 @@ export function MitraChatRoom({
                   >
                     <Plus className="size-5" aria-hidden="true" />
                   </button>
-                  <ChatModelSelector
-                    value={modelChoice}
-                    onChange={handleModelChoiceChange}
-                    catalog={modelCatalog}
-                    tunnelStatus={aiStatus?.tunnel_status}
-                    loadingCatalog={loadingCatalog}
-                    onRefreshCatalog={() => void refreshModelCatalog(true)}
-                    disabled={busy || Boolean(togglingSessionId)}
-                  />
+                  <div className="mitra-model-ghost">
+                    <ChatModelSelector
+                      value={modelChoice}
+                      onChange={handleModelChoiceChange}
+                      catalog={modelCatalog}
+                      tunnelStatus={aiStatus?.tunnel_status}
+                      loadingCatalog={loadingCatalog}
+                      onRefreshCatalog={() => void refreshModelCatalog(true)}
+                      disabled={busy || Boolean(togglingSessionId)}
+                    />
+                  </div>
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
                   {draft.length > 0 ? (
@@ -1233,7 +1230,7 @@ export function MitraChatRoom({
                     type="submit"
                     disabled={busy || Boolean(togglingSessionId) || quotaExhausted || !draft.trim()}
                     aria-label="Kirim pesan"
-                    className="mitra-press grid size-11 shrink-0 cursor-pointer place-items-center rounded-full bg-[var(--mitra-brand)] text-white shadow-[var(--mitra-shadow-brand)] transition-all hover:bg-[var(--mitra-brand-deep)] disabled:cursor-not-allowed disabled:bg-[var(--mitra-line)] disabled:text-[var(--mitra-ink-muted)] disabled:shadow-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--mitra-brand)] sm:size-10"
+                    className="mitra-press grid size-11 shrink-0 cursor-pointer place-items-center rounded-full bg-[var(--mitra-brand)] text-white transition-colors hover:bg-[var(--mitra-brand-deep)] disabled:cursor-not-allowed disabled:bg-[var(--mitra-surface-2)] disabled:text-[var(--mitra-ink-muted)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--mitra-brand)] sm:size-10"
                   >
                     {busy ? <Loader2 className="size-4 animate-spin" /> : <ArrowUp className="size-5 sm:size-4" />}
                   </button>

@@ -18,40 +18,27 @@ Dokumen ini menjadi rujukan token desain dan konvensi visual pada aplikasi web D
 Sumber kebenaran token: `apps/web/src/styles/mitra-tokens.css`
 Komponen util reusable: `apps/web/src/components/mitra/ui.tsx`
 
-### Arah Visual
-Friendly, hangat, modern, dan ceria seperti brand snack: latar cream hangat (`#FFF7F0`) dengan 2 blob ambient halus, kartu super rounded (`24px`–`32px`), angka besar tebal (`Bricolage Grotesque`), tint pastel per kategori produk, aksen merah Daisuki (`#D62828`), dan navigasi melayang (*glassmorphism*).
+### Arah Visual (Refinement Clean Pastel 60-30-10)
+Tenang, bersih, dan fokus seperti aplikasi modern (Linear, Apple Wallet, Notion): 60% latar solid `#FFF8F3` & putih `#FFFFFF`, 30% krem-peach netral (`--mitra-surface-2: #FBF3EC`), 10% merah brand solid (`--mitra-brand: #D62828`, tanpa gradasi/glow kecuali hero Stok Saya). Warna status (`ok`/`warn`/`crit`) hanya digunakan untuk chip kecil, titik, dan teks status — tidak untuk blok/banner besar.
 
 ### Palet Warna (`--mitra-*`)
 | Token | Nilai | Kegunaan |
 |---|---|---|
-| `--mitra-bg-app` | `#FFF7F0` | Latar utama portal Mitra (`.mitra-shell`) |
-| `--mitra-surface` | `#FFFFFF` | Permukaan kartu, sheet, dan modal |
-| `--mitra-sidebar-bg` | `#FBEFE4` | Latar sidebar percakapan Chat AI |
-| `--mitra-ink` | `#1B1B2F` | Teks utama dan angka statistik |
+| `--mitra-bg-app` | `#FFF8F3` | Latar solid portal Mitra (`.mitra-shell`, tanpa blob latar halaman) |
+| `--mitra-surface` | `#FFFFFF` | Permukaan kartu, modal, dan input |
+| `--mitra-surface-2` | `#FBF3EC` | Permukaan sekunder, sidebar Chat AI, panel rincian, kartu produk |
+| `--mitra-ink` | `#1B1B2F` | Teks utama, angka statistik, filter chip aktif solid |
 | `--mitra-ink-muted` | `#6B6B80` | Teks sekunder, subjudul, label kecil |
-| `--mitra-line` | `#F0E6DC` | Garis pemisah dan border hangat |
-| `--mitra-brand` | `#D62828` | Aksi utama, kapsul navigasi aktif, brand merah Daisuki |
-| `--mitra-brand-deep` | `#9B1C1C` | Hover primer, gradasi gelap, teks kritis |
-| `--mitra-brand-soft` | `#FFE3E3` | Latar hover lembut, status kritis/ditolak |
-| `--mitra-accent-yellow` | `#FFC93C` | Chip cepat `+10`/`+20`, badge notifikasi aktif |
-| `--mitra-accent-orange` | `#FF8A3D` | Titik status menipis/waspada |
+| `--mitra-line` | `#F1E7DE` | Garis pemisah dan border hangat 1px |
+| `--mitra-brand` | `#D62828` | Aksi utama solid, kapsul navigasi aktif (tanpa gradasi/glow) |
+| `--mitra-brand-deep` | `#9B1C1C` | Hover primer & teks status kritis |
+| `--mitra-brand-soft` | `#FDECEC` | Latar ikon saran Chat AI, hover halus, chip kritis |
 
-### Tint Kategori Produk
-| Token | Nilai | Kategori Produk (`getMitraProductTint`) |
-|---|---|---|
-| `--mitra-tint-sky` | `#D9ECFF` | Keripik Pisang Rasa Coklat |
-| `--mitra-tint-peach` | `#FFE1CC` | Basreng Daun Jeruk |
-| `--mitra-tint-butter` | `#FFF1B8` | Makaroni Daun Jeruk |
-| `--mitra-tint-lavender` | `#E6DDFB` | Seblak Jadul Instan |
-| `--mitra-tint-mint` | `#CFF3E0` | Status aman, stok masuk, banner sukses |
-
-### Status Semantik (WCAG AA)
-- **Aman / Selesai**: `--mitra-status-ok-bg` (`#CFF3E0`) + `--mitra-status-ok-fg` (`#115E38`)
-- **Menipis / Menunggu**: `--mitra-status-warn-bg` (`#FFF1B8`) + `--mitra-status-warn-fg` (`#7A4600`)
-- **Habis / Kritis / Ditolak**: `--mitra-status-crit-bg` (`#FFE3E3`) + `--mitra-status-crit-fg` (`#9B1C1C`)
-- **Disetujui / Info**: `--mitra-status-info-bg` (`#D9ECFF`) + `--mitra-status-info-fg` (`#0C4A6E`)
-- **Dipacking**: `--mitra-status-pack-bg` (`#E6DDFB`) + `--mitra-status-pack-fg` (`#4C1D95`)
-- **Dalam Pengiriman**: `--mitra-status-ship-bg` (`#FFE1CC`) + `--mitra-status-ship-fg` (`#9A3412`)
+### Status Semantik (WCAG AA — Hanya Chip Kecil, Titik & Teks)
+- **Aman / Selesai**: `--mitra-status-ok-bg` (`#E6F6EE`) + `--mitra-status-ok-fg` (`#1F7A4D`)
+- **Menipis / Peringatan**: `--mitra-status-warn-bg` (`#FFF4DB`) + `--mitra-status-warn-fg` (`#8A5A00`)
+- **Habis / Kritis / Ditolak**: `--mitra-status-crit-bg` (`#FDECEC`) + `--mitra-status-crit-fg` (`#9B1C1C`)
+- **Netral (`getMitraProductTint`)**: seluruh produk mengembalikan `'surface-2'` (`#FBF3EC`).
 
 ### Radius & Shadow
 - `--mitra-radius-input`: `16px`

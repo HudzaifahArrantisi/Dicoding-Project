@@ -1,7 +1,13 @@
 import type { ButtonHTMLAttributes, HTMLAttributes, ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 
-export type MitraTint = 'peach' | 'sky' | 'butter' | 'lavender' | 'mint'
+export type MitraTint =
+  | 'surface-2'
+  | 'peach'
+  | 'sky'
+  | 'butter'
+  | 'lavender'
+  | 'mint'
 
 export type MitraStatusTone =
   | 'aman'
@@ -13,32 +19,20 @@ export type MitraStatusTone =
   | 'neutral'
 
 export const MITRA_TINT_BG: Record<MitraTint, string> = {
-  peach: 'bg-[var(--mitra-tint-peach)]',
-  sky: 'bg-[var(--mitra-tint-sky)]',
-  butter: 'bg-[var(--mitra-tint-butter)]',
-  lavender: 'bg-[var(--mitra-tint-lavender)]',
-  mint: 'bg-[var(--mitra-tint-mint)]',
+  'surface-2': 'bg-[var(--mitra-surface-2)]',
+  peach: 'bg-[var(--mitra-surface-2)]',
+  sky: 'bg-[var(--mitra-surface-2)]',
+  butter: 'bg-[var(--mitra-surface-2)]',
+  lavender: 'bg-[var(--mitra-surface-2)]',
+  mint: 'bg-[var(--mitra-surface-2)]',
 }
 
 /**
- * Pemetaan konsisten warna tint pastel per kategori produk resmi Daisuki
- * agar seragam di Stok Saya, Ajukan Restock, Lacak, dan Log Stok.
+ * Mengembalikan surface-2 netral untuk semua produk agar tampilan tetap tenang
+ * dan mengikuti palet tunggal 60-30-10 Portal Mitra.
  */
-export function getMitraProductTint(productName: string): MitraTint {
-  const normalized = productName.trim().toLowerCase()
-  if (normalized.includes('keripik') || normalized.includes('pisang')) {
-    return 'sky'
-  }
-  if (normalized.includes('basreng')) {
-    return 'peach'
-  }
-  if (normalized.includes('makaroni')) {
-    return 'butter'
-  }
-  if (normalized.includes('seblak')) {
-    return 'lavender'
-  }
-  return 'mint'
+export function getMitraProductTint(_productName: string): MitraTint {
+  return 'surface-2'
 }
 
 export interface MitraCardProps extends HTMLAttributes<HTMLDivElement> {
@@ -176,15 +170,15 @@ export interface MitraButtonProps
 
 const BUTTON_VARIANT_STYLES: Record<MitraButtonVariant, string> = {
   primary:
-    'bg-[var(--mitra-brand)] text-white shadow-[var(--mitra-shadow-brand)] hover:bg-[var(--mitra-brand-deep)] hover:shadow-[var(--mitra-shadow-brand-hover)] disabled:bg-[#e7ded7] disabled:text-[#8b8594] disabled:shadow-none',
+    'bg-[var(--mitra-brand)] text-white hover:bg-[var(--mitra-brand-deep)] disabled:bg-[var(--mitra-surface-2)] disabled:text-[var(--mitra-ink-muted)]',
   secondary:
-    'border border-[var(--mitra-line)] bg-[var(--mitra-surface)] text-[var(--mitra-ink)] shadow-[var(--mitra-shadow-card)] hover:border-[var(--mitra-brand-soft)] hover:bg-[var(--mitra-bg-app)] disabled:opacity-45',
+    'border border-[var(--mitra-line)] bg-[var(--mitra-surface)] text-[var(--mitra-ink)] hover:border-[var(--mitra-brand-soft)] hover:bg-[var(--mitra-surface-2)] disabled:opacity-45',
   ghost:
-    'bg-transparent text-[var(--mitra-ink-muted)] hover:bg-[var(--mitra-brand-soft)]/70 hover:text-[var(--mitra-brand-deep)] disabled:opacity-45',
+    'bg-transparent text-[var(--mitra-ink-muted)] hover:bg-[var(--mitra-surface-2)] hover:text-[var(--mitra-ink)] disabled:opacity-45',
   'danger-ghost':
     'bg-transparent text-[var(--mitra-brand)] hover:bg-[var(--mitra-brand-soft)] disabled:opacity-45',
   accent:
-    'bg-[var(--mitra-accent-yellow)] text-[var(--mitra-ink)] hover:brightness-95 disabled:opacity-45',
+    'border border-[var(--mitra-line)] bg-[var(--mitra-surface-2)] text-[var(--mitra-ink)] hover:border-[var(--mitra-brand-soft)] hover:bg-[var(--mitra-brand-soft)]/60 disabled:opacity-45',
 }
 
 const BUTTON_SIZE_STYLES: Record<MitraButtonSize, string> = {
@@ -302,7 +296,7 @@ export function MitraSectionHeader({
         {icon ? (
           <span
             className={cn(
-              'grid size-11 shrink-0 place-items-center rounded-[var(--mitra-radius-input)] text-[var(--mitra-ink)]',
+              'grid size-11 shrink-0 place-items-center rounded-[var(--mitra-radius-input)] border border-[var(--mitra-line)] bg-[var(--mitra-surface-2)] text-[var(--mitra-ink)]',
               MITRA_TINT_BG[iconTint],
             )}
             aria-hidden="true"

@@ -4,52 +4,53 @@
    ========================================================================== */
 
 :root {
-  /* Core Palette */
-  --mitra-bg-app: #fff7f0;
+  /* Core Palette (60-30-10 Clean Pastel) */
+  --mitra-bg-app: #fff8f3;
   --mitra-surface: #ffffff;
-  --mitra-sidebar-bg: #fbefe4;
+  --mitra-surface-2: #fbf3ec;
+  --mitra-sidebar-bg: var(--mitra-surface-2);
   --mitra-ink: #1b1b2f;
   --mitra-ink-muted: #6b6b80;
-  --mitra-line: #f0e6dc;
+  --mitra-line: #f1e7de;
 
-  /* Brand & Accents */
+  /* Brand (10% — solid, no gradient, no glow) */
   --mitra-brand: #d62828;
   --mitra-brand-deep: #9b1c1c;
-  --mitra-brand-soft: #ffe3e3;
-  --mitra-accent-yellow: #ffc93c;
-  --mitra-accent-orange: #ff8a3d;
+  --mitra-brand-soft: #fdecec;
+  --mitra-accent-yellow: var(--mitra-surface-2);
+  --mitra-accent-orange: var(--mitra-brand);
 
-  /* Product Category Tints */
-  --mitra-tint-peach: #ffe1cc;
-  --mitra-tint-sky: #d9ecff;
-  --mitra-tint-butter: #fff1b8;
-  --mitra-tint-lavender: #e6ddfb;
-  --mitra-tint-mint: #cff3e0;
+  /* Neutralized Product Tints (all resolve to surface-2) */
+  --mitra-tint-peach: var(--mitra-surface-2);
+  --mitra-tint-sky: var(--mitra-surface-2);
+  --mitra-tint-butter: var(--mitra-surface-2);
+  --mitra-tint-lavender: var(--mitra-surface-2);
+  --mitra-tint-mint: var(--mitra-surface-2);
 
-  /* Semantic Status Foregrounds (WCAG AA compliant on pastel tints) */
-  --mitra-status-ok-bg: var(--mitra-tint-mint);
-  --mitra-status-ok-fg: #115e38;
-  --mitra-status-ok-dot: #16a34a;
+  /* Semantic Status (ONLY for small chips, dots, and status text — WCAG AA) */
+  --mitra-status-ok-bg: #e6f6ee;
+  --mitra-status-ok-fg: #1f7a4d;
+  --mitra-status-ok-dot: #1f7a4d;
 
-  --mitra-status-warn-bg: var(--mitra-tint-butter);
-  --mitra-status-warn-fg: #7a4600;
-  --mitra-status-warn-dot: var(--mitra-accent-orange);
+  --mitra-status-warn-bg: #fff4db;
+  --mitra-status-warn-fg: #8a5a00;
+  --mitra-status-warn-dot: #8a5a00;
 
   --mitra-status-crit-bg: var(--mitra-brand-soft);
   --mitra-status-crit-fg: var(--mitra-brand-deep);
   --mitra-status-crit-dot: var(--mitra-brand);
 
-  --mitra-status-info-bg: var(--mitra-tint-sky);
-  --mitra-status-info-fg: #0c4a6e;
-  --mitra-status-info-dot: #0284c7;
+  --mitra-status-info-bg: var(--mitra-surface-2);
+  --mitra-status-info-fg: var(--mitra-ink);
+  --mitra-status-info-dot: var(--mitra-ink-muted);
 
-  --mitra-status-pack-bg: var(--mitra-tint-lavender);
-  --mitra-status-pack-fg: #4c1d95;
-  --mitra-status-pack-dot: #7c3aed;
+  --mitra-status-pack-bg: var(--mitra-surface-2);
+  --mitra-status-pack-fg: var(--mitra-ink);
+  --mitra-status-pack-dot: var(--mitra-ink-muted);
 
-  --mitra-status-ship-bg: var(--mitra-tint-peach);
-  --mitra-status-ship-fg: #9a3412;
-  --mitra-status-ship-dot: #ea580c;
+  --mitra-status-ship-bg: var(--mitra-status-warn-bg);
+  --mitra-status-ship-fg: var(--mitra-status-warn-fg);
+  --mitra-status-ship-dot: var(--mitra-status-warn-dot);
 
   /* Radii */
   --mitra-radius-input: 16px;
@@ -58,18 +59,14 @@
   --mitra-radius-panel: 32px;
   --mitra-radius-pill: 999px;
 
-  /* Shadows */
-  --mitra-shadow-brand: 0 10px 30px -12px rgba(214, 40, 40, 0.25);
-  --mitra-shadow-brand-hover: 0 14px 34px -10px rgba(214, 40, 40, 0.34);
-  --mitra-shadow-card:
-    0 4px 20px -6px rgba(27, 27, 47, 0.06),
-    0 1px 3px rgba(27, 27, 47, 0.04);
-  --mitra-shadow-card-hover:
-    0 14px 32px -12px rgba(27, 27, 47, 0.12),
-    0 2px 6px rgba(27, 27, 47, 0.05);
+  /* Shadows (minimal & neutral, no colored brand glow) */
+  --mitra-shadow-brand: none;
+  --mitra-shadow-brand-hover: none;
+  --mitra-shadow-card: 0 1px 2px rgba(27, 27, 47, 0.04);
+  --mitra-shadow-card-hover: 0 6px 18px -8px rgba(27, 27, 47, 0.08);
   --mitra-shadow-float:
-    0 12px 32px -8px rgba(27, 27, 47, 0.14),
-    0 2px 8px rgba(27, 27, 47, 0.05);
+    0 8px 24px -8px rgba(27, 27, 47, 0.1),
+    0 1px 3px rgba(27, 27, 47, 0.04);
 
   /* Typography */
   --mitra-font-sans:
@@ -103,38 +100,27 @@
     font-family: var(--mitra-font-display);
   }
 
-  .mitra-shell-blob-top {
-    pointer-events: none;
-    position: fixed;
-    top: -120px;
-    right: -100px;
-    z-index: -1;
-    width: 360px;
-    height: 360px;
-    border-radius: var(--mitra-radius-pill);
-    background: radial-gradient(
-      circle,
-      rgba(255, 227, 227, 0.72) 0%,
-      rgba(255, 227, 227, 0) 70%
-    );
-    filter: blur(48px);
+  /* Page blobs disabled for solid clean bg-app (#FFF8F3) */
+  .mitra-shell-blob-top,
+  .mitra-shell-blob-bottom {
+    display: none;
   }
 
-  .mitra-shell-blob-bottom {
-    pointer-events: none;
-    position: fixed;
-    bottom: -140px;
-    left: -120px;
-    z-index: -1;
-    width: 380px;
-    height: 380px;
+  /* Thin subtle scrollbar for Mitra modals & panels */
+  .mitra-scroll-thin {
+    scrollbar-width: thin;
+    scrollbar-color: var(--mitra-line) transparent;
+  }
+  .mitra-scroll-thin::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  .mitra-scroll-thin::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  .mitra-scroll-thin::-webkit-scrollbar-thumb {
+    background-color: var(--mitra-line);
     border-radius: var(--mitra-radius-pill);
-    background: radial-gradient(
-      circle,
-      rgba(255, 241, 184, 0.65) 0%,
-      rgba(255, 241, 184, 0) 70%
-    );
-    filter: blur(52px);
   }
 
   /* Typography scale utilities */
@@ -268,6 +254,19 @@
     );
     background-size: 200% 100%;
     animation: mitra-shimmer-keyframes 1.4s ease-in-out infinite;
+  }
+
+  /* Ghost model selector chip inside Mitra Chat AI input */
+  .mitra-model-ghost > div > button {
+    border-color: transparent !important;
+    background-color: transparent !important;
+    box-shadow: none !important;
+    font-size: 12px;
+    color: var(--mitra-ink-muted);
+  }
+  .mitra-model-ghost > div > button:hover:not(:disabled) {
+    background-color: var(--mitra-surface-2) !important;
+    color: var(--mitra-ink);
   }
 
   /* Focus ring override inside mitra shell */

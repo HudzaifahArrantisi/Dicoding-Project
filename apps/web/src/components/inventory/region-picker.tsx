@@ -74,7 +74,7 @@ export function RegionPicker({
         <div className="mb-4 flex items-center gap-2.5">
           <span
             aria-hidden="true"
-            className="grid size-8 shrink-0 place-items-center rounded-full bg-[var(--mitra-tint-peach)] text-[var(--mitra-brand)]"
+            className="grid size-8 shrink-0 place-items-center rounded-full border border-[var(--mitra-line)] bg-[var(--mitra-surface)] text-[var(--mitra-ink)]"
           >
             <MapPin className="size-4" />
           </span>
