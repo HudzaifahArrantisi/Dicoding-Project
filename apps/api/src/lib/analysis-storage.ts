@@ -5,12 +5,13 @@ import { join, resolve } from "node:path";
 import { and, desc, eq, isNotNull } from "drizzle-orm";
 import { db } from "../db/client";
 import { analysisRunArtifacts, analysisRuns, auditLogs, rawReferences } from "../db/schema";
-import { activeArtifact, activeRunId, aiRunDir, dataScienceRunDir } from "./analysis-artifacts";
+import { activeArtifact, activeRunId, aiRunDir, dataScienceRunDir, workspaceRoot } from "./analysis-artifacts";
 
 const allowed = new Set(["pdf", "csv", "json", "md", "txt", "docx"]);
 const dataScienceNames = ["manifest.json", "weekly_analytics_summary.json", "cleaned_inventory_summary.csv",
   "cleaned_stock_logs.csv", "weekly_analytics_report.md", "category_products.json", "category_partners.json",
   "category_regions.json", "category_reporting.json", "category_all_data.json"] as const;
+const optionalDataScienceNames = ["partner_clustering_evaluation.json", "weekly_absorption_matrix.json", "operational_insight.json"] as const;
 const textDecoder = new TextDecoder("utf-8", { fatal: true });
 
 export function validateRawReference(file: Pick<File, "name" | "size">): { category: string; fileName: string } {
@@ -79,6 +80,16 @@ async function saveArtifact(runId: string, kind: "data_science" | "ai", fileName
 export async function saveDataScienceArtifacts(runId: string) {
   const directory = dataScienceRunDir(runId);
   for (const name of dataScienceNames) await saveArtifact(runId, "data_science", name, await readFile(resolve(directory, name)));
+  for (const name of optionalDataScienceNames) {
+    let content: Buffer;
+    try {
+      content = await readFile(resolve(directory, name));
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") continue;
+      throw error;
+    }
+    await saveArtifact(runId, "data_science", name, content);
+  }
 }
 
 export async function saveAiArtifacts(runId: string) {
@@ -126,6 +137,21 @@ export async function readActiveArtifact(kind: "facts" | "report" | "regional" |
   return readFile(activeArtifact(kind), "utf8");
 }
 
+export async function readActiveDataScienceArtifact(fileName: string): Promise<string | null> {
+  const runId = await getActiveRunId();
+  if (runId) {
+    const stored = await loadArtifact(runId, fileName);
+    if (stored) return stored.toString("utf8");
+  }
+  if (typeof Bun === "undefined") return null;
+  try {
+    return await readFile(resolve(workspaceRoot, "data-science/data", fileName), "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw error;
+  }
+}
+
 export async function hydrateDataScienceArtifacts(runId: string): Promise<void> {
   const directory = dataScienceRunDir(runId);
   await mkdir(directory, { recursive: true });
@@ -133,6 +159,10 @@ export async function hydrateDataScienceArtifacts(runId: string): Promise<void> 
     const content = await loadArtifact(runId, name);
     if (!content) throw new Error(`Artefak ${name} tidak tersedia di database`);
     await writeFile(resolve(directory, name), content);
+  }
+  for (const name of optionalDataScienceNames) {
+    const content = await loadArtifact(runId, name);
+    if (content) await writeFile(resolve(directory, name), content);
   }
 }
 
