@@ -39,8 +39,7 @@ import {
   subscribeInflightEvents,
   type InflightChatEntry,
 } from '@/lib/chat-inflight-store'
-import { AiStatusBadge } from '@/components/inventory/ai-status-badge'
-import { ChatModelSelector, formatModelChoiceBadge } from '@/components/inventory/chat-model-selector'
+import { ChatModelSelector } from '@/components/inventory/chat-model-selector'
 import { ChatQuotaBar } from '@/components/inventory/chat-quota-bar'
 import { AssistantMessageText } from '@/components/inventory/mitra-ai-assistant'
 import type { QuickNavAction } from '@/components/inventory/chat-tools'
@@ -109,7 +108,6 @@ export function AdminChatRoom({
   const [sessionActionError, setSessionActionError] = useState('')
   const [quota, setQuota] = useState<AssistantQuotaStatus | null>(null)
   const [aiStatus, setAiStatus] = useState<AssistantAiStatus | null>(null)
-  const [checkingAi, setCheckingAi] = useState(true)
   const [modelCatalog, setModelCatalog] = useState<LlmModelCatalog | null>(null)
   const [loadingCatalog, setLoadingCatalog] = useState(false)
   const [modelChoice, setModelChoice] = useState<string>(() => {
@@ -142,7 +140,6 @@ export function AdminChatRoom({
     void refreshAiStatus(false, nextId)
   }
 
-  const selectedModelBadgeLabel = formatModelChoiceBadge(modelChoice)
   const feedRef = useRef<HTMLDivElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const activeSessionIdRef = useRef<string | null>(sessionId)
@@ -163,7 +160,6 @@ export function AdminChatRoom({
 
   async function refreshAiStatus(force = false, choiceOverride?: string) {
     const activeChoice = choiceOverride ?? modelChoice
-    setCheckingAi(true)
     try {
       const latest = await getAdminAiStatus(force, activeChoice)
       setAiStatus(latest)
@@ -175,8 +171,6 @@ export function AdminChatRoom({
         checked_at: new Date().toISOString(),
         message: 'Gagal memeriksa koneksi ke server AI.',
       }))
-    } finally {
-      setCheckingAi(false)
     }
   }
 
@@ -809,13 +803,6 @@ export function AdminChatRoom({
 
           {/* Action Header (1 Baris Ringkas) */}
           <div className="flex shrink-0 items-center gap-1">
-            <AiStatusBadge
-              status={aiStatus}
-              checking={checkingAi}
-              selectedLabel={selectedModelBadgeLabel}
-              onTestConnection={() => void refreshAiStatus(true)}
-            />
-            <span className="h-4 w-px bg-line" aria-hidden="true" />
             {closed ? (
               <button
                 type="button"

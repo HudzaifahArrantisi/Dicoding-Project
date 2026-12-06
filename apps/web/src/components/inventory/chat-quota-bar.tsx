@@ -50,11 +50,13 @@ export function ChatQuotaBar({
   quota,
   accountLabel,
   compact = false,
+  className = '',
   onCooldownExpired,
 }: {
   quota: AssistantQuotaStatus | null
   accountLabel: string
   compact?: boolean
+  className?: string
   onCooldownExpired?: () => void
 }) {
   const { remainingWindowSeconds, countdownLabel, isExhausted } = useQuotaCountdown(
@@ -86,7 +88,7 @@ export function ChatQuotaBar({
       aria-label={`Status kuota chat ${accountLabel}`}
       className={`border-b border-line/70 ${
         compact ? 'px-3.5 py-1.5' : 'px-3 py-1.5 sm:px-6'
-      }`}
+      } ${className}`}
     >
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px]">
         <div className="flex min-w-0 items-center text-muted">

@@ -43,8 +43,7 @@ import {
   subscribeInflightEvents,
   type InflightChatEntry,
 } from '@/lib/chat-inflight-store'
-import { AiStatusBadge } from '@/components/inventory/ai-status-badge'
-import { ChatModelSelector, formatModelChoiceBadge } from '@/components/inventory/chat-model-selector'
+import { ChatModelSelector } from '@/components/inventory/chat-model-selector'
 import { ChatQuotaBar } from '@/components/inventory/chat-quota-bar'
 import { AssistantMessageText } from '@/components/inventory/mitra-ai-assistant'
 import { ChatToolChart, type QuickNavAction, type RestockDraftData } from '@/components/inventory/chat-tools'
@@ -144,7 +143,6 @@ export function MitraChatRoom({
   const [sessionActionError, setSessionActionError] = useState('')
   const [quota, setQuota] = useState<AssistantQuotaStatus | null>(null)
   const [aiStatus, setAiStatus] = useState<AssistantAiStatus | null>(null)
-  const [checkingAi, setCheckingAi] = useState(true)
   const [modelCatalog, setModelCatalog] = useState<LlmModelCatalog | null>(null)
   const [loadingCatalog, setLoadingCatalog] = useState(false)
   const [modelChoice, setModelChoice] = useState<string>(() => {
@@ -177,7 +175,6 @@ export function MitraChatRoom({
     void refreshAiStatus(false, nextId)
   }
 
-  const selectedModelBadgeLabel = formatModelChoiceBadge(modelChoice)
   const feedRef = useRef<HTMLDivElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const activeSessionIdRef = useRef<string | null>(sessionId)
@@ -202,7 +199,6 @@ export function MitraChatRoom({
 
   async function refreshAiStatus(force = false, choiceOverride?: string) {
     const activeChoice = choiceOverride ?? modelChoice
-    setCheckingAi(true)
     try {
       const latest = await getMitraAiStatus(force, activeChoice)
       setAiStatus(latest)
@@ -214,8 +210,6 @@ export function MitraChatRoom({
         checked_at: new Date().toISOString(),
         message: 'Gagal memeriksa koneksi ke server AI.',
       }))
-    } finally {
-      setCheckingAi(false)
     }
   }
 
@@ -825,7 +819,7 @@ export function MitraChatRoom({
       {/* Main Chat Conversation Space */}
       <div className="flex min-w-0 flex-1 flex-col bg-surface">
         {/* Header Ruang Chat (1 Baris Ringkas Tanpa Tumpukan Kotak) */}
-        <header className="flex min-h-14 items-center justify-between gap-2 border-b border-line/50 px-3 py-2 sm:px-6">
+        <header className="flex min-h-14 items-center justify-between gap-2 border-b border-line/50 px-3 py-2 sm:px-6 lg:pr-28">
           <div className="flex min-w-0 items-center gap-2.5">
             <button
               type="button"
@@ -869,13 +863,6 @@ export function MitraChatRoom({
               <span className="hidden whitespace-nowrap md:inline">Panduan</span>
             </button>
             <span className="h-4 w-px bg-line" aria-hidden="true" />
-            <AiStatusBadge
-              status={aiStatus}
-              checking={checkingAi}
-              selectedLabel={selectedModelBadgeLabel}
-              onTestConnection={() => void refreshAiStatus(true)}
-            />
-            <span className="h-4 w-px bg-line" aria-hidden="true" />
             {closed ? (
               <button
                 type="button"
@@ -914,11 +901,12 @@ export function MitraChatRoom({
         <ChatQuotaBar
           quota={quota}
           accountLabel="Akun Mitra"
+          className="lg:pr-28"
           onCooldownExpired={() => void refreshQuota()}
         />
 
         {tourMenuOpen ? (
-          <div id="mitra-chat-tour-menu" className="border-b border-line bg-paper px-4 py-3 sm:px-6">
+          <div id="mitra-chat-tour-menu" className="border-b border-line bg-paper px-4 py-3 sm:px-6 lg:pr-28">
             <p className="mb-2 text-xs font-semibold text-ink-800">Pilih fitur yang ingin dipelajari</p>
             <div className="flex flex-wrap gap-2">
               {TOUR_OPTIONS.map((option) => (
@@ -941,7 +929,7 @@ export function MitraChatRoom({
           className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto"
           aria-live="polite"
         >
-          <div className="mx-auto min-h-full w-full max-w-4xl space-y-5 px-3 py-5 sm:px-6 sm:py-7">
+          <div className="mx-auto min-h-full w-full max-w-4xl space-y-5 px-3 py-5 sm:px-6 sm:py-7 lg:pr-28">
           {loading ? (
             <div className="flex h-full items-center justify-center py-16 text-center text-xs text-muted">
               <Loader2 className="mr-2 size-4 animate-spin text-ink-700" />
@@ -1077,7 +1065,7 @@ export function MitraChatRoom({
         </div>
 
         {/* Footer Input Area */}
-        <footer className="bg-surface px-3 pb-3 pt-1 sm:px-6 sm:pb-5">
+        <footer className="bg-surface px-3 pb-3 pt-1 sm:px-6 sm:pb-5 lg:pr-28">
           {error ? (
             <p role="alert" className="mb-2 text-center text-xs font-medium text-crit-fg">
               {error}

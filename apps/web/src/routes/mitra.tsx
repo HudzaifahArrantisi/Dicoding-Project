@@ -84,6 +84,18 @@ type PortalTab = MitraTab | 'chat'
 
 type DraftOrderItem = { product_id: string; qty: string }
 
+const PRODUCT_IMAGE_BY_NAME: Record<string, string> = {
+  'seblak jadul instan': '/seblak.jpeg',
+  'makaroni daun jeruk': '/makaroni%20pedas.jpeg',
+  'keripik pisang rasa coklat': '/keripik%20pisang%20coklat.jpeg',
+  'basreng daun jeruk': '/basreng%20daun%20jeruk.jpeg',
+}
+
+/** Mengembalikan path foto resmi produk dari folder public berdasarkan nama produk. */
+function getProductImageUrl(productName: string): string | null {
+  return PRODUCT_IMAGE_BY_NAME[productName.trim().toLowerCase()] ?? null
+}
+
 function validOrderQuantity(qty: string): boolean {
   const value = Number(qty)
   return (
@@ -490,8 +502,8 @@ function MitraPortal() {
   }
 
   return (
-    <div className={`dashboard-page mitra-dashboard bg-[#f6f7f9] font-sans text-text ${activeTab === 'chat' ? 'flex h-dvh flex-col overflow-hidden' : 'min-h-screen pb-44 sm:pb-48'}`}>
-      <main className={activeTab === 'chat' ? 'flex min-h-0 w-full flex-1 flex-col overflow-hidden p-0 pb-[calc(5rem+env(safe-area-inset-bottom))] lg:pr-24 lg:pb-0' : 'mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8 lg:pr-28'}>
+    <div className={`dashboard-page mitra-dashboard bg-[#f6f7f9] font-sans text-text ${activeTab === 'chat' ? 'flex h-dvh flex-col overflow-hidden' : activeTab === 'order' ? 'min-h-screen pb-[calc(5rem+env(safe-area-inset-bottom))] lg:pb-0' : 'min-h-screen pb-24 sm:pb-28 lg:pb-6'}`}>
+      <main className={activeTab === 'chat' ? 'flex min-h-0 w-full flex-1 flex-col overflow-hidden p-0 pb-[calc(5.25rem+env(safe-area-inset-bottom))] lg:pr-0 lg:pb-0' : activeTab === 'order' ? 'mx-auto max-w-6xl px-4 pt-4 pb-2 sm:px-6 sm:pt-6 sm:pb-4 lg:pr-28' : 'mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8 lg:pr-28'}>
         {activeTab !== 'chat' && pendingRecalls.length > 0 ? (
           <section
             role="alert"
@@ -739,8 +751,8 @@ function MitraPortal() {
         />
       ) : null}
 
-      <div className="fixed inset-x-0 bottom-0 z-30 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2 lg:pointer-events-none lg:inset-x-0 lg:bottom-auto lg:top-1/2 lg:-translate-y-1/2 lg:p-0">
-        <div className="mx-auto flex max-w-6xl justify-center lg:justify-end px-3 sm:px-6">
+      <div className="fixed inset-x-0 bottom-0 z-30 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2 lg:pointer-events-none lg:inset-x-auto lg:right-4 lg:bottom-auto lg:top-1/2 lg:-translate-y-1/2 lg:p-0">
+        <div className="mx-auto flex max-w-6xl justify-center px-3 sm:px-6 lg:mx-0 lg:max-w-none lg:p-0">
           <nav
             onMouseLeave={() => setHoveredIndex(null)}
             style={
@@ -928,6 +940,44 @@ function StocksPanel({
   isSaving,
   onOpenLogs,
 }: StocksPanelProps) {
+  const carouselRef = useRef<HTMLDivElement>(null)
+  const [activeSlide, setActiveSlide] = useState(0)
+  const [confirmSaveOpen, setConfirmSaveOpen] = useState(false)
+  const stockList = query.data ?? []
+  const changedStocks = stockList.filter((s) => changedIds.has(s.product_id))
+
+  const scrollToSlide = useCallback((index: number) => {
+    const container = carouselRef.current
+    if (!container) return
+    const clamped = Math.max(0, Math.min(index, container.children.length - 1))
+    const target = container.children[clamped] as HTMLElement | undefined
+    if (!target) return
+    const padLeft = Number.parseFloat(window.getComputedStyle(container).paddingLeft) || 0
+    container.scrollTo({
+      left: Math.max(0, target.offsetLeft - padLeft),
+      behavior: 'smooth',
+    })
+    setActiveSlide(clamped)
+  }, [])
+
+  const handleCarouselScroll = useCallback(() => {
+    const container = carouselRef.current
+    if (!container || container.children.length === 0) return
+    const padLeft = Number.parseFloat(window.getComputedStyle(container).paddingLeft) || 0
+    const currentLeft = container.scrollLeft + padLeft
+    let closestIndex = 0
+    let minDiff = Number.POSITIVE_INFINITY
+    for (let i = 0; i < container.children.length; i++) {
+      const child = container.children[i] as HTMLElement
+      const diff = Math.abs(child.offsetLeft - currentLeft)
+      if (diff < minDiff) {
+        minDiff = diff
+        closestIndex = i
+      }
+    }
+    setActiveSlide(closestIndex)
+  }, [])
+
   return (
     <section aria-labelledby="stock-heading" className="dashboard-panel-enter">
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -1045,12 +1095,36 @@ function StocksPanel({
               </p>
             </div>
           </div>
-          {changedIds.size > 0 ? (
-            <span className="inline-flex items-center gap-1.5 self-start rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold tabular-nums text-emerald-900 sm:self-center">
-              <span className="size-2 rounded-full bg-emerald-600" aria-hidden="true" />
-              {changedIds.size} produk diubah
-            </span>
-          ) : null}
+          <div className="flex flex-wrap items-center gap-2 self-start sm:self-center">
+            {changedIds.size > 0 ? (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold tabular-nums text-emerald-900">
+                <span className="size-2 rounded-full bg-emerald-600" aria-hidden="true" />
+                {changedIds.size} produk diubah
+              </span>
+            ) : null}
+            {stockList.length > 1 ? (
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => scrollToSlide(activeSlide - 1)}
+                  disabled={activeSlide <= 0}
+                  aria-label="Geser ke produk sebelumnya"
+                  className="grid size-11 place-items-center rounded-lg border border-line bg-surface text-ink-800 transition-transform duration-150 hover:bg-paper active:scale-95 disabled:cursor-not-allowed disabled:opacity-35 cursor-pointer"
+                >
+                  <ChevronLeft className="size-4" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => scrollToSlide(activeSlide + 1)}
+                  disabled={activeSlide >= stockList.length - 1}
+                  aria-label="Geser ke produk berikutnya"
+                  className="grid size-11 place-items-center rounded-lg border border-line bg-surface text-ink-800 transition-transform duration-150 hover:bg-paper active:scale-95 disabled:cursor-not-allowed disabled:opacity-35 cursor-pointer"
+                >
+                  <ChevronRight className="size-4" aria-hidden="true" />
+                </button>
+              </div>
+            ) : null}
+          </div>
         </div>
 
         {query.isLoading ? (
@@ -1075,57 +1149,83 @@ function StocksPanel({
           </div>
         ) : null}
 
-        {/* Laporan stok dengan Grid Layout */}
+        {/* Laporan stok dengan Carousel Card Produk Horizontal (Geser Kanan-Kiri) */}
         {query.data && query.data.length > 0 ? (
-          <div className="bg-paper/25 p-4 sm:p-5">
-            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-              {query.data.map((stock) => {
+          <div className="bg-paper/25">
+            <div
+              ref={carouselRef}
+              onScroll={handleCarouselScroll}
+              role="region"
+              aria-label="Daftar kartu produk stok cabang"
+              style={{ touchAction: 'pan-x pan-y' }}
+              className="flex gap-3.5 overflow-x-auto scroll-smooth snap-x snap-mandatory px-4 pt-4 pb-3 sm:gap-4 sm:px-5 sm:pt-5 sm:pb-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            >
+              {query.data.map((stock, index) => {
                 const qty = editedStocks[stock.product_id] ?? stock.current_qty
                 const delta = stock.current_qty - qty
                 const status = getStockStatus(stock.current_qty, stock.par_level)
                 const changed = changedIds.has(stock.product_id)
+                const productImage = getProductImageUrl(stock.product_name)
+                const isActive = activeSlide === index
                 return (
                   <article
                     key={stock.product_id}
-                    className={`flex flex-col justify-between rounded-xl border bg-surface p-4 transition-colors sm:p-5 ${
+                    className={`group flex w-[84%] max-w-[310px] shrink-0 snap-start flex-col justify-between overflow-hidden rounded-xl border bg-surface transition-[border-color,box-shadow,transform] duration-300 ease-[cubic-bezier(0.23,1,0.32,1)] sm:w-[285px] lg:w-[295px] ${
                       changed
                         ? 'border-emerald-400 ring-1 ring-emerald-200/70'
-                        : 'border-line hover:border-ink-300'
+                        : isActive
+                          ? 'border-ink-300 shadow-xs'
+                          : 'border-line hover:border-ink-300'
                     }`}
                   >
                     <div>
-                      {/* Baris Atas: Nama Produk & Status Badges */}
-                      <div className="flex items-start justify-between gap-2.5">
-                        <div className="min-w-0">
-                          <h2
-                            className="truncate font-display text-base font-bold text-ink-900 sm:text-lg"
-                            title={stock.product_name}
-                          >
-                            {stock.product_name}
-                          </h2>
-                          <p
-                            className="mt-1 flex items-baseline gap-1 text-xs text-muted"
-                            aria-live="polite"
-                          >
-                            <span>Tercatat</span>
-                            <strong className="num font-display text-base font-bold tabular-nums text-ink-900">
-                              {stock.current_qty.toLocaleString('id-ID')}
-                            </strong>
-                            <span>{stock.product_unit}</span>
-                          </p>
-                        </div>
+                      {/* Foto Produk Utama (1 Foto per Kategori Produk) */}
+                      <div className="relative aspect-[16/10] w-full overflow-hidden border-b border-line/70 bg-paper">
+                        {productImage ? (
+                          <img
+                            src={productImage}
+                            alt={stock.product_name}
+                            loading="lazy"
+                            decoding="async"
+                            className="size-full object-cover transition-transform duration-500 ease-[cubic-bezier(0.23,1,0.32,1)] group-hover:scale-[1.03]"
+                          />
+                        ) : (
+                          <div className="grid size-full place-items-center text-muted">
+                            <Store className="size-8" aria-hidden="true" />
+                          </div>
+                        )}
                         <div
                           data-tour="stock-status-badge"
-                          className="flex shrink-0 flex-col items-end gap-1"
+                          className="absolute right-2.5 top-2.5 flex flex-col items-end gap-1"
                         >
                           <StockStatusBadge status={status} />
                           {stock.is_stale ? <StaleBadge /> : null}
                         </div>
                       </div>
+
+                      {/* Nama Produk & Stok Tercatat */}
+                      <div className="px-4 pt-3.5">
+                        <h2
+                          className="truncate font-display text-base font-bold text-ink-900 sm:text-lg"
+                          title={stock.product_name}
+                        >
+                          {stock.product_name}
+                        </h2>
+                        <p
+                          className="mt-1 flex items-baseline gap-1 text-xs text-muted"
+                          aria-live="polite"
+                        >
+                          <span>Tercatat</span>
+                          <strong className="num font-display text-base font-bold tabular-nums text-ink-900">
+                            {stock.current_qty.toLocaleString('id-ID')}
+                          </strong>
+                          <span>{stock.product_unit}</span>
+                        </p>
+                      </div>
                     </div>
 
                     {/* Counter Pengubah Jumlah Stok */}
-                    <div className="mt-4 flex flex-wrap items-center justify-between gap-2.5 border-t border-line/70 pt-3">
+                    <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 border-t border-line/70 px-4 py-3">
                       <label
                         htmlFor={`stock-${stock.product_id}`}
                         className="text-xs font-medium text-muted"
@@ -1135,7 +1235,7 @@ function StocksPanel({
                             −{delta.toLocaleString('id-ID')} {stock.product_unit} keluar
                           </span>
                         ) : (
-                          'Sisa fisik di toko'
+                          'Sisa fisik'
                         )}
                       </label>
                       <div
@@ -1156,7 +1256,7 @@ function StocksPanel({
                           value={qty}
                           max={stock.current_qty}
                           onChange={(val) => onQtyChange(stock, val)}
-                          className="h-11 w-16 sm:w-20 rounded-lg border border-line bg-surface text-center text-base font-bold tabular-nums text-ink-900 focus-visible:outline-2 focus-visible:outline-emerald-600"
+                          className="h-11 w-14 sm:w-16 rounded-lg border border-line bg-surface text-center text-base font-bold tabular-nums text-ink-900 focus-visible:outline-2 focus-visible:outline-emerald-600"
                           aria-label={`Jumlah stok ${stock.product_name}`}
                         />
                         <button
@@ -1175,6 +1275,34 @@ function StocksPanel({
                 )
               })}
             </div>
+
+            {/* Indikator Slide Produk */}
+            {query.data.length > 1 ? (
+              <div
+                className="flex items-center justify-center gap-1.5 pb-4 pt-1"
+                role="tablist"
+                aria-label="Navigasi kategori produk"
+              >
+                {query.data.map((stock, index) => {
+                  const isCurrent = activeSlide === index
+                  return (
+                    <button
+                      key={stock.product_id}
+                      type="button"
+                      role="tab"
+                      aria-selected={isCurrent}
+                      aria-label={`Lihat ${stock.product_name}`}
+                      onClick={() => scrollToSlide(index)}
+                      className={`h-2 rounded-full transition-[width,background-color] duration-300 ease-[cubic-bezier(0.23,1,0.32,1)] cursor-pointer ${
+                        isCurrent
+                          ? 'w-6 bg-ink-900'
+                          : 'w-2 bg-ink-300 hover:bg-ink-500'
+                      }`}
+                    />
+                  )
+                })}
+              </div>
+            ) : null}
           </div>
         ) : null}
 
@@ -1184,11 +1312,11 @@ function StocksPanel({
             <button
               data-tour="save-stock-button"
               type="button"
-              onClick={onSave}
+              onClick={() => setConfirmSaveOpen(true)}
               disabled={changedIds.size === 0 || isSaving}
               className={`inline-flex min-h-12 w-full max-w-sm items-center justify-center gap-2 rounded-md px-5 py-3 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900 ${
                 changedIds.size > 0
-                  ? 'bg-ink-900 text-white hover:bg-ink-700 shadow-xs'
+                  ? 'bg-ink-900 text-white hover:bg-ink-700 shadow-xs cursor-pointer'
                   : 'border border-line bg-paper text-muted disabled:cursor-not-allowed'
               }`}
             >
@@ -1206,6 +1334,75 @@ function StocksPanel({
           </div>
         ) : null}
       </div>
+
+      {/* Modal Konfirmasi Simpan Perubahan Stok */}
+      <Dialog.Root open={confirmSaveOpen} onOpenChange={setConfirmSaveOpen}>
+        <Dialog.Portal>
+          <Dialog.Overlay className="fixed inset-0 z-50 bg-ink-900/50 backdrop-blur-xs animate-in fade-in duration-150" />
+          <Dialog.Content className="fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-xl border border-line bg-surface p-5 shadow-2xl focus:outline-none animate-in fade-in zoom-in-95 duration-150 sm:p-6">
+            <Dialog.Title className="font-display text-lg font-bold text-ink-900">
+              Konfirmasi perubahan stok
+            </Dialog.Title>
+            <Dialog.Description className="mt-1.5 text-sm text-ink-700">
+              Apakah Anda setuju dengan perubahan ini?
+            </Dialog.Description>
+
+            {changedStocks.length > 0 ? (
+              <ul className="mt-4 divide-y divide-line/70 rounded-lg border border-line bg-paper/40 px-3.5 py-1 text-xs">
+                {changedStocks.map((stock) => {
+                  const nextQty = editedStocks[stock.product_id] ?? stock.current_qty
+                  const delta = stock.current_qty - nextQty
+                  return (
+                    <li
+                      key={stock.product_id}
+                      className="flex items-center justify-between gap-3 py-2"
+                    >
+                      <span className="min-w-0 truncate font-medium text-ink-900">
+                        {stock.product_name}
+                      </span>
+                      <span className="shrink-0 tabular-nums text-muted">
+                        {stock.current_qty.toLocaleString('id-ID')} →{' '}
+                        <strong className="font-bold text-ink-900">
+                          {nextQty.toLocaleString('id-ID')} {stock.product_unit}
+                        </strong>
+                        {delta > 0 ? (
+                          <span className="ml-1.5 font-semibold text-emerald-700">
+                            (−{delta.toLocaleString('id-ID')})
+                          </span>
+                        ) : null}
+                      </span>
+                    </li>
+                  )
+                })}
+              </ul>
+            ) : null}
+
+            <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <Dialog.Close asChild>
+                <button
+                  type="button"
+                  disabled={isSaving}
+                  className="inline-flex min-h-11 items-center justify-center rounded-lg border border-line bg-surface px-4 text-sm font-semibold text-ink-700 transition-colors hover:bg-paper cursor-pointer disabled:opacity-50"
+                >
+                  Batal
+                </button>
+              </Dialog.Close>
+              <button
+                type="button"
+                disabled={isSaving}
+                onClick={() => {
+                  setConfirmSaveOpen(false)
+                  onSave()
+                }}
+                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-ink-900 px-5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-ink-700 cursor-pointer disabled:opacity-50"
+              >
+                {isSaving ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : null}
+                <span>Oke</span>
+              </button>
+            </div>
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
     </section>
   )
 }
@@ -1387,6 +1584,7 @@ function OrderForm({
                     centralQty !== undefined &&
                     currentOrderQty > centralQty,
                 )
+                const productImage = getProductImageUrl(stock.product_name)
 
                 return (
                   <article
@@ -1400,39 +1598,52 @@ function OrderForm({
                     }`}
                   >
                     <div>
-                      {/* Baris Atas: Nama Produk & Badge Status */}
+                      {/* Baris Atas: Foto Produk, Nama Produk & Badge Status */}
                       <div className="flex items-start justify-between gap-2.5">
-                        <div className="min-w-0">
-                          <h2
-                            className="truncate font-display text-base font-bold text-ink-900 sm:text-lg"
-                            title={stock.product_name}
-                          >
-                            {stock.product_name}
-                          </h2>
-                          {/* Baris Metrik Ringkas Tanpa Kotak Bertumpuk */}
-                          <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted">
-                            <span>
-                              Stok toko{' '}
-                              <strong className="num font-semibold tabular-nums text-ink-900">
-                                {stock.current_qty.toLocaleString('id-ID')} {stock.product_unit}
-                              </strong>
-                            </span>
-                            <span aria-hidden="true">·</span>
-                            <span>
-                              Stok pusat{' '}
-                              <strong
-                                className={`num font-semibold tabular-nums ${
-                                  isExceeded ? 'text-amber-700' : 'text-ink-900'
-                                }`}
-                              >
-                                {centralQty === undefined
-                                  ? 'Belum tersedia'
-                                  : `${centralQty.toLocaleString('id-ID')} ${stock.product_unit}`}
-                              </strong>
-                            </span>
-                          </p>
+                        <div className="flex min-w-0 flex-1 items-start gap-3">
+                          {productImage ? (
+                            <img
+                              src={productImage}
+                              alt={stock.product_name}
+                              loading="lazy"
+                              decoding="async"
+                              className="size-12 shrink-0 rounded-lg border border-line/80 bg-paper object-cover sm:size-14"
+                            />
+                          ) : null}
+                          <div className="min-w-0 flex-1">
+                            <h2
+                              className="truncate font-display text-base font-bold text-ink-900 sm:text-lg"
+                              title={stock.product_name}
+                            >
+                              {stock.product_name}
+                            </h2>
+                            {/* Baris Metrik Ringkas Tanpa Kotak Bertumpuk */}
+                            <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted">
+                              <span>
+                                Stok toko{' '}
+                                <strong className="num font-semibold tabular-nums text-ink-900">
+                                  {stock.current_qty.toLocaleString('id-ID')} {stock.product_unit}
+                                </strong>
+                              </span>
+                              <span aria-hidden="true">·</span>
+                              <span>
+                                Stok pusat{' '}
+                                <strong
+                                  className={`num font-semibold tabular-nums ${
+                                    isExceeded ? 'text-amber-700' : 'text-ink-900'
+                                  }`}
+                                >
+                                  {centralQty === undefined
+                                    ? 'Belum tersedia'
+                                    : `${centralQty.toLocaleString('id-ID')} ${stock.product_unit}`}
+                                </strong>
+                              </span>
+                            </p>
+                          </div>
                         </div>
-                        <StockStatusBadge status={status} />
+                        <div className="shrink-0">
+                          <StockStatusBadge status={status} />
+                        </div>
                       </div>
                     </div>
 
