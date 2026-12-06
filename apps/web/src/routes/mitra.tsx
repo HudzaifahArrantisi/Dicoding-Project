@@ -3683,42 +3683,41 @@ function ProfilePanel({
   return (
     <section
       aria-labelledby="profile-heading"
-      className="dashboard-panel-enter"
+      className="mitra-fade-up"
     >
-      <p className="dashboard-eyebrow">Data mitra</p>
-      <h1
+      <MitraSectionHeader
         id="profile-heading"
-        className="mt-1 text-2xl font-semibold text-ink-900 sm:text-3xl"
-      >
-        Profil mitra
-      </h1>
-      <p className="mt-2 text-sm text-muted">
-        Perbarui data cabang yang digunakan untuk pengiriman barang.
-      </p>
+        eyebrow="Data mitra"
+        title="Profil mitra"
+        subtitle="Perbarui data cabang yang digunakan untuk pengiriman barang."
+        icon={<UserRound className="size-6" aria-hidden="true" />}
+        iconTint="peach"
+      />
 
       <form
-        className="dashboard-surface mt-6 space-y-5 p-4 sm:p-6"
+        className="mt-6 overflow-hidden rounded-[var(--mitra-radius-panel)] border border-[var(--mitra-line)] bg-[var(--mitra-surface)] shadow-[var(--mitra-shadow-card)]"
         onSubmit={(event) => {
           event.preventDefault()
           saveProfile.mutate()
         }}
       >
-        <div className="flex flex-wrap items-center gap-4 border-b border-line pb-5">
+        {/* Header Gradasi Lembut Peach → Cream */}
+        <div className="flex flex-wrap items-center gap-5 border-b border-[var(--mitra-line)] bg-gradient-to-br from-[var(--mitra-tint-peach)] via-[var(--mitra-bg-app)] to-[var(--mitra-surface)] p-5 sm:p-7">
           {photo ? (
             <img
               src={resolveImageUrl(photo) ?? ''}
               alt="Foto profil mitra"
-              className="size-24 shrink-0 rounded-full border border-line object-cover"
+              className="size-24 shrink-0 rounded-full object-cover ring-4 ring-white shadow-[var(--mitra-shadow-card)]"
             />
           ) : (
-            <span className="grid size-24 shrink-0 place-items-center rounded-full bg-ink-100 text-ink-700">
+            <span className="grid size-24 shrink-0 place-items-center rounded-full bg-[var(--mitra-surface)] text-[var(--mitra-brand)] ring-4 ring-white shadow-[var(--mitra-shadow-card)]">
               <Store className="size-9" aria-hidden="true" />
             </span>
           )}
           <div className="min-w-0 flex-1">
             <label
               htmlFor="profile-photo"
-              className="block text-sm font-semibold text-ink-900"
+              className="block text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--mitra-ink-muted)]"
             >
               Foto profil
             </label>
@@ -3733,137 +3732,157 @@ function ProfilePanel({
                 void handlePhotoChange(event.target.files?.[0])
                 event.target.value = ''
               }}
-              className="mt-2 block max-w-full text-sm text-muted file:mr-3 file:min-h-11 file:rounded-md file:border file:border-ink-700 file:bg-surface file:px-3 file:text-sm file:font-semibold file:text-ink-700 hover:file:bg-ink-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-700"
+              className="mt-2 block max-w-full text-sm text-[var(--mitra-ink-muted)] file:mr-3 file:min-h-11 file:cursor-pointer file:rounded-[var(--mitra-radius-pill)] file:border file:border-[var(--mitra-line)] file:bg-[var(--mitra-surface)] file:px-4 file:text-sm file:font-semibold file:text-[var(--mitra-ink)] file:shadow-[var(--mitra-shadow-card)] file:transition-colors hover:file:border-[var(--mitra-brand)]/40 hover:file:bg-[var(--mitra-brand-soft)]/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--mitra-brand)]"
             />
-            <p id="profile-photo-help" className="mt-2 text-xs text-muted">
+            <p
+              id="profile-photo-help"
+              className="mt-2 text-xs text-[var(--mitra-ink-muted)]"
+            >
               JPG, PNG, atau WebP. Foto akan dipotong persegi dan diperkecil
               otomatis.
             </p>
             {photoError ? (
               <p
                 id="profile-photo-error"
-                className="mt-2 text-sm text-crit-fg"
+                className="mt-2 text-sm font-medium text-[var(--mitra-status-crit-fg)]"
                 role="alert"
               >
                 {photoError}
               </p>
             ) : null}
             {photo ? (
-              <button
+              <MitraButton
                 type="button"
+                variant="danger-ghost"
+                size="sm"
                 onClick={() => {
                   setPhoto(null)
                   setPhotoError('')
                 }}
-                className="mt-2 min-h-11 text-sm font-semibold text-crit-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-700"
+                className="mt-2"
               >
                 Hapus foto
-              </button>
+              </MitraButton>
             ) : null}
           </div>
         </div>
 
-        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          <div data-tour="profile-section">
-            <label
-              htmlFor="profile-name"
-              className="block text-sm font-semibold text-ink-900"
-            >
-              Nama mitra
-            </label>
-            <input
-              id="profile-name"
-              required
-              minLength={2}
-              maxLength={120}
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              className="mt-2 h-12 w-full rounded-sm border border-line px-3 text-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-700"
-            />
+        {/* Form Body */}
+        <div className="space-y-6 p-5 sm:p-7">
+          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            <div data-tour="profile-section" className="group">
+              <label
+                htmlFor="profile-name"
+                className="block text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--mitra-ink-muted)] transition-colors group-focus-within:text-[var(--mitra-brand)]"
+              >
+                Nama mitra
+              </label>
+              <input
+                id="profile-name"
+                required
+                minLength={2}
+                maxLength={120}
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+                className="mt-1.5 min-h-12 w-full rounded-[var(--mitra-radius-input)] border border-[var(--mitra-line)] bg-[var(--mitra-surface)] px-3.5 text-base text-[var(--mitra-ink)] transition-colors focus:border-[var(--mitra-brand)] focus:outline-none focus:ring-2 focus:ring-[var(--mitra-brand)]/20"
+              />
+            </div>
+
+            <div className="group">
+              <label
+                htmlFor="profile-pic"
+                className="block text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--mitra-ink-muted)] transition-colors group-focus-within:text-[var(--mitra-brand)]"
+              >
+                Nama PIC
+              </label>
+              <input
+                id="profile-pic"
+                required
+                minLength={2}
+                maxLength={120}
+                value={picName}
+                onChange={(event) => setPicName(event.target.value)}
+                className="mt-1.5 min-h-12 w-full rounded-[var(--mitra-radius-input)] border border-[var(--mitra-line)] bg-[var(--mitra-surface)] px-3.5 text-base text-[var(--mitra-ink)] transition-colors focus:border-[var(--mitra-brand)] focus:outline-none focus:ring-2 focus:ring-[var(--mitra-brand)]/20"
+              />
+            </div>
+
+            <div className="group">
+              <label
+                htmlFor="profile-phone"
+                className="block text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--mitra-ink-muted)] transition-colors group-focus-within:text-[var(--mitra-brand)]"
+              >
+                Nomor telepon
+              </label>
+              <input
+                id="profile-phone"
+                type="tel"
+                inputMode="tel"
+                required
+                minLength={8}
+                maxLength={24}
+                value={phone}
+                onChange={(event) => setPhone(event.target.value)}
+                placeholder="Contoh: 081234567890"
+                className="mt-1.5 min-h-12 w-full rounded-[var(--mitra-radius-input)] border border-[var(--mitra-line)] bg-[var(--mitra-surface)] px-3.5 text-base text-[var(--mitra-ink)] placeholder:text-[var(--mitra-ink-muted)]/70 transition-colors focus:border-[var(--mitra-brand)] focus:outline-none focus:ring-2 focus:ring-[var(--mitra-brand)]/20"
+              />
+            </div>
+
+            <div className="group sm:col-span-2 lg:col-span-3">
+              <label
+                htmlFor="profile-address"
+                className="block text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--mitra-ink-muted)] transition-colors group-focus-within:text-[var(--mitra-brand)]"
+              >
+                Alamat
+              </label>
+              <textarea
+                id="profile-address"
+                required
+                minLength={5}
+                maxLength={500}
+                rows={4}
+                value={address}
+                onChange={(event) => setAddress(event.target.value)}
+                className="mt-1.5 w-full resize-y rounded-[var(--mitra-radius-input)] border border-[var(--mitra-line)] bg-[var(--mitra-surface)] p-3.5 text-base text-[var(--mitra-ink)] transition-colors focus:border-[var(--mitra-brand)] focus:outline-none focus:ring-2 focus:ring-[var(--mitra-brand)]/20"
+              />
+            </div>
           </div>
+
           <div>
-            <label
-              htmlFor="profile-pic"
-              className="block text-sm font-semibold text-ink-900"
-            >
-              Nama PIC
-            </label>
-            <input
-              id="profile-pic"
-              required
-              minLength={2}
-              maxLength={120}
-              value={picName}
-              onChange={(event) => setPicName(event.target.value)}
-              className="mt-2 h-12 w-full rounded-sm border border-line px-3 text-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-700"
+            <RegionPicker
+              idPrefix="profile-region"
+              value={region}
+              onChange={setRegion}
+              theme="mitra"
             />
           </div>
-          <div>
-            <label
-              htmlFor="profile-phone"
-              className="block text-sm font-semibold text-ink-900"
+
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--mitra-line)] pt-5">
+            <MitraButton
+              type="submit"
+              variant="primary"
+              disabled={saveProfile.isPending || isProcessingPhoto}
+              className="w-full sm:w-auto"
             >
-              Nomor telepon
-            </label>
-            <input
-              id="profile-phone"
-              type="tel"
-              inputMode="tel"
-              required
-              minLength={8}
-              maxLength={24}
-              value={phone}
-              onChange={(event) => setPhone(event.target.value)}
-              placeholder="Contoh: 081234567890"
-              className="mt-2 h-12 w-full rounded-sm border border-line px-3 text-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-700"
-            />
-          </div>
-          <div className="sm:col-span-2 lg:col-span-3">
-            <label
-              htmlFor="profile-address"
-              className="block text-sm font-semibold text-ink-900"
+              {saveProfile.isPending || isProcessingPhoto ? (
+                <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+              ) : (
+                <Save className="size-4" aria-hidden="true" />
+              )}
+              <span>Simpan profil</span>
+            </MitraButton>
+
+            <MitraButton
+              type="button"
+              variant="danger-ghost"
+              onClick={onLogout}
+              className="w-full border border-[var(--mitra-line)] sm:w-auto"
             >
-              Alamat
-            </label>
-            <textarea
-              id="profile-address"
-              required
-              minLength={5}
-              maxLength={500}
-              rows={4}
-              value={address}
-              onChange={(event) => setAddress(event.target.value)}
-              className="mt-2 w-full resize-y rounded-sm border border-line p-3 text-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-700"
-            />
+              <LogOut className="size-4" aria-hidden="true" />
+              <span>Keluar dari akun</span>
+            </MitraButton>
           </div>
         </div>
-        <div>
-          <RegionPicker
-            idPrefix="profile-region"
-            value={region}
-            onChange={setRegion}
-          />
-        </div>
-        <button
-          type="submit"
-          disabled={saveProfile.isPending || isProcessingPhoto}
-          className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-md bg-gray-400 px-5 text-sm font-semibold text-white shadow-xs hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 sm:w-auto"
-        >
-          {saveProfile.isPending || isProcessingPhoto ? (
-            <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-          ) : (
-            <Save className="size-4" aria-hidden="true" />
-          )}
-          Simpan profil
-        </button>
       </form>
-      <button
-        type="button"
-        onClick={onLogout}
-        className="mt-6 inline-flex min-h-11 items-center gap-2 rounded-md border border-line bg-surface px-4 text-sm font-semibold text-crit-fg transition-colors hover:border-crit/40 hover:bg-crit-bg hover:text-crit-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-crit cursor-pointer"
-      >
-        <LogOut className="size-4" aria-hidden="true" /> Keluar dari akun
-      </button>
     </section>
   )
 }

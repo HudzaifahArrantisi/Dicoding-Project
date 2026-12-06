@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { MapPin } from 'lucide-react'
 import {
   getProvinces,
   getRegencies,
@@ -28,11 +29,13 @@ export function RegionPicker({
   onChange,
   idPrefix,
   required = false,
+  theme = 'default',
 }: {
   value: RegionCodes
   onChange: (value: RegionCodes) => void
   idPrefix: string
   required?: boolean
+  theme?: 'default' | 'mitra'
 }) {
   const provinces = useQuery<RegionOption[]>({
     queryKey: ['regions', 'provinces'],
@@ -63,6 +66,90 @@ export function RegionPicker({
     { key: 'district_code', label: 'Kecamatan', options: districts.data, query: districts, enabled: !!value.regency_code },
     { key: 'village_code', label: 'Kelurahan/desa', options: villages.data, query: villages, enabled: !!value.district_code },
   ] as const
+
+  if (theme === 'mitra') {
+    return (
+      <fieldset className="rounded-[var(--mitra-radius-card)] border border-[var(--mitra-line)] bg-[var(--mitra-bg-app)] p-4 sm:p-5">
+        <legend className="sr-only">Wilayah</legend>
+        <div className="mb-4 flex items-center gap-2.5">
+          <span
+            aria-hidden="true"
+            className="grid size-8 shrink-0 place-items-center rounded-full bg-[var(--mitra-tint-peach)] text-[var(--mitra-brand)]"
+          >
+            <MapPin className="size-4" />
+          </span>
+          <span className="font-[var(--mitra-font-display)] text-sm font-bold text-[var(--mitra-ink)]">
+            Wilayah
+          </span>
+        </div>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          {fields.map((field) => (
+            <div key={field.key} className="group">
+              <label
+                htmlFor={`${idPrefix}-${field.key}`}
+                className="mb-1.5 block text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--mitra-ink-muted)] transition-colors group-focus-within:text-[var(--mitra-brand)]"
+              >
+                {field.label}
+              </label>
+              <select
+                id={`${idPrefix}-${field.key}`}
+                data-tour={
+                  idPrefix === 'profile-region' && field.key === 'province_code'
+                    ? 'profile-region'
+                    : undefined
+                }
+                value={value[field.key]}
+                required={required || Object.values(value).some(Boolean)}
+                disabled={!field.enabled || field.query.isPending || field.query.isError}
+                onChange={(event) => {
+                  const code = event.target.value
+                  if (field.key === 'province_code')
+                    onChange({
+                      province_code: code,
+                      regency_code: '',
+                      district_code: '',
+                      village_code: '',
+                    })
+                  if (field.key === 'regency_code')
+                    onChange({
+                      ...value,
+                      regency_code: code,
+                      district_code: '',
+                      village_code: '',
+                    })
+                  if (field.key === 'district_code')
+                    onChange({ ...value, district_code: code, village_code: '' })
+                  if (field.key === 'village_code')
+                    onChange({ ...value, village_code: code })
+                }}
+                className="min-h-12 w-full rounded-[var(--mitra-radius-input)] border border-[var(--mitra-line)] bg-[var(--mitra-surface)] px-3.5 text-base text-[var(--mitra-ink)] transition-colors focus:border-[var(--mitra-brand)] focus:outline-none focus:ring-2 focus:ring-[var(--mitra-brand)]/20 disabled:cursor-not-allowed disabled:bg-[var(--mitra-bg-app)]/70 disabled:text-[var(--mitra-ink-muted)]"
+              >
+                <option value="">
+                  {field.query.isPending && field.enabled
+                    ? 'Memuat...'
+                    : `Pilih ${field.label.toLowerCase()}`}
+                </option>
+                {field.options?.map((option) => (
+                  <option key={option.code} value={option.code}>
+                    {option.name}
+                  </option>
+                ))}
+              </select>
+              {field.query.isError ? (
+                <button
+                  type="button"
+                  onClick={() => void field.query.refetch()}
+                  className="mt-1 min-h-11 text-sm font-medium text-[var(--mitra-status-crit-fg)] underline focus-visible:outline-2 focus-visible:outline-[var(--mitra-brand)]"
+                >
+                  Gagal memuat {field.label.toLowerCase()}. Coba lagi
+                </button>
+              ) : null}
+            </div>
+          ))}
+        </div>
+      </fieldset>
+    )
+  }
 
   return (
     <fieldset className="grid gap-4 sm:grid-cols-2">
