@@ -21,8 +21,10 @@ import {
   Save,
   Search,
   Store,
+  TrendingUp,
   Truck,
   UserRound,
+  Wallet,
   X,
 } from 'lucide-react'
 import { ORDER_STATUS_LABEL, getStockStatus, type OrderStatus } from '@daisuki/shared'
@@ -587,26 +589,65 @@ function MitraPortal() {
           </section>
         ) : null}
         {activeTab === 'stocks' && financeQuery.data ? (
-          <section aria-label="Ringkasan estimasi penjualan" className="mb-5 grid grid-cols-1 gap-3 min-[480px]:grid-cols-2">
-            <div className="min-w-0 rounded-xl border border-line bg-surface p-4 shadow-2xs sm:p-5">
-              <p className="text-xs font-semibold uppercase tracking-wide text-muted">Estimasi penjualan hari ini (WIB)</p>
-              <strong className="num mt-2 block break-words font-display text-2xl font-bold leading-tight tabular-nums text-ink-900 sm:text-3xl">
-                {Number(financeQuery.data.sales_estimate_today).toLocaleString('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 })}
-              </strong>
-              <span className="mt-1.5 block text-xs font-medium tabular-nums text-muted">
-                {financeQuery.data.stock_outflow_units_today.toLocaleString('id-ID')} pcs keluar hari ini
+          <section
+            aria-label="Ringkasan estimasi penjualan"
+            className="relative -mx-4 -mt-6 overflow-hidden rounded-b-[40px] bg-gradient-to-br from-[#dc2626] via-[#b91c1c] to-[#7f1d1d] px-4 pt-5 pb-12 shadow-sm sm:mx-0 sm:mt-0 sm:rounded-2xl sm:p-5 sm:pb-12"
+          >
+            {/* Aksen geometris halus ala aplikasi keuangan */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -right-12 -top-12 size-44 rounded-full bg-white/10 blur-xl"
+            />
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -bottom-14 -left-10 size-40 rounded-full bg-black/15 blur-xl"
+            />
+            {/* Gradasi 40% di bagian bawah sudut kanan & kiri */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 bottom-0 h-[40%] bg-gradient-to-t from-black/30 via-black/10 to-transparent"
+            />
+
+            {/* Header Ringkasan Keuangan */}
+            <div className="relative mb-3 flex items-center justify-between gap-2 px-0.5">
+              <div className="flex items-center gap-2 text-white">
+                <span className="grid size-7 place-items-center rounded-lg bg-white/15 backdrop-blur-xs">
+                  <Wallet className="size-4 text-white" aria-hidden="true" />
+                </span>
+                <span className="font-display text-sm font-bold tracking-tight sm:text-base">
+                  Ringkasan Pemasukan
+                </span>
+              </div>
+              <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2.5 py-0.5 text-[11px] font-medium text-white/95 backdrop-blur-xs">
+                <TrendingUp className="size-3" aria-hidden="true" />
+                <span>Estimasi WIB</span>
               </span>
             </div>
-            <div className="min-w-0 rounded-xl border border-line bg-surface p-4 shadow-2xs sm:p-5">
-              <p className="text-xs font-semibold uppercase tracking-wide text-muted">
-                Estimasi minggu ini (Minggu {financeQuery.data.current_week})
-              </p>
-              <strong className="num mt-2 block break-words font-display text-2xl font-bold leading-tight tabular-nums text-ink-900 sm:text-3xl">
-                {Number(financeQuery.data.sales_estimate_current_week).toLocaleString('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 })}
-              </strong>
-              <span className="mt-1.5 block text-xs font-medium tabular-nums text-muted">
-                {financeQuery.data.stock_outflow_units_current_week.toLocaleString('id-ID')} pcs keluar · {Number(financeQuery.data.current_week_start_date.slice(8))}–{Number(financeQuery.data.current_week_end_date.slice(8))} {financeQuery.data.current_month_label}
-              </span>
+
+            {/* 2 Kartu Metrik di atas Latar Merah */}
+            <div className="relative grid grid-cols-1 gap-3 min-[480px]:grid-cols-2">
+              <div className="min-w-0 rounded-xl border border-white/40 bg-white/95 p-4 shadow-xs backdrop-blur-xs sm:p-5">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-red-700/90">
+                  Estimasi penjualan hari ini (WIB)
+                </p>
+                <strong className="num mt-1.5 block break-words font-display text-2xl font-bold leading-tight tabular-nums text-ink-900 sm:text-3xl">
+                  {Number(financeQuery.data.sales_estimate_today).toLocaleString('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 })}
+                </strong>
+                <span className="mt-1.5 block text-xs font-medium tabular-nums text-muted">
+                  {financeQuery.data.stock_outflow_units_today.toLocaleString('id-ID')} pcs keluar hari ini
+                </span>
+              </div>
+              <div className="min-w-0 rounded-xl border border-white/40 bg-white/95 p-4 shadow-xs backdrop-blur-xs sm:p-5">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-red-700/90">
+                  Estimasi minggu ini (Minggu {financeQuery.data.current_week})
+                </p>
+                <strong className="num mt-1.5 block break-words font-display text-2xl font-bold leading-tight tabular-nums text-ink-900 sm:text-3xl">
+                  {Number(financeQuery.data.sales_estimate_current_week).toLocaleString('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 })}
+                </strong>
+                <span className="mt-1.5 block text-xs font-medium tabular-nums text-muted">
+                  {financeQuery.data.stock_outflow_units_current_week.toLocaleString('id-ID')} pcs keluar · {Number(financeQuery.data.current_week_start_date.slice(8))}–{Number(financeQuery.data.current_week_end_date.slice(8))} {financeQuery.data.current_month_label}
+                </span>
+              </div>
             </div>
           </section>
         ) : null}
@@ -979,7 +1020,10 @@ function StocksPanel({
   }, [])
 
   return (
-    <section aria-labelledby="stock-heading" className="dashboard-panel-enter">
+    <section
+      aria-labelledby="stock-heading"
+      className="dashboard-panel-enter relative z-10 -mt-7 rounded-2xl border border-line bg-surface p-4 shadow-sm sm:mx-3 sm:p-6"
+    >
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="dashboard-eyebrow">Manajemen persediaan</p>

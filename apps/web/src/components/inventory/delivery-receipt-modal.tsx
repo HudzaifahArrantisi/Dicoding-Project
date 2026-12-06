@@ -93,18 +93,21 @@ export function DeliveryReceiptModal({
       .then(async ([QRCode, JsBarcode]) => {
         const image = await QRCode.toDataURL(order.delivery_qr_token!, {
           width: 320,
-          margin: 4,
+          margin: 2,
           errorCorrectionLevel: 'M',
         })
         if (!alive || !barcodeRef.current) return
         JsBarcode.default(barcodeRef.current, order.delivery_code!, {
           format: 'CODE128',
-          width: 1.8,
-          height: 48,
-          margin: 8,
+          width: 1.6,
+          height: 44,
+          margin: 4,
           displayValue: true,
-          fontSize: 12,
+          fontSize: 11,
+          background: '#ffffff',
+          lineColor: '#000000',
         })
+        barcodeRef.current.removeAttribute('class')
         setBarcodeSvgHtml(barcodeRef.current.outerHTML)
         setQrData({ token: order.delivery_qr_token!, image })
       })
@@ -131,12 +134,17 @@ export function DeliveryReceiptModal({
         .map(
           (item, idx) => `
           <tr>
-            <td style="text-align: center; color: #6b7280;">${idx + 1}</td>
-            <td style="font-family: monospace; font-size: 8.5pt;">${item.product_sku || '-'}</td>
-            <td><strong>${item.product_name}</strong></td>
+            <td style="text-align: center; color: #4b5563;">${idx + 1}</td>
+            <td>
+              <strong>${item.product_name}</strong>${
+                item.qty_requested > (item.qty_approved ?? 0)
+                  ? `<div style="font-size: 8pt; color: #6b7280;">Diminta: ${item.qty_requested} ${item.product_unit}</div>`
+                  : ''
+              }
+            </td>
             <td style="text-align: center;">${item.product_unit}</td>
             <td style="text-align: right; font-weight: 700; font-size: 10pt;">${item.qty_approved}</td>
-            <td style="text-align: center; color: #9ca3af; font-size: 8pt;">[ &nbsp; ]</td>
+            <td style="text-align: center; color: #6b7280; font-size: 8.5pt;">[ &nbsp; ]</td>
           </tr>`,
         )
         .join('')
@@ -147,7 +155,6 @@ export function DeliveryReceiptModal({
   <meta charset="UTF-8">
   <title>Surat Jalan - ${order.order_no}</title>
   <style>
-    @import url('https://fonts.googleapis.com/css2?family=Google+Sans:ital,opsz,wght@0,17..18,400..700;1,17..18,400..700&display=swap');
     @page {
       size: A4 portrait;
       margin: 12mm 14mm;
@@ -158,11 +165,11 @@ export function DeliveryReceiptModal({
       padding: 0;
     }
     body {
-      font-family: 'Google Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      font-family: Arial, Helvetica, sans-serif;
       color: #111827;
       background: #ffffff;
       font-size: 10pt;
-      line-height: 1.35;
+      line-height: 1.4;
       -webkit-print-color-adjust: exact !important;
       print-color-adjust: exact !important;
     }
@@ -173,44 +180,39 @@ export function DeliveryReceiptModal({
     .sj-header {
       display: flex;
       justify-content: space-between;
-      align-items: flex-start;
+      align-items: flex-end;
       padding-bottom: 10px;
       border-bottom: 2px solid #111827;
     }
     .sj-brand-name {
-      font-size: 20pt;
+      font-size: 18pt;
       font-weight: 800;
       color: #111827;
-      letter-spacing: -0.5px;
       line-height: 1;
     }
     .sj-brand-sub {
       font-size: 8.5pt;
-      font-weight: 600;
       color: #4b5563;
       margin-top: 3px;
-    }
-    .sj-brand-meta {
-      font-size: 7.5pt;
-      color: #6b7280;
-      margin-top: 2px;
     }
     .sj-title-box {
       text-align: right;
     }
     .sj-title {
-      font-size: 16pt;
+      font-size: 15pt;
       font-weight: 800;
       color: #111827;
-      letter-spacing: 0.5px;
       line-height: 1;
     }
-    .sj-title-en {
+    .sj-status {
+      display: inline-block;
+      margin-top: 4px;
       font-size: 8pt;
-      font-weight: 600;
-      color: #6b7280;
-      letter-spacing: 0.5px;
-      margin-top: 2px;
+      font-weight: 700;
+      color: #111827;
+      border: 1px solid #111827;
+      padding: 1px 6px;
+      border-radius: 3px;
     }
     .sj-grid {
       display: grid;
@@ -221,16 +223,14 @@ export function DeliveryReceiptModal({
     }
     .sj-card {
       border: 1px solid #d1d5db;
-      border-radius: 6px;
+      border-radius: 4px;
       padding: 8px 12px;
-      background-color: #f9fafb;
     }
     .sj-card-title {
       font-size: 7.5pt;
       font-weight: 700;
       text-transform: uppercase;
-      letter-spacing: 0.5px;
-      color: #6b7280;
+      color: #4b5563;
       margin-bottom: 5px;
       border-bottom: 1px solid #e5e7eb;
       padding-bottom: 3px;
@@ -252,10 +252,17 @@ export function DeliveryReceiptModal({
       font-weight: 600;
       color: #111827;
     }
+    .sj-note {
+      border: 1px solid #d1d5db;
+      border-radius: 4px;
+      padding: 6px 10px;
+      margin-bottom: 10px;
+      font-size: 8.5pt;
+    }
     .sj-table {
       width: 100%;
       border-collapse: collapse;
-      margin-top: 6px;
+      margin-top: 4px;
       margin-bottom: 12px;
       font-size: 9pt;
     }
@@ -266,16 +273,12 @@ export function DeliveryReceiptModal({
       text-align: left;
       padding: 7px 9px;
       border: 1px solid #d1d5db;
-      text-transform: uppercase;
-      font-size: 7.5pt;
+      font-size: 8pt;
     }
     .sj-table td {
       padding: 6px 9px;
-      border: 1px solid #e5e7eb;
-      color: #1f2937;
-    }
-    .sj-table tr:nth-child(even) td {
-      background-color: #fafafa;
+      border: 1px solid #d1d5db;
+      color: #111827;
     }
     .sj-table tfoot td {
       background-color: #f3f4f6;
@@ -287,11 +290,10 @@ export function DeliveryReceiptModal({
       display: flex;
       justify-content: space-between;
       align-items: center;
-      border: 1px dashed #9ca3af;
-      border-radius: 6px;
+      border: 1px solid #111827;
+      border-radius: 4px;
       padding: 10px 14px;
       margin-bottom: 14px;
-      background-color: #ffffff;
       gap: 14px;
     }
     .sj-verif-left {
@@ -300,19 +302,19 @@ export function DeliveryReceiptModal({
       gap: 12px;
     }
     .sj-verif-qr {
-      width: 84px;
-      height: 84px;
+      width: 96px;
+      height: 96px;
       flex-shrink: 0;
     }
     .sj-verif-text h4 {
-      font-size: 9pt;
+      font-size: 9.5pt;
       font-weight: 700;
       color: #111827;
-      margin-bottom: 2px;
+      margin-bottom: 3px;
     }
     .sj-verif-text p {
-      font-size: 8pt;
-      color: #4b5563;
+      font-size: 8.5pt;
+      color: #374151;
       line-height: 1.35;
       max-width: 310px;
     }
@@ -321,7 +323,7 @@ export function DeliveryReceiptModal({
       flex-shrink: 0;
     }
     .sj-verif-barcode svg {
-      max-width: 175px;
+      max-width: 185px;
       height: auto;
     }
     .sj-signatures {
@@ -333,9 +335,8 @@ export function DeliveryReceiptModal({
     }
     .sj-sig-col {
       border: 1px solid #d1d5db;
-      border-radius: 6px;
+      border-radius: 4px;
       padding: 8px;
-      background-color: #ffffff;
     }
     .sj-sig-title {
       font-size: 8pt;
@@ -343,27 +344,26 @@ export function DeliveryReceiptModal({
       color: #4b5563;
     }
     .sj-sig-space {
-      height: 48px;
+      height: 46px;
     }
     .sj-sig-name {
       font-size: 8.5pt;
       font-weight: 700;
       color: #111827;
-      border-top: 1px solid #d1d5db;
+      border-top: 1px solid #9ca3af;
       padding-top: 4px;
       margin: 0 8px;
     }
     .sj-sig-date {
       font-size: 7.5pt;
-      color: #9ca3af;
+      color: #6b7280;
       margin-top: 2px;
     }
     .sj-footer-note {
       margin-top: 10px;
-      font-size: 7pt;
-      color: #9ca3af;
+      font-size: 7.5pt;
+      color: #6b7280;
       text-align: center;
-      font-style: italic;
     }
   </style>
 </head>
@@ -372,65 +372,61 @@ export function DeliveryReceiptModal({
     <div class="sj-header">
       <div>
         <h1 class="sj-brand-name">DAISUKI</h1>
-        <p class="sj-brand-sub">B2B Inventory & Order Management System</p>
-        <p class="sj-brand-meta">Gudang Distribusi Pusat • Telp: (021) 8899-2345 • logistics@daisuki.id</p>
+        <p class="sj-brand-sub">Gudang Distribusi Pusat · Surat Penyerahan Barang</p>
       </div>
       <div class="sj-title-box">
         <h2 class="sj-title">SURAT JALAN</h2>
-        <p class="sj-title-en">DELIVERY NOTE / PACKING SLIP</p>
+        <span class="sj-status">Dalam Pengiriman</span>
       </div>
     </div>
 
     <div class="sj-grid">
       <div class="sj-card">
-        <div class="sj-card-title">Informasi Dokumen & Pengiriman</div>
+        <div class="sj-card-title">Informasi Pengiriman</div>
         <table>
           <tr>
             <td class="lbl">No. Surat Jalan</td>
-            <td class="val">${order.delivery_code || order.order_no}</td>
+            <td class="val" style="font-family: monospace;">${order.delivery_code || order.order_no}</td>
           </tr>
           <tr>
-            <td class="lbl">No. PO Pesanan</td>
-            <td class="val">${order.order_no}</td>
+            <td class="lbl">No. Pesanan (PO)</td>
+            <td class="val" style="font-family: monospace;">${order.order_no}</td>
           </tr>
           <tr>
             <td class="lbl">Tanggal Kirim</td>
             <td class="val">${shippedDate}</td>
           </tr>
-          <tr>
-            <td class="lbl">Status Logistik</td>
-            <td class="val" style="color: #0284c7;">Dalam Pengiriman</td>
-          </tr>
         </table>
       </div>
 
       <div class="sj-card">
-        <div class="sj-card-title">Tujuan Pengiriman (Mitra)</div>
+        <div class="sj-card-title">Tujuan Penerima (Mitra)</div>
         <table>
           <tr>
             <td class="lbl">Nama Mitra</td>
             <td class="val">${order.partner_name} (${partnerTypeLabel})</td>
           </tr>
           <tr>
-            <td class="lbl">Alamat Tujuan</td>
-            <td class="val">${order.partner_address || 'Cabang terdaftar di sistem'}</td>
-          </tr>
-          <tr>
-            <td class="lbl">Catatan Khusus</td>
-            <td class="val">${order.admin_note || order.note || '-'}</td>
+            <td class="lbl">Alamat</td>
+            <td class="val">${order.partner_address || 'Alamat cabang terdaftar'}</td>
           </tr>
         </table>
       </div>
     </div>
 
+    ${
+      order.admin_note || order.note
+        ? `<div class="sj-note"><strong>Catatan:</strong> ${order.admin_note || order.note}</div>`
+        : ''
+    }
+
     <table class="sj-table">
       <thead>
         <tr>
           <th style="width: 34px; text-align: center;">No</th>
-          <th style="width: 100px;">SKU</th>
-          <th>Nama Barang / Produk</th>
-          <th style="width: 75px; text-align: center;">Satuan</th>
-          <th style="width: 90px; text-align: right;">Kuantitas</th>
+          <th>Nama Produk</th>
+          <th style="width: 70px; text-align: center;">Satuan</th>
+          <th style="width: 85px; text-align: right;">Jumlah</th>
           <th style="width: 75px; text-align: center;">Cek Fisik</th>
         </tr>
       </thead>
@@ -439,9 +435,9 @@ export function DeliveryReceiptModal({
       </tbody>
       <tfoot>
         <tr>
-          <td colspan="4" style="text-align: right; font-weight: bold;">TOTAL BARANG DIKIRIM:</td>
-          <td style="text-align: right; font-weight: bold; font-size: 10.5pt;">${total} pcs</td>
-          <td style="text-align: center; color: #6b7280; font-size: 7.5pt;">Lengkap [ &nbsp; ]</td>
+          <td colspan="3" style="text-align: right;">TOTAL (${shippedItems.length} item):</td>
+          <td style="text-align: right; font-size: 10.5pt;">${total} pcs</td>
+          <td style="text-align: center; font-size: 8pt;">[ &nbsp; ] Lengkap</td>
         </tr>
       </tfoot>
     </table>
@@ -450,13 +446,12 @@ export function DeliveryReceiptModal({
       <div class="sj-verif-left">
         <img src="${qr}" class="sj-verif-qr" alt="QR Code" />
         <div class="sj-verif-text">
-          <h4>Pindai untuk Konfirmasi Penerimaan Fisik</h4>
-          <p>Petugas cabang mitra wajib memindai QR Code ini menggunakan aplikasi Daisuki Mitra saat barang tiba untuk memverifikasi stok dan menyelesaikan pesanan.</p>
+          <h4>Pindai untuk Konfirmasi Penerimaan</h4>
+          <p>PIC mitra memindai QR Code atau memasukkan kode surat jalan di portal Daisuki Mitra saat barang tiba.</p>
         </div>
       </div>
       <div class="sj-verif-barcode">
         ${barcodeSvgHtml}
-        <p style="font-size: 7.5pt; color: #6b7280; margin-top: 2px;">Kode: ${order.delivery_code || '-'}</p>
       </div>
     </div>
 
@@ -470,7 +465,7 @@ export function DeliveryReceiptModal({
       <div class="sj-sig-col">
         <p class="sj-sig-title">Pengemudi / Kurir,</p>
         <div class="sj-sig-space"></div>
-        <p class="sj-sig-name">Ekspedisi Pengiriman</p>
+        <p class="sj-sig-name">Ekspedisi Logistik</p>
         <p class="sj-sig-date">Tgl: ________________</p>
       </div>
       <div class="sj-sig-col">
@@ -481,7 +476,7 @@ export function DeliveryReceiptModal({
       </div>
     </div>
 
-    <p class="sj-footer-note">Dokumen ini dicetak otomatis dari Sistem Daisuki Inventory. Harap simpan 1 rangkap untuk arsip mitra dan 1 rangkap untuk gudang pusat.</p>
+    <p class="sj-footer-note">Dokumen pengiriman Daisuki Inventory · Simpan 1 rangkap untuk arsip.</p>
   </div>
 </body>
 </html>`
@@ -492,10 +487,14 @@ export function DeliveryReceiptModal({
         .map(
           (item) => `
         <tr>
-          <td style="padding: 3px 0; border-bottom: 1px dashed #ccc;">
-            <strong>${item.product_name}</strong>
+          <td style="padding: 4px 0; border-bottom: 1px dashed #000000; vertical-align: top;">
+            <strong>${item.product_name}</strong>${
+              item.qty_requested > (item.qty_approved ?? 0)
+                ? `<div style="font-size: 7.5pt;">Diminta: ${item.qty_requested} ${item.product_unit}</div>`
+                : ''
+            }
           </td>
-          <td style="text-align: right; padding: 3px 0; border-bottom: 1px dashed #ccc; font-weight: 700;">
+          <td style="text-align: right; padding: 4px 0; border-bottom: 1px dashed #000000; font-weight: 700; white-space: nowrap; vertical-align: top;">
             ${item.qty_approved} ${item.product_unit}
           </td>
         </tr>`,
@@ -506,9 +505,8 @@ export function DeliveryReceiptModal({
 <html lang="id">
 <head>
   <meta charset="UTF-8">
-  <title>Resi Thermal - ${order.order_no}</title>
+  <title>Struk Thermal - ${order.order_no}</title>
   <style>
-    @import url('https://fonts.googleapis.com/css2?family=Google+Sans:ital,opsz,wght@0,17..18,400..700;1,17..18,400..700&display=swap');
     @page {
       size: 80mm auto;
       margin: 3mm 4mm;
@@ -519,11 +517,11 @@ export function DeliveryReceiptModal({
       padding: 0;
     }
     body {
-      font-family: 'Google Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      font-family: Arial, Helvetica, sans-serif;
       color: #000000;
       background: #ffffff;
       font-size: 8.5pt;
-      line-height: 1.3;
+      line-height: 1.35;
       -webkit-print-color-adjust: exact !important;
       print-color-adjust: exact !important;
     }
@@ -538,21 +536,25 @@ export function DeliveryReceiptModal({
       margin-bottom: 6px;
     }
     .thermal-brand {
-      font-size: 15pt;
+      font-size: 14pt;
       font-weight: 800;
       margin: 0;
-      letter-spacing: 0.5px;
     }
     .thermal-sub {
       font-size: 8pt;
       font-weight: 700;
-      margin-top: 1px;
+      margin-top: 2px;
     }
     .thermal-row {
       display: flex;
       justify-content: space-between;
+      gap: 6px;
       margin-bottom: 2px;
       font-size: 8pt;
+    }
+    .thermal-mono {
+      font-family: monospace;
+      font-weight: 700;
     }
     .thermal-divider {
       border-top: 1px dashed #000000;
@@ -561,34 +563,35 @@ export function DeliveryReceiptModal({
     .thermal-table {
       width: 100%;
       border-collapse: collapse;
-      font-size: 8pt;
+      font-size: 8.5pt;
       margin: 4px 0;
     }
     .thermal-table th {
       border-top: 1px solid #000000;
       border-bottom: 1px solid #000000;
-      padding: 3px 0;
+      padding: 4px 0;
       text-align: left;
+      font-size: 8pt;
     }
     .thermal-total-row {
       display: flex;
       justify-content: space-between;
       font-weight: 800;
-      font-size: 9.5pt;
-      border-top: 1px solid #000000;
-      padding-top: 4px;
+      font-size: 10pt;
+      border-top: 2px solid #000000;
+      padding-top: 5px;
       margin-top: 4px;
     }
     .thermal-qr {
       text-align: center;
       margin-top: 8px;
       padding-top: 6px;
-      border-top: 1px solid #000000;
+      border-top: 1px dashed #000000;
     }
     .thermal-qr img {
-      width: 125px;
-      height: 125px;
-      margin: 3px auto;
+      width: 140px;
+      height: 140px;
+      margin: 4px auto;
       display: block;
     }
     .thermal-barcode {
@@ -601,11 +604,11 @@ export function DeliveryReceiptModal({
     }
     .thermal-footer {
       text-align: center;
-      font-size: 7pt;
+      font-size: 7.5pt;
       border-top: 1px dashed #000000;
       padding-top: 5px;
       margin-top: 6px;
-      line-height: 1.25;
+      line-height: 1.3;
     }
   </style>
 </head>
@@ -613,19 +616,19 @@ export function DeliveryReceiptModal({
   <div class="thermal-container">
     <div class="thermal-header">
       <h1 class="thermal-brand">DAISUKI</h1>
-      <p class="thermal-sub">RESI PENGIRIMAN</p>
+      <p class="thermal-sub">RESI PENGIRIMAN BARANG</p>
     </div>
 
     <div class="thermal-row">
-      <span>No. Pesanan:</span>
-      <strong>${order.order_no}</strong>
+      <span>No. SJ:</span>
+      <span class="thermal-mono">${order.delivery_code || '-'}</span>
     </div>
     <div class="thermal-row">
-      <span>No. Surat Jalan:</span>
-      <strong>${order.delivery_code || '-'}</strong>
+      <span>No. PO:</span>
+      <span class="thermal-mono">${order.order_no}</span>
     </div>
     <div class="thermal-row">
-      <span>Dikirim:</span>
+      <span>Tgl Kirim:</span>
       <span>${shippedDate}</span>
     </div>
 
@@ -633,11 +636,15 @@ export function DeliveryReceiptModal({
 
     <div class="thermal-row">
       <span>Tujuan:</span>
-      <strong>${order.partner_name}</strong>
+      <strong>${order.partner_name} (${partnerTypeLabel})</strong>
     </div>
     ${order.partner_address ? `
-    <div style="font-size: 7.5pt; color: #333; margin-top: 2px;">
+    <div style="font-size: 7.5pt; margin-top: 2px;">
       ${order.partner_address}
+    </div>` : ''}
+    ${order.admin_note || order.note ? `
+    <div style="font-size: 7.5pt; margin-top: 3px;">
+      <strong>Catatan:</strong> ${order.admin_note || order.note}
     </div>` : ''}
 
     <div class="thermal-divider"></div>
@@ -645,8 +652,8 @@ export function DeliveryReceiptModal({
     <table class="thermal-table">
       <thead>
         <tr>
-          <th style="width: 70%;">Barang</th>
-          <th style="text-align: right;">Jumlah</th>
+          <th style="width: 72%;">Produk</th>
+          <th style="text-align: right;">Qty</th>
         </tr>
       </thead>
       <tbody>
@@ -655,12 +662,12 @@ export function DeliveryReceiptModal({
     </table>
 
     <div class="thermal-total-row">
-      <span>TOTAL</span>
+      <span>TOTAL (${shippedItems.length} item)</span>
       <span>${total} pcs</span>
     </div>
 
     <div class="thermal-qr">
-      <p style="font-size: 7.5pt; font-weight: 700;">PINDAI SAAT TERIMA BARANG</p>
+      <p style="font-size: 8pt; font-weight: 700;">PINDAI SAAT TERIMA BARANG</p>
       <img src="${qr}" alt="QR Code" />
       <div class="thermal-barcode">
         ${barcodeSvgHtml}
@@ -668,8 +675,8 @@ export function DeliveryReceiptModal({
     </div>
 
     <p class="thermal-footer">
-      Masukkan struk ini ke paket.<br />
-      Mitra memindai kode saat barang diterima.
+      Simpan struk ini bersama paket.<br />
+      Mitra memindai QR / kode SJ saat barang tiba.
     </p>
   </div>
 </body>
@@ -703,8 +710,10 @@ export function DeliveryReceiptModal({
           </div>
 
           <div className="p-5 sm:p-6 space-y-5">
-            {/* Hidden SVG used for JsBarcode generation */}
-            <svg ref={barcodeRef} className="hidden" aria-hidden="true" />
+            {/* Off-screen SVG used for JsBarcode generation (avoid class="hidden" so outerHTML stays visible) */}
+            <div className="sr-only" aria-hidden="true">
+              <svg ref={barcodeRef} />
+            </div>
 
             {error ? (
               <p role="alert" className="rounded-lg border border-crit/30 bg-crit-bg/30 p-3 text-sm text-crit-fg">
@@ -774,31 +783,24 @@ export function DeliveryReceiptModal({
               {printFormat === 'surat_jalan' ? (
                 <div className="mx-auto w-full max-w-2xl rounded-lg border border-line/80 bg-surface p-6 sm:p-8 text-xs text-ink-900 shadow-md">
                   {/* Kop Resmi Surat Jalan */}
-                  <div className="flex items-start justify-between border-b-2 border-ink-900 pb-3.5">
+                  <div className="flex items-end justify-between border-b-2 border-ink-900 pb-3">
                     <div>
-                      <div className="flex items-center gap-2">
-                        <span className="font-display text-xl font-extrabold tracking-tight text-ink-900">
-                          DAISUKI
-                        </span>
-                        <span className="rounded bg-ink-900 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-white">
-                          DISTRIBUTION
-                        </span>
-                      </div>
-                      <p className="mt-1 text-xs font-medium text-ink-700">
-                        B2B Inventory & Order Management System
-                      </p>
-                      <p className="text-[11px] text-muted">
-                        Gudang Distribusi Pusat · Surat Penyerahan Barang Resmi
+                      <span className="text-xl font-extrabold tracking-tight text-ink-900">
+                        DAISUKI
+                      </span>
+                      <p className="mt-0.5 text-[11px] text-muted">
+                        Gudang Distribusi Pusat · Surat Penyerahan Barang
                       </p>
                     </div>
                     <div className="text-right">
-                      <span className="font-display text-base font-extrabold uppercase tracking-wide text-ink-900">
+                      <span className="text-base font-extrabold uppercase tracking-wide text-ink-900">
                         SURAT JALAN
                       </span>
-                      <p className="text-[10px] font-semibold tracking-wider text-muted uppercase">DELIVERY NOTE</p>
-                      <span className="mt-1 inline-block rounded border border-order-pengiriman/30 bg-order-pengiriman-bg/50 px-2 py-0.5 text-[10px] font-bold uppercase text-order-pengiriman">
-                        Dalam Pengiriman
-                      </span>
+                      <div>
+                        <span className="mt-1 inline-block rounded border border-ink-900 px-2 py-0.5 text-[10px] font-bold uppercase text-ink-900">
+                          Dalam Pengiriman
+                        </span>
+                      </div>
                     </div>
                   </div>
 
@@ -868,7 +870,14 @@ export function DeliveryReceiptModal({
                       {shippedItems.map((item, idx) => (
                         <tr key={item.id} className="hover:bg-paper/40">
                           <td className="py-2 px-2.5 text-center text-muted tabular-nums">{idx + 1}</td>
-                          <td className="py-2 px-2.5 font-semibold text-ink-900">{item.product_name}</td>
+                          <td className="py-2 px-2.5">
+                            <span className="font-semibold text-ink-900">{item.product_name}</span>
+                            {item.qty_requested > (item.qty_approved ?? 0) ? (
+                              <span className="block text-[10px] text-muted">
+                                Diminta: {item.qty_requested} {item.product_unit}
+                              </span>
+                            ) : null}
+                          </td>
                           <td className="py-2 px-2.5 text-center text-muted">{item.product_unit}</td>
                           <td className="py-2 px-2.5 text-right font-bold tabular-nums text-ink-900">
                             {item.qty_approved}
@@ -880,54 +889,51 @@ export function DeliveryReceiptModal({
                     <tfoot>
                       <tr className="border-t-2 border-ink-900 font-bold bg-paper/80">
                         <td colSpan={3} className="py-2.5 px-2.5 text-right uppercase tracking-wider text-muted">
-                          Total Muatan Dikirim:
+                          Total ({shippedItems.length} item):
                         </td>
                         <td className="py-2.5 px-2.5 text-right tabular-nums text-ink-900 text-sm">
                           {total} pcs
                         </td>
-                        <td className="py-2.5 px-2.5 text-center text-[10px] font-semibold text-ok-fg">
-                          Lengkap [✓]
+                        <td className="py-2.5 px-2.5 text-center text-[10px] font-semibold text-muted">
+                          [ &nbsp; ] Lengkap
                         </td>
                       </tr>
                     </tfoot>
                   </table>
 
                   {/* QR Code & Barcode Verifikasi */}
-                  <div className="mt-4 flex flex-col sm:flex-row items-center justify-between gap-4 rounded-lg border border-dashed border-ink-300 p-3 bg-paper/40">
+                  <div className="mt-4 flex flex-col sm:flex-row items-center justify-between gap-4 rounded-lg border border-ink-900/70 p-3 bg-white">
                     <div className="flex items-center gap-3">
                       {qr ? (
                         <img
                           src={qr}
                           alt="QR Code Verifikasi"
-                          className="size-20 shrink-0 rounded-md bg-surface p-1 border border-line shadow-2xs"
+                          className="size-24 shrink-0 bg-white p-1 border border-line"
                         />
                       ) : (
-                        <div className="size-20 shrink-0 rounded-md bg-ink-100 flex items-center justify-center text-[10px] text-muted">
+                        <div className="size-24 shrink-0 rounded-md bg-ink-100 flex items-center justify-center text-[10px] text-muted">
                           Memuat QR...
                         </div>
                       )}
                       <div>
                         <p className="font-bold text-xs text-ink-900">
-                          QR Verifikasi Penerimaan Barang
+                          Pindai untuk Konfirmasi Penerimaan
                         </p>
                         <p className="mt-0.5 text-[11px] text-muted leading-relaxed">
-                          PIC cabang mitra wajib memindai QR Code ini via portal Daisuki Mitra saat dus tiba di lokasi untuk menambah stok toko.
+                          PIC mitra memindai QR Code atau memasukkan kode surat jalan di portal Daisuki Mitra saat barang tiba.
                         </p>
                       </div>
                     </div>
 
-                    <div className="text-center sm:text-right shrink-0">
+                    <div className="text-center shrink-0">
                       {barcodeSvgHtml ? (
                         <div
-                          className="scale-95 origin-center sm:origin-right"
+                          className="[&_svg]:max-w-[180px] [&_svg]:h-auto"
                           dangerouslySetInnerHTML={{ __html: barcodeSvgHtml }}
                         />
                       ) : (
                         <div className="h-10 w-28 rounded bg-ink-100 animate-pulse" />
                       )}
-                      <p className="text-[10px] font-mono text-muted mt-0.5">
-                        {order.delivery_code || '-'}
-                      </p>
                     </div>
                   </div>
 
@@ -964,75 +970,96 @@ export function DeliveryReceiptModal({
                 </div>
               ) : (
                 /* Tampilan Preview: Thermal Struk 80mm */
-                <article className="mx-auto w-full max-w-[80mm] rounded-lg border border-line bg-surface shadow-xs p-4 text-xs text-ink-900">
-                  <header className="border-b border-ink-900 pb-2.5 text-center">
-                    <p className="font-display text-lg font-bold">DAISUKI</p>
-                    <p className="text-[10px] font-bold tracking-wider text-muted">RESI PENGIRIMAN</p>
+                <article className="mx-auto w-full max-w-[80mm] rounded-lg border border-line bg-white p-4 font-sans text-xs text-black shadow-xs">
+                  <header className="border-b-2 border-black pb-2 text-center">
+                    <p className="text-lg font-extrabold tracking-tight">DAISUKI</p>
+                    <p className="text-[10px] font-bold tracking-wider">RESI PENGIRIMAN BARANG</p>
                   </header>
 
                   <dl className="mt-2.5 space-y-1 text-[11px]">
                     <div className="flex justify-between gap-2">
-                      <dt className="text-muted">No. pesanan:</dt>
-                      <dd className="font-bold tabular-nums text-right">{order.order_no}</dd>
+                      <dt>No. SJ:</dt>
+                      <dd className="font-mono font-bold text-right">{order.delivery_code || '-'}</dd>
                     </div>
                     <div className="flex justify-between gap-2">
-                      <dt className="text-muted">Dikirim:</dt>
+                      <dt>No. PO:</dt>
+                      <dd className="font-mono font-bold text-right">{order.order_no}</dd>
+                    </div>
+                    <div className="flex justify-between gap-2">
+                      <dt>Tgl Kirim:</dt>
                       <dd className="tabular-nums text-right">{shippedDate}</dd>
                     </div>
-                    <div className="border-t border-dashed border-line pt-1.5">
-                      <dt className="text-muted">Tujuan:</dt>
-                      <dd className="font-bold">{order.partner_name}</dd>
+                    <div className="border-t border-dashed border-black/50 pt-1.5">
+                      <dt>Tujuan:</dt>
+                      <dd className="font-bold">
+                        {order.partner_name} ({partnerTypeLabel})
+                      </dd>
                     </div>
                     {order.partner_address ? (
                       <div>
-                        <dt className="text-muted">Alamat:</dt>
-                        <dd className="break-words text-[10px] text-ink-700">{order.partner_address}</dd>
+                        <dd className="break-words text-[10px] leading-snug">{order.partner_address}</dd>
+                      </div>
+                    ) : null}
+                    {order.admin_note || order.note ? (
+                      <div className="pt-0.5 text-[10px]">
+                        <span className="font-bold">Catatan:</span> {order.admin_note || order.note}
                       </div>
                     ) : null}
                   </dl>
 
                   <table className="mt-2.5 w-full table-fixed border-collapse text-left text-[11px]">
                     <thead>
-                      <tr className="border-y border-ink-900">
-                        <th className="w-[70%] py-1 font-bold">Barang</th>
-                        <th className="py-1 text-right font-bold">Jumlah</th>
+                      <tr className="border-y border-black">
+                        <th className="w-[72%] py-1 font-bold">Produk</th>
+                        <th className="py-1 text-right font-bold">Qty</th>
                       </tr>
                     </thead>
                     <tbody>
                       {shippedItems.map((item) => (
-                        <tr key={item.id} className="border-b border-dashed border-line">
-                          <td className="break-words py-1.5 pr-1 font-medium">{item.product_name}</td>
-                          <td className="py-1.5 text-right tabular-nums font-semibold">
+                        <tr key={item.id} className="border-b border-dashed border-black/40 align-top">
+                          <td className="break-words py-1.5 pr-1 font-semibold">
+                            {item.product_name}
+                            {item.qty_requested > (item.qty_approved ?? 0) ? (
+                              <span className="block text-[10px] font-normal">
+                                Diminta: {item.qty_requested} {item.product_unit}
+                              </span>
+                            ) : null}
+                          </td>
+                          <td className="py-1.5 text-right tabular-nums font-bold whitespace-nowrap">
                             {item.qty_approved} {item.product_unit}
                           </td>
                         </tr>
                       ))}
                     </tbody>
                     <tfoot>
-                      <tr className="font-bold border-t border-ink-900">
-                        <th className="py-1.5">Total</th>
+                      <tr className="border-t-2 border-black font-extrabold">
+                        <th className="py-1.5">TOTAL ({shippedItems.length} item)</th>
                         <td className="py-1.5 text-right tabular-nums">{total} pcs</td>
                       </tr>
                     </tfoot>
                   </table>
 
-                  <div className="mt-2 flex flex-col items-center gap-1.5 border-t border-ink-900 pt-2.5 text-center">
-                    <p className="text-[10px] font-bold">Pindai untuk konfirmasi penerimaan</p>
+                  <div className="mt-2 flex flex-col items-center gap-1.5 border-t border-dashed border-black/50 pt-2.5 text-center">
+                    <p className="text-[10px] font-bold">PINDAI SAAT TERIMA BARANG</p>
                     {qr ? (
-                      <img src={qr} alt="QR Code verifikasi" className="size-28" />
+                      <img src={qr} alt="QR Code verifikasi" className="size-32 bg-white" />
                     ) : (
-                      <p className="py-4 text-[10px] text-muted">Membuat QR...</p>
+                      <p className="py-4 text-[10px]">Memuat QR...</p>
                     )}
-                    <div className="scale-90">
+                    <div className="w-full flex justify-center">
                       {barcodeSvgHtml ? (
-                        <div dangerouslySetInnerHTML={{ __html: barcodeSvgHtml }} />
+                        <div
+                          className="[&_svg]:max-w-full [&_svg]:h-auto"
+                          dangerouslySetInnerHTML={{ __html: barcodeSvgHtml }}
+                        />
                       ) : (
                         <div className="h-10 w-28 rounded bg-ink-100 animate-pulse" />
                       )}
                     </div>
                   </div>
-                  <p className="mt-2 border-t border-dashed border-line pt-1.5 text-center text-[10px] leading-tight text-muted">
-                    Masukkan struk ini ke paket. Mitra memindai kode saat barang diterima.
+                  <p className="mt-2 border-t border-dashed border-black/50 pt-1.5 text-center text-[10px] leading-tight">
+                    Simpan struk ini bersama paket.<br />
+                    Mitra memindai QR / kode SJ saat barang tiba.
                   </p>
                 </article>
               )}
