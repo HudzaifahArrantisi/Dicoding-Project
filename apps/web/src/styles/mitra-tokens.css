@@ -4,14 +4,14 @@
    ========================================================================== */
 
 :root {
-  /* Core Palette (Pure White & Clean Neutral) */
+  /* Core Palette (Pure White Page BG + Clean Warm Pastel Surfaces) */
   --mitra-bg-app: #ffffff;
   --mitra-surface: #ffffff;
-  --mitra-surface-2: #f7f7f9;
+  --mitra-surface-2: #fbf3ec;
   --mitra-sidebar-bg: #fafafa;
   --mitra-ink: #1b1b2f;
   --mitra-ink-muted: #6b6b80;
-  --mitra-line: #e9e9ef;
+  --mitra-line: #f1e7de;
 
   /* Brand (10% — solid, no gradient, no glow) */
   --mitra-brand: #d62828;
