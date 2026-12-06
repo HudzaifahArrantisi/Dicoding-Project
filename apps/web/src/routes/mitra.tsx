@@ -30,6 +30,14 @@ import {
 import { ORDER_STATUS_LABEL, getStockStatus, type OrderStatus } from '@daisuki/shared'
 import { toast } from 'sonner'
 import {
+  MitraButton,
+  MitraSectionHeader,
+  MitraStatusChip,
+  MITRA_TINT_BG,
+  getMitraProductTint,
+  type MitraStatusTone,
+} from '@/components/mitra/ui'
+import {
   EmptyState, ErrorState,  LoadingState,
 } from '@/components/inventory/query-state'
 import { RegionPicker, emptyRegion } from '@/components/inventory/region-picker'
@@ -96,6 +104,56 @@ const PRODUCT_IMAGE_BY_NAME: Record<string, string> = {
 /** Mengembalikan path foto resmi produk dari folder public berdasarkan nama produk. */
 function getProductImageUrl(productName: string): string | null {
   return PRODUCT_IMAGE_BY_NAME[productName.trim().toLowerCase()] ?? null
+}
+
+/** Hook visual count-up halus untuk angka statistik (menghormati prefers-reduced-motion). */
+function useCountUp(target: number, durationMs = 450): number {
+  const [displayValue, setDisplayValue] = useState(target)
+  const prevRef = useRef(target)
+
+  useEffect(() => {
+    if (typeof window === 'undefined') {
+      setDisplayValue(target)
+      prevRef.current = target
+      return
+    }
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    if (reduced || prevRef.current === target) {
+      setDisplayValue(target)
+      prevRef.current = target
+      return
+    }
+    const startVal = prevRef.current
+    const startTime = performance.now()
+    let rafId = 0
+
+    const step = (now: number) => {
+      const progress = Math.min(1, (now - startTime) / durationMs)
+      const eased = 1 - (1 - progress) ** 3
+      setDisplayValue(Math.round(startVal + (target - startVal) * eased))
+      if (progress < 1) {
+        rafId = window.requestAnimationFrame(step)
+      } else {
+        prevRef.current = target
+      }
+    }
+    rafId = window.requestAnimationFrame(step)
+    return () => window.cancelAnimationFrame(rafId)
+  }, [target, durationMs])
+
+  return displayValue
+}
+
+function stockStatusToMitraTone(status: 'aman' | 'waspada' | 'kritis'): MitraStatusTone {
+  if (status === 'kritis') return 'habis'
+  if (status === 'waspada') return 'menipis'
+  return 'aman'
+}
+
+function stockStatusLabel(status: 'aman' | 'waspada' | 'kritis'): string {
+  if (status === 'kritis') return 'Kritis'
+  if (status === 'waspada') return 'Waspada'
+  return 'Aman'
 }
 
 function validOrderQuantity(qty: string): boolean {
@@ -495,8 +553,10 @@ function MitraPortal() {
 
   if (authLoading || !user || user.role !== 'mitra') {
     return (
-      <main className="grid min-h-screen place-items-center bg-paper">
-        <p className="text-sm text-muted" role="status">
+      <main className="mitra-shell grid min-h-screen place-items-center">
+        <div className="mitra-shell-blob-top" aria-hidden="true" />
+        <div className="mitra-shell-blob-bottom" aria-hidden="true" />
+        <p className="text-sm font-medium text-[var(--mitra-ink-muted)]" role="status">
           Memeriksa akses mitra...
         </p>
       </main>
@@ -504,85 +564,42 @@ function MitraPortal() {
   }
 
   return (
-    <div className={`dashboard-page mitra-dashboard bg-[#f6f7f9] font-sans text-text ${activeTab === 'chat' ? 'flex h-dvh flex-col overflow-hidden' : activeTab === 'order' ? 'min-h-screen pb-[calc(5rem+env(safe-area-inset-bottom))] lg:pb-0' : 'min-h-screen pb-24 sm:pb-28 lg:pb-6'}`}>
+    <div
+      className={`dashboard-page mitra-shell ${
+        activeTab === 'chat'
+          ? 'flex h-dvh flex-col overflow-hidden'
+          : activeTab === 'order'
+            ? 'min-h-screen pb-[calc(5.75rem+env(safe-area-inset-bottom))] lg:pb-8'
+            : 'min-h-screen pb-[calc(6rem+env(safe-area-inset-bottom))] lg:pb-8'
+      }`}
+    >
+      <div className="mitra-shell-blob-top" aria-hidden="true" />
+      <div className="mitra-shell-blob-bottom" aria-hidden="true" />
       <main
         className={
           activeTab === 'chat'
-            ? 'flex min-h-0 w-full flex-1 flex-col overflow-hidden p-0 pb-[calc(5.25rem+env(safe-area-inset-bottom))] lg:pr-0 lg:pb-0'
+            ? 'flex min-h-0 w-full flex-1 flex-col overflow-hidden p-0 pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:pr-0 lg:pb-0'
             : activeTab === 'stocks'
-              ? 'mx-auto max-w-6xl px-4 pb-6 sm:px-6 sm:pb-8 lg:pr-28'
+              ? 'mx-auto max-w-[1080px] px-4 pb-6 sm:px-6 sm:pb-8 lg:pr-28'
               : activeTab === 'order'
-                ? 'mx-auto max-w-6xl px-4 pt-4 pb-2 sm:px-6 sm:pt-6 sm:pb-4 lg:pr-28'
-                : 'mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8 lg:pr-28'
+                ? 'mx-auto max-w-[1080px] px-4 pt-4 pb-2 sm:px-6 sm:pt-6 sm:pb-4 lg:pr-28'
+                : 'mx-auto max-w-[1080px] px-4 py-6 sm:px-6 sm:py-8 lg:pr-28'
         }
       >
         {activeTab === 'stocks' && financeQuery.data ? (
-          <section
-            aria-label="Ringkasan estimasi penjualan"
-            className="relative -mx-4 overflow-hidden rounded-b-[32px] bg-gradient-to-br from-[#dc2626] via-[#b91c1c] to-[#7f1d1d] px-4 pt-5 pb-12 shadow-sm sm:mx-0 sm:rounded-b-[40px] sm:px-6 sm:pt-6 sm:pb-14"
-          >
-            {/* Aksen geometris halus ala aplikasi keuangan */}
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute -right-12 -top-12 size-44 rounded-full bg-white/15 blur-2xl"
-            />
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute -bottom-14 -left-10 size-40 rounded-full bg-black/20 blur-xl"
-            />
-            {/* Gradasi 40% di bagian bawah sudut kanan & kiri */}
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-x-0 bottom-0 h-[40%] bg-gradient-to-t from-black/30 via-black/10 to-transparent"
-            />
-
-            <div className="relative">
-              {/* Header Ringkasan Keuangan */}
-              <div className="mb-3 flex items-center justify-between gap-2 px-0.5">
-                <div className="flex items-center gap-2 text-white">
-                  <span className="grid size-7 place-items-center rounded-lg border border-white/25 bg-white/15 backdrop-blur-md">
-                    <Wallet className="size-4 text-white" aria-hidden="true" />
-                  </span>
-                  <span className="font-display text-sm font-bold tracking-tight sm:text-base">
-                    Ringkasan Pemasukan
-                  </span>
-                </div>
-                <span className="inline-flex items-center gap-1 rounded-full border border-white/25 bg-white/15 px-2.5 py-0.5 text-[11px] font-medium text-white/95 backdrop-blur-md">
-                  <TrendingUp className="size-3" aria-hidden="true" />
-                  <span>Estimasi WIB</span>
-                </span>
-              </div>
-
-              {/* 2 Kartu Liquid Glass di atas Latar Merah */}
-              <div className="grid grid-cols-1 gap-3 min-[480px]:grid-cols-2">
-                <div className="min-w-0 rounded-2xl border border-white/30 bg-gradient-to-br from-white/20 via-white/12 to-white/5 p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.4),0_8px_24px_-8px_rgba(0,0,0,0.28)] backdrop-blur-md sm:p-5">
-                  <p className="text-[11px] font-semibold uppercase tracking-wide text-white/85">
-                    Estimasi penjualan hari ini (WIB)
-                  </p>
-                  <strong className="num mt-1.5 block break-words font-display text-2xl font-bold leading-tight tabular-nums text-white drop-shadow-2xs sm:text-3xl">
-                    {Number(financeQuery.data.sales_estimate_today).toLocaleString('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 })}
-                  </strong>
-                  <span className="mt-1.5 block text-xs font-medium tabular-nums text-white/85">
-                    {financeQuery.data.stock_outflow_units_today.toLocaleString('id-ID')} pcs keluar hari ini
-                  </span>
-                </div>
-                <div className="min-w-0 rounded-2xl border border-white/30 bg-gradient-to-br from-white/20 via-white/12 to-white/5 p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.4),0_8px_24px_-8px_rgba(0,0,0,0.28)] backdrop-blur-md sm:p-5">
-                  <p className="text-[11px] font-semibold uppercase tracking-wide text-white/85">
-                    Estimasi minggu ini (Minggu {financeQuery.data.current_week})
-                  </p>
-                  <strong className="num mt-1.5 block break-words font-display text-2xl font-bold leading-tight tabular-nums text-white drop-shadow-2xs sm:text-3xl">
-                    {Number(financeQuery.data.sales_estimate_current_week).toLocaleString('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 })}
-                  </strong>
-                  <span className="mt-1.5 block text-xs font-medium tabular-nums text-white/85">
-                    {financeQuery.data.stock_outflow_units_current_week.toLocaleString('id-ID')} pcs keluar · {Number(financeQuery.data.current_week_start_date.slice(8))}–{Number(financeQuery.data.current_week_end_date.slice(8))} {financeQuery.data.current_month_label}
-                  </span>
-                </div>
-              </div>
-            </div>
-          </section>
+          <MitraIncomeHero
+            salesToday={Number(financeQuery.data.sales_estimate_today)}
+            outflowToday={financeQuery.data.stock_outflow_units_today}
+            salesWeek={Number(financeQuery.data.sales_estimate_current_week)}
+            outflowWeek={financeQuery.data.stock_outflow_units_current_week}
+            currentWeek={financeQuery.data.current_week}
+            weekStartDay={Number(financeQuery.data.current_week_start_date.slice(8))}
+            weekEndDay={Number(financeQuery.data.current_week_end_date.slice(8))}
+            monthLabel={financeQuery.data.current_month_label}
+          />
         ) : null}
 
-        <div>
+        <div key={activeTab === 'chat' ? 'chat' : activeTab} className={activeTab === 'chat' ? '' : 'mitra-fade-up'}>
         {activeTab !== 'chat' && pendingRecalls.length > 0 ? (
           <section
             role="alert"
@@ -809,7 +826,7 @@ function MitraPortal() {
       ) : null}
 
       <div className="fixed inset-x-0 bottom-0 z-30 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2 lg:pointer-events-none lg:inset-x-auto lg:right-4 lg:bottom-auto lg:top-1/2 lg:-translate-y-1/2 lg:p-0">
-        <div className="mx-auto flex max-w-6xl justify-center px-3 sm:px-6 lg:mx-0 lg:max-w-none lg:p-0">
+        <div className="mx-auto flex max-w-[1080px] justify-center sm:px-3 lg:mx-0 lg:max-w-none lg:p-0">
           <nav
             onMouseLeave={() => setHoveredIndex(null)}
             style={
@@ -818,31 +835,34 @@ function MitraPortal() {
                 '--hover-index': hoveredIndex ?? activeIndex,
               } as React.CSSProperties
             }
-            className="pointer-events-auto relative mx-auto grid w-full max-w-[490px] grid-cols-7 items-center overflow-hidden rounded-full border border-ink-700/30 bg-surface/70 p-1.5 shadow-[0_20px_50px_rgba(15,23,42,0.16),0_4px_16px_rgba(15,23,42,0.08),inset_0_1.5px_1px_rgba(255,255,255,0.9),inset_0_-1px_1px_rgba(0,0,0,0.04)] ring-1 ring-ink-700/10 backdrop-blur-2xl backdrop-saturate-150 sm:max-w-[540px] lg:mx-0 lg:flex lg:max-h-[calc(100dvh-2rem)] lg:w-[84px] lg:flex-col lg:gap-2 lg:overflow-y-auto lg:rounded-[2.2rem] lg:p-2"
+            className="pointer-events-auto relative mx-auto grid w-full max-w-[490px] grid-cols-7 items-center rounded-[var(--mitra-radius-pill)] border border-[var(--mitra-line)] bg-[var(--mitra-surface)]/88 p-1.5 shadow-[var(--mitra-shadow-float)] backdrop-blur-2xl backdrop-saturate-150 sm:max-w-[540px] lg:mx-0 lg:flex lg:max-h-[calc(100dvh-2rem)] lg:w-[86px] lg:flex-col lg:gap-2 lg:overflow-visible lg:rounded-[var(--mitra-radius-panel)] lg:p-2"
             aria-label="Menu mitra"
           >
-            {/* Liquid Glass Gliding Hover Pill */}
+            {/* Track Kliping Internal untuk Kapsul Geser (agar tooltip desktop tidak terpotong) */}
             <div
               aria-hidden="true"
-              className={`liquid-pill-hover-mitra pointer-events-none absolute z-0 rounded-full lg:rounded-[1.4rem] border border-white/90 bg-surface/80 shadow-[0_4px_16px_rgba(15,23,42,0.08),inset_0_1px_1px_rgba(255,255,255,0.95)] backdrop-blur-md
-                top-1.5 bottom-1.5 left-1.5 w-[calc((100%-12px)/7)]
-                lg:top-2 lg:bottom-auto lg:left-2 lg:h-[62px] lg:w-[calc(100%-16px)]
-                ${
-                  hoveredIndex !== null && hoveredIndex !== activeIndex
-                    ? 'opacity-100 scale-100'
-                    : 'pointer-events-none opacity-0 scale-95'
-                }`}
-            />
-
-            {/* Liquid Glass Sliding Active Capsule */}
-            <div
-              aria-hidden="true"
-              className="liquid-pill-active-mitra pointer-events-none absolute z-0 rounded-full lg:rounded-[1.4rem] bg-gradient-to-b from-ink-900 via-ink-900 to-ink-950 shadow-[0_8px_20px_rgba(15,23,42,0.32),inset_0_1px_1px_rgba(255,255,255,0.35)]
-                top-1.5 bottom-1.5 left-1.5 w-[calc((100%-12px)/7)]
-                lg:top-2 lg:bottom-auto lg:left-2 lg:h-[62px] lg:w-[calc(100%-16px)]"
+              className="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit]"
             >
-              {/* Glossy Liquid Specular Sheen */}
-              <div className="pointer-events-none absolute inset-x-2 top-0.5 h-2.5 rounded-t-full bg-gradient-to-b from-white/25 to-transparent" />
+              {/* Kapsul Hover Geser (Tint Brand-Soft) */}
+              <div
+                className={`liquid-pill-hover-mitra pointer-events-none absolute z-0 rounded-[var(--mitra-radius-pill)] lg:rounded-[20px] bg-[var(--mitra-brand-soft)]/85
+                  top-1.5 bottom-1.5 left-1.5 w-[calc((100%-12px)/7)]
+                  lg:top-2 lg:bottom-auto lg:left-2 lg:h-[62px] lg:w-[calc(100%-16px)]
+                  ${
+                    hoveredIndex !== null && hoveredIndex !== activeIndex
+                      ? 'opacity-100 scale-100'
+                      : 'pointer-events-none opacity-0 scale-95'
+                  }`}
+              />
+
+              {/* Kapsul Aktif Geser (Merah Brand Daisuki) */}
+              <div
+                className="liquid-pill-active-mitra pointer-events-none absolute z-0 rounded-[var(--mitra-radius-pill)] lg:rounded-[20px] bg-gradient-to-b from-[var(--mitra-brand)] to-[var(--mitra-brand-deep)] shadow-[var(--mitra-shadow-brand)]
+                  top-1.5 bottom-1.5 left-1.5 w-[calc((100%-12px)/7)]
+                  lg:top-2 lg:bottom-auto lg:left-2 lg:h-[62px] lg:w-[calc(100%-16px)]"
+              >
+                <div className="pointer-events-none absolute inset-x-2 top-0.5 h-2 rounded-t-full bg-gradient-to-b from-white/25 to-transparent" />
+              </div>
             </div>
 
             {tabItems.map(({ id, label, Icon }, index) => {
@@ -855,27 +875,40 @@ function MitraPortal() {
                   onMouseEnter={() => setHoveredIndex(index)}
                   onClick={() => openTab(id)}
                   aria-current={isActive ? 'page' : undefined}
-                  className={`group relative z-10 flex h-[54px] w-full flex-col items-center justify-center gap-1 rounded-full px-1 py-1 text-[10px] font-semibold transition-colors duration-200 ease-out active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900 sm:text-[11px] lg:h-[62px] lg:rounded-[1.4rem] ${
+                  className={`mitra-press group relative z-10 flex min-h-[52px] w-full flex-col items-center justify-center gap-1 rounded-[var(--mitra-radius-pill)] px-1 py-1 text-[10px] font-semibold cursor-pointer lg:h-[62px] lg:rounded-[20px] ${
                     isActive
-                      ? 'text-white'
-                      : 'text-slate-600 hover:text-ink-950'
+                      ? 'scale-[1.02] text-white lg:scale-100'
+                      : 'text-[var(--mitra-ink-muted)] hover:text-[var(--mitra-brand-deep)]'
                   }`}
                 >
                   <Icon
-                    className={`size-4.5 shrink-0 transition-transform duration-200 ease-out sm:size-5 ${
-                      isActive ? 'scale-110' : 'group-hover:scale-110 group-active:scale-95'
+                    className={`size-4.5 shrink-0 transition-transform duration-200 ease-[var(--mitra-ease)] sm:size-5 ${
+                      isActive ? 'scale-105' : 'group-hover:-translate-y-0.5'
                     }`}
                     aria-hidden="true"
                   />
-                  <span className="max-w-full truncate leading-none tracking-tight">
+                  <span
+                    className={`max-w-full truncate leading-none tracking-tight ${
+                      isActive ? 'block' : 'hidden sm:block'
+                    }`}
+                  >
                     {label}
                   </span>
+
+                  {/* Tooltip Desktop di sisi kiri pill */}
+                  <span
+                    role="tooltip"
+                    className="pointer-events-none absolute right-[calc(100%+12px)] top-1/2 hidden -translate-y-1/2 translate-x-1 whitespace-nowrap rounded-[var(--mitra-radius-pill)] border border-[var(--mitra-line)] bg-[var(--mitra-ink)] px-3 py-1.5 text-xs font-semibold text-white opacity-0 shadow-[var(--mitra-shadow-card)] transition-all duration-200 ease-[var(--mitra-ease)] lg:block lg:group-hover:translate-x-0 lg:group-hover:opacity-100"
+                  >
+                    {label}
+                  </span>
+
                   {id === 'history' && trackingNotificationCount > 0 ? (
                     <span
-                      className={`absolute right-1 top-1 grid min-w-4 place-items-center rounded-full px-1 text-[9px] tabular-nums font-bold shadow-xs transition-colors sm:right-2 sm:text-[10px] ${
+                      className={`absolute right-1 top-1 grid min-w-4 place-items-center rounded-[var(--mitra-radius-pill)] px-1 text-[9px] tabular-nums font-bold shadow-xs transition-colors sm:right-2 sm:text-[10px] ${
                         isActive
-                          ? 'bg-amber-400 text-ink-950 ring-1 ring-white/50'
-                          : 'bg-warn-fg text-white ring-1 ring-white'
+                          ? 'bg-[var(--mitra-accent-yellow)] text-[var(--mitra-ink)] ring-1 ring-white/60'
+                          : 'bg-[var(--mitra-brand)] text-white ring-2 ring-[var(--mitra-surface)]'
                       }`}
                       aria-label={`${trackingNotificationCount} pesanan perlu dilacak atau ditindaklanjuti`}
                     >
@@ -886,19 +919,33 @@ function MitraPortal() {
               )
             })}
 
+            {/* Pembatas Tipis sebelum Keluar di Desktop */}
+            <div
+              aria-hidden="true"
+              className="hidden w-10 border-t border-[var(--mitra-line)] lg:block"
+            />
+
             <button
               type="button"
               onMouseEnter={() => setHoveredIndex(null)}
               onClick={handleLogout}
               aria-label="Keluar dari akun"
               title="Keluar"
-              className="group relative z-10 flex h-[54px] w-full flex-col items-center justify-center gap-1 rounded-full px-1 py-1 text-[10px] font-semibold text-slate-600 transition-colors duration-200 ease-out hover:bg-crit-bg/70 hover:text-crit-fg active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-crit cursor-pointer sm:text-[11px] lg:h-[62px] lg:rounded-[1.4rem]"
+              className="mitra-press group relative z-10 flex min-h-[52px] w-full flex-col items-center justify-center gap-1 rounded-[var(--mitra-radius-pill)] px-1 py-1 text-[10px] font-semibold text-[var(--mitra-ink-muted)] hover:bg-[var(--mitra-brand-soft)] hover:text-[var(--mitra-brand)] cursor-pointer lg:h-[58px] lg:rounded-[20px]"
             >
               <LogOut
-                className="size-4.5 shrink-0 transition-transform duration-200 ease-out group-hover:scale-110 group-active:scale-95 sm:size-5"
+                className="size-4.5 shrink-0 transition-transform duration-200 ease-[var(--mitra-ease)] group-hover:-translate-y-0.5 sm:size-5"
                 aria-hidden="true"
               />
-              <span className="max-w-full truncate leading-none tracking-tight">Keluar</span>
+              <span className="hidden max-w-full truncate leading-none tracking-tight sm:block">
+                Keluar
+              </span>
+              <span
+                role="tooltip"
+                className="pointer-events-none absolute right-[calc(100%+12px)] top-1/2 hidden -translate-y-1/2 translate-x-1 whitespace-nowrap rounded-[var(--mitra-radius-pill)] bg-[var(--mitra-brand-deep)] px-3 py-1.5 text-xs font-semibold text-white opacity-0 shadow-[var(--mitra-shadow-brand)] transition-all duration-200 ease-[var(--mitra-ease)] lg:block lg:group-hover:translate-x-0 lg:group-hover:opacity-100"
+              >
+                Keluar
+              </span>
             </button>
           </nav>
         </div>
@@ -976,6 +1023,100 @@ function NumericStockInput({
   )
 }
 
+function MitraIncomeHero({
+  salesToday,
+  outflowToday,
+  salesWeek,
+  outflowWeek,
+  currentWeek,
+  weekStartDay,
+  weekEndDay,
+  monthLabel,
+}: {
+  salesToday: number
+  outflowToday: number
+  salesWeek: number
+  outflowWeek: number
+  currentWeek: number
+  weekStartDay: number
+  weekEndDay: number
+  monthLabel: string
+}) {
+  const animatedToday = useCountUp(salesToday)
+  const animatedWeek = useCountUp(salesWeek)
+
+  return (
+    <section
+      aria-label="Ringkasan estimasi penjualan"
+      className="relative -mx-4 overflow-hidden rounded-b-[var(--mitra-radius-panel)] bg-gradient-to-br from-[var(--mitra-brand)] to-[var(--mitra-brand-deep)] px-4 pt-5 pb-12 shadow-[var(--mitra-shadow-brand)] sm:mx-0 sm:px-6 sm:pt-6 sm:pb-14"
+    >
+      {/* 3 Lingkaran dekoratif transparan */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -right-10 -top-12 size-44 rounded-[var(--mitra-radius-pill)] bg-white/12 blur-xl"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute right-24 top-10 size-24 rounded-[var(--mitra-radius-pill)] border border-white/15 bg-white/8"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -bottom-14 -left-10 size-40 rounded-[var(--mitra-radius-pill)] bg-black/15 blur-xl"
+      />
+
+      <div className="relative">
+        <div className="mb-3.5 flex items-center justify-between gap-2 px-0.5">
+          <div className="flex items-center gap-2 text-white">
+            <span className="grid size-8 place-items-center rounded-[var(--mitra-radius-input)] border border-white/25 bg-white/15 backdrop-blur-md">
+              <Wallet className="size-4 text-white" aria-hidden="true" />
+            </span>
+            <span className="font-display text-sm font-bold tracking-tight sm:text-base">
+              Ringkasan Pemasukan
+            </span>
+          </div>
+          <span className="inline-flex items-center gap-1 rounded-[var(--mitra-radius-pill)] border border-white/25 bg-white/15 px-3 py-1 text-[11px] font-semibold text-white/95 backdrop-blur-md">
+            <TrendingUp className="size-3" aria-hidden="true" />
+            <span>Estimasi WIB</span>
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 min-[480px]:grid-cols-2">
+          <div className="mitra-fade-up mitra-stagger-1 min-w-0 rounded-[var(--mitra-radius-card)] border border-white/25 bg-white/15 p-4 backdrop-blur-md sm:p-5">
+            <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-white/85">
+              Estimasi penjualan hari ini (WIB)
+            </p>
+            <strong className="mitra-stat-value mt-1.5 block break-words text-white">
+              {animatedToday.toLocaleString('id-ID', {
+                style: 'currency',
+                currency: 'IDR',
+                maximumFractionDigits: 0,
+              })}
+            </strong>
+            <span className="mt-1.5 block text-xs font-medium tabular-nums text-white/85">
+              {outflowToday.toLocaleString('id-ID')} pcs keluar hari ini
+            </span>
+          </div>
+          <div className="mitra-fade-up mitra-stagger-2 min-w-0 rounded-[var(--mitra-radius-card)] border border-white/25 bg-white/15 p-4 backdrop-blur-md sm:p-5">
+            <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-white/85">
+              Estimasi minggu ini (Minggu {currentWeek})
+            </p>
+            <strong className="mitra-stat-value mt-1.5 block break-words text-white">
+              {animatedWeek.toLocaleString('id-ID', {
+                style: 'currency',
+                currency: 'IDR',
+                maximumFractionDigits: 0,
+              })}
+            </strong>
+            <span className="mt-1.5 block text-xs font-medium tabular-nums text-white/85">
+              {outflowWeek.toLocaleString('id-ID')} pcs keluar · {weekStartDay}–{weekEndDay} {monthLabel}
+            </span>
+          </div>
+        </div>
+      </div>
+    </section>
+  )
+}
+
 interface StocksPanelProps {
   query: ReturnType<typeof useQuery<StockItem[]>>
   centralProductsQuery: ReturnType<typeof useQuery<Product[]>>
@@ -1040,38 +1181,39 @@ function StocksPanel({
   return (
     <section
       aria-labelledby="stock-heading"
-      className={`dashboard-panel-enter relative z-10 rounded-2xl border border-line bg-surface p-4 shadow-sm sm:p-6 ${
-        hasHero ? '-mt-7 sm:mx-3' : 'mt-5'
+      className={`mitra-fade-up relative z-10 rounded-[var(--mitra-radius-panel)] border border-[var(--mitra-line)] bg-[var(--mitra-surface)] p-4 shadow-[var(--mitra-shadow-card)] sm:p-6 ${
+        hasHero ? '-mt-6 sm:mx-2' : 'mt-5'
       }`}
     >
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="dashboard-eyebrow">Manajemen persediaan</p>
-          <h2 className="mt-1 font-display text-2xl font-bold text-ink-900 sm:text-3xl">
+          <p className="mitra-eyebrow">Manajemen persediaan</p>
+          <h2 className="mitra-page-title mt-1">
             Laporan stok fisik & stok toko
           </h2>
         </div>
         {onOpenLogs ? (
-          <button
-            type="button"
+          <MitraButton
+            variant="secondary"
+            size="sm"
             data-tour="logs-tab"
             onClick={onOpenLogs}
-            className="inline-flex min-h-11 items-center gap-2 rounded-md border border-line bg-surface px-3.5 py-2 text-xs font-semibold text-ink-700 shadow-2xs hover:bg-paper focus-visible:outline-2 focus-visible:outline-ink-900"
           >
-            <History className="size-4" aria-hidden="true" /> Lihat log stok
-          </button>
+            <History className="size-4" aria-hidden="true" />
+            <span>Lihat log stok</span>
+          </MitraButton>
         ) : null}
       </div>
 
-      {/* 1. Strip Ringkas Stok Gudang Pusat Daisuki (Flat Tanpa Nested Card Berat) */}
-      <div className="mt-5 overflow-hidden rounded-xl border border-line/60 bg-paper/60">
+      {/* 1. Strip Ringkas Stok Gudang Pusat Daisuki (4 Chip Pastel Berbeda) */}
+      <div className="mt-5">
         <div
           data-tour="central-stock-card"
-          className="flex items-center justify-between gap-3 border-b border-line/60 px-3.5 py-2.5 sm:px-4"
+          className="mb-2.5 flex items-center justify-between gap-3 px-0.5"
         >
           <div className="flex items-center gap-2">
             <span
-              className="grid size-7 shrink-0 place-items-center overflow-hidden rounded-md border border-line bg-surface"
+              className="grid size-7 shrink-0 place-items-center overflow-hidden rounded-[10px] border border-[var(--mitra-line)] bg-[var(--mitra-surface)]"
               aria-hidden="true"
             >
               <img
@@ -1082,16 +1224,18 @@ function StocksPanel({
                 className="size-full object-cover"
               />
             </span>
-            <h2 className="text-xs font-semibold text-ink-900 sm:text-sm">
+            <h2 className="font-display text-sm font-bold text-[var(--mitra-ink)]">
               Stok gudang pusat Daisuki
             </h2>
           </div>
-          <span className="text-[11px] font-medium text-muted">Siap kirim</span>
+          <span className="text-xs font-medium text-[var(--mitra-ink-muted)]">Siap kirim</span>
         </div>
 
         {centralProductsQuery.isLoading ? (
-          <div className="p-4">
-            <LoadingState label="Memuat stok gudang pusat..." />
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+            {[0, 1, 2, 3].map((idx) => (
+              <div key={idx} className="mitra-shimmer h-20 rounded-[var(--mitra-radius-card)]" />
+            ))}
           </div>
         ) : null}
         {centralProductsQuery.isError ? (
@@ -1110,94 +1254,95 @@ function StocksPanel({
             />
           </div>
         ) : null}
-        <div className="grid grid-cols-2 divide-x divide-y divide-line/50 sm:grid-cols-4 sm:divide-y-0">
-          {centralProductsQuery.data?.map((product) => (
-            <div key={product.id} className="min-w-0 px-3.5 py-2.5 sm:px-4">
-              <p
-                className="truncate text-[11px] font-medium text-muted"
-                title={product.name}
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-3">
+          {centralProductsQuery.data?.map((product, idx) => {
+            const tintKey = getMitraProductTint(product.name)
+            return (
+              <div
+                key={product.id}
+                className={`mitra-fade-up ${
+                  idx === 0
+                    ? 'mitra-stagger-1'
+                    : idx === 1
+                      ? 'mitra-stagger-2'
+                      : idx === 2
+                        ? 'mitra-stagger-3'
+                        : 'mitra-stagger-4'
+                } min-w-0 rounded-[var(--mitra-radius-card)] px-3.5 py-3 sm:px-4 ${MITRA_TINT_BG[tintKey]}`}
               >
-                {product.name}
-              </p>
-              <p className="mt-0.5 flex items-baseline gap-1 font-display text-lg font-bold tabular-nums text-ink-900">
-                <span>{product.central_stock.toLocaleString('id-ID')}</span>
-                <span className="font-sans text-xs font-normal text-muted">
-                  {product.unit}
-                </span>
-                {product.central_stock <= 0 ? (
-                  <span className="ml-1 font-sans text-[11px] font-semibold text-crit-fg">
-                    Habis
+                <p
+                  className="truncate text-[11px] font-semibold text-[var(--mitra-ink)]/75"
+                  title={product.name}
+                >
+                  {product.name}
+                </p>
+                <p className="mt-1 flex items-baseline gap-1 font-display text-2xl font-extrabold tabular-nums text-[var(--mitra-ink)]">
+                  <span>{product.central_stock.toLocaleString('id-ID')}</span>
+                  <span className="font-sans text-xs font-medium text-[var(--mitra-ink-muted)]">
+                    {product.unit}
                   </span>
-                ) : null}
-              </p>
-            </div>
-          ))}
+                  {product.central_stock <= 0 ? (
+                    <span className="ml-1 font-sans text-[11px] font-bold text-[var(--mitra-brand-deep)]">
+                      Habis
+                    </span>
+                  ) : null}
+                </p>
+              </div>
+            )
+          })}
         </div>
       </div>
 
-      {/* 2. Bagian Stok Saya (Langsung di atas Sheet Utama Tanpa Nested Border Ganda) */}
-      <div className="mt-6 border-t border-line/70 pt-5">
-        <div
+      {/* 2. Bagian Stok Saya (Carousel Kartu Produk Tint Pastel) */}
+      <div className="mt-6 border-t border-[var(--mitra-line)] pt-5">
+        <MitraSectionHeader
           data-tour="daily-report-card"
-          className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between"
-        >
-          <div className="flex items-start gap-3">
-            <span
-              className="grid size-10 shrink-0 place-items-center rounded-lg border border-emerald-200/80 bg-emerald-50 text-emerald-700"
-              aria-hidden="true"
-            >
-              <Store className="size-5 text-emerald-700" />
-            </span>
-            <div>
-              <h1
-                id="stock-heading"
-                className="font-display text-lg font-bold tracking-tight text-ink-900 sm:text-xl"
-              >
-                Stok Saya
-              </h1>
-              <p className="mt-0.5 text-xs text-muted sm:text-sm">
-                Sesuaikan angka dengan sisa fisik di rak toko, lalu simpan laporan harian.
-              </p>
+          titleId="stock-heading"
+          title="Stok Saya"
+          subtitle="Sesuaikan angka dengan sisa fisik di rak toko, lalu simpan laporan harian."
+          icon={<Store className="size-5 text-[var(--mitra-status-ok-fg)]" />}
+          iconTint="mint"
+          action={
+            <div className="flex flex-wrap items-center gap-2">
+              {changedIds.size > 0 ? (
+                <MitraStatusChip tone="aman" showDot>
+                  {changedIds.size} produk diubah
+                </MitraStatusChip>
+              ) : null}
+              {stockList.length > 1 ? (
+                <div className="flex items-center gap-1.5">
+                  <MitraButton
+                    variant="secondary"
+                    size="icon"
+                    onClick={() => scrollToSlide(activeSlide - 1)}
+                    disabled={activeSlide <= 0}
+                    aria-label="Geser ke produk sebelumnya"
+                  >
+                    <ChevronLeft className="size-4" aria-hidden="true" />
+                  </MitraButton>
+                  <MitraButton
+                    variant="secondary"
+                    size="icon"
+                    onClick={() => scrollToSlide(activeSlide + 1)}
+                    disabled={activeSlide >= stockList.length - 1}
+                    aria-label="Geser ke produk berikutnya"
+                  >
+                    <ChevronRight className="size-4" aria-hidden="true" />
+                  </MitraButton>
+                </div>
+              ) : null}
             </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-2 self-start sm:self-center">
-            {changedIds.size > 0 ? (
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold tabular-nums text-emerald-900">
-                <span className="size-2 rounded-full bg-emerald-600" aria-hidden="true" />
-                {changedIds.size} produk diubah
-              </span>
-            ) : null}
-            {stockList.length > 1 ? (
-              <div className="flex items-center gap-1.5">
-                <span className="mr-1 rounded-full bg-paper px-2.5 py-1 text-xs font-semibold tabular-nums text-muted border border-line/70">
-                  {activeSlide + 1} / {stockList.length}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => scrollToSlide(activeSlide - 1)}
-                  disabled={activeSlide <= 0}
-                  aria-label="Geser ke produk sebelumnya"
-                  className="grid size-11 place-items-center rounded-lg border border-line bg-surface text-ink-800 transition-transform duration-150 hover:bg-paper active:scale-95 disabled:cursor-not-allowed disabled:opacity-35 cursor-pointer"
-                >
-                  <ChevronLeft className="size-4" aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => scrollToSlide(activeSlide + 1)}
-                  disabled={activeSlide >= stockList.length - 1}
-                  aria-label="Geser ke produk berikutnya"
-                  className="grid size-11 place-items-center rounded-lg border border-line bg-surface text-ink-800 transition-transform duration-150 hover:bg-paper active:scale-95 disabled:cursor-not-allowed disabled:opacity-35 cursor-pointer"
-                >
-                  <ChevronRight className="size-4" aria-hidden="true" />
-                </button>
-              </div>
-            ) : null}
-          </div>
-        </div>
+          }
+        />
 
         {query.isLoading ? (
-          <div className="py-6">
-            <LoadingState label="Memuat stok cabang..." />
+          <div className="mt-4 flex gap-3.5 overflow-hidden">
+            {[0, 1, 2].map((idx) => (
+              <div
+                key={idx}
+                className="mitra-shimmer h-80 w-[84%] max-w-[300px] shrink-0 rounded-[var(--mitra-radius-card)]"
+              />
+            ))}
           </div>
         ) : null}
         {query.isError ? (
@@ -1217,7 +1362,7 @@ function StocksPanel({
           </div>
         ) : null}
 
-        {/* Laporan stok dengan Carousel Card Produk Horizontal (Geser Kanan-Kiri) */}
+        {/* Carousel Card Produk Horizontal */}
         {query.data && query.data.length > 0 ? (
           <div className="relative mt-4">
             <div
@@ -1226,113 +1371,121 @@ function StocksPanel({
               role="region"
               aria-label="Daftar kartu produk stok cabang"
               style={{ touchAction: 'pan-x pan-y' }}
-              className="-mx-1 flex gap-3.5 overflow-x-auto scroll-smooth snap-x snap-mandatory px-1 pt-1 pb-3 sm:gap-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              className="-mx-1 flex gap-3.5 overflow-x-auto scroll-smooth snap-x snap-mandatory px-1 pt-2 pb-3 sm:gap-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
             >
               {query.data.map((stock, index) => {
                 const qty = editedStocks[stock.product_id] ?? stock.current_qty
                 const delta = stock.current_qty - qty
                 const status = getStockStatus(qty, stock.par_level)
-                const healthPct = Math.min(
-                  100,
-                  Math.max(4, Math.round((qty / Math.max(1, stock.par_level)) * 100)),
-                )
-                const healthBarClass =
-                  status === 'kritis'
-                    ? 'bg-crit'
-                    : status === 'waspada'
-                      ? 'bg-warn'
-                      : 'bg-ok'
                 const changed = changedIds.has(stock.product_id)
                 const productImage = getProductImageUrl(stock.product_name)
-                const isActive = activeSlide === index
+                const tint = getMitraProductTint(stock.product_name)
+                const staggerClass =
+                  index === 0
+                    ? 'mitra-stagger-1'
+                    : index === 1
+                      ? 'mitra-stagger-2'
+                      : index === 2
+                        ? 'mitra-stagger-3'
+                        : 'mitra-stagger-4'
                 return (
                   <article
                     key={stock.product_id}
-                    className={`group flex w-[84%] max-w-[310px] shrink-0 snap-start flex-col justify-between overflow-hidden rounded-xl border bg-surface transition-[border-color,box-shadow,transform] duration-300 ease-[cubic-bezier(0.23,1,0.32,1)] sm:w-[285px] lg:w-[295px] ${
+                    className={`mitra-fade-up ${staggerClass} mitra-lift group flex w-[84%] max-w-[310px] shrink-0 snap-start flex-col justify-between overflow-hidden rounded-[var(--mitra-radius-card)] border p-4 sm:w-[290px] ${MITRA_TINT_BG[tint]} ${
                       changed
-                        ? 'border-emerald-400 ring-1 ring-emerald-200/70'
-                        : isActive
-                          ? 'border-ink-300 shadow-xs'
-                          : 'border-line hover:border-ink-300'
+                        ? 'border-[var(--mitra-brand)] ring-2 ring-[var(--mitra-brand)]/20'
+                        : 'border-white/60 shadow-[var(--mitra-shadow-card)]'
                     }`}
                   >
                     <div>
-                      {/* Foto Produk Utama (1 Foto per Kategori Produk) */}
-                      <div className="relative aspect-[16/10] w-full overflow-hidden bg-paper">
+                      {/* Status Chip di atas kanan */}
+                      <div
+                        data-tour="stock-status-badge"
+                        className="flex items-center justify-between gap-2"
+                      >
+                        <MitraStatusChip
+                          tone={stockStatusToMitraTone(status)}
+                          showDot
+                          className="bg-[var(--mitra-surface)]/90 shadow-2xs"
+                        >
+                          {stockStatusLabel(status)}
+                        </MitraStatusChip>
+                        {stock.is_stale ? <StaleBadge /> : null}
+                      </div>
+
+                      {/* Foto Produk Besar dengan Drop Shadow & Rotate -3deg */}
+                      <div className="my-3 flex h-36 items-center justify-center sm:h-40">
                         {productImage ? (
                           <img
                             src={productImage}
                             alt={stock.product_name}
                             loading="lazy"
                             decoding="async"
-                            className="size-full object-cover transition-transform duration-500 ease-[cubic-bezier(0.23,1,0.32,1)] group-hover:scale-[1.03]"
+                            className="max-h-full max-w-[82%] -rotate-3 rounded-[var(--mitra-radius-input)] object-contain drop-shadow-[0_14px_20px_rgba(27,27,47,0.18)] transition-transform duration-300 ease-[var(--mitra-ease)] group-hover:scale-105 group-hover:-rotate-1"
                           />
                         ) : (
-                          <div className="grid size-full place-items-center text-muted">
+                          <div className="grid size-24 place-items-center rounded-[var(--mitra-radius-card)] bg-[var(--mitra-surface)]/70 text-[var(--mitra-ink-muted)]">
                             <Store className="size-8" aria-hidden="true" />
                           </div>
                         )}
-                        <div
-                          data-tour="stock-status-badge"
-                          className="absolute right-2.5 top-2.5 flex flex-col items-end gap-1"
-                        >
-                          <StockStatusBadge status={status} />
-                          {stock.is_stale ? <StaleBadge /> : null}
-                        </div>
                       </div>
 
-                      {/* Stock Health Bar (Indikator Kesehatan Stok 3px) */}
-                      <div className="h-1 w-full bg-paper" aria-hidden="true">
-                        <div
-                          className={`h-full transition-[width,background-color] duration-300 ease-out ${healthBarClass}`}
-                          style={{ width: `${healthPct}%` }}
-                        />
-                      </div>
+                      {/* Nama Produk */}
+                      <h2
+                        className="truncate font-display text-lg font-bold text-[var(--mitra-ink)]"
+                        title={stock.product_name}
+                      >
+                        {stock.product_name}
+                      </h2>
 
-                      {/* Nama Produk & Stok Tercatat */}
-                      <div className="px-4 pt-3">
-                        <h2
-                          className="truncate font-display text-base font-bold text-ink-900 sm:text-lg"
-                          title={stock.product_name}
-                        >
-                          {stock.product_name}
-                        </h2>
-                        <div className="mt-1 flex items-center justify-between gap-2 text-xs text-muted">
-                          <p className="flex items-baseline gap-1" aria-live="polite">
-                            <span>Tercatat</span>
-                            <strong className="num font-display text-base font-bold tabular-nums text-ink-900">
-                              {stock.current_qty.toLocaleString('id-ID')}
-                            </strong>
-                            <span>{stock.product_unit}</span>
-                          </p>
-                          <span className="tabular-nums text-[11px] text-muted">
-                            Buffer {stock.par_level}
+                      {/* 2 Mini Stat: Tercatat & Buffer */}
+                      <div className="mt-2.5 grid grid-cols-2 gap-2" aria-live="polite">
+                        <div className="rounded-[var(--mitra-radius-input)] bg-[var(--mitra-surface)]/80 px-3 py-2 backdrop-blur-xs">
+                          <span className="block text-[10px] font-bold uppercase tracking-wider text-[var(--mitra-ink-muted)]">
+                            Tercatat
                           </span>
+                          <strong className="num font-display text-base font-extrabold tabular-nums text-[var(--mitra-ink)]">
+                            {stock.current_qty.toLocaleString('id-ID')}{' '}
+                            <span className="font-sans text-[11px] font-medium text-[var(--mitra-ink-muted)]">
+                              {stock.product_unit}
+                            </span>
+                          </strong>
+                        </div>
+                        <div className="rounded-[var(--mitra-radius-input)] bg-[var(--mitra-surface)]/80 px-3 py-2 backdrop-blur-xs">
+                          <span className="block text-[10px] font-bold uppercase tracking-wider text-[var(--mitra-ink-muted)]">
+                            Buffer
+                          </span>
+                          <strong className="num font-display text-base font-extrabold tabular-nums text-[var(--mitra-ink)]">
+                            {stock.par_level.toLocaleString('id-ID')}{' '}
+                            <span className="font-sans text-[11px] font-medium text-[var(--mitra-ink-muted)]">
+                              {stock.product_unit}
+                            </span>
+                          </strong>
                         </div>
                       </div>
                     </div>
 
-                    {/* Quick Decrement (-5, -10, Reset) & Counter Pengubah Jumlah Stok */}
-                    <div className="mt-3 space-y-2.5 border-t border-line/70 px-4 py-3">
+                    {/* Input Sisa Fisik + Stepper Bulat -5 / -10 / - / + */}
+                    <div className="mt-3 space-y-2.5 rounded-[var(--mitra-radius-input)] bg-[var(--mitra-surface)]/92 p-3 backdrop-blur-xs">
                       <div className="flex items-center justify-between gap-2">
                         <label
                           htmlFor={`stock-${stock.product_id}`}
-                          className="text-xs font-medium text-muted"
+                          className="text-xs font-semibold text-[var(--mitra-ink-muted)]"
                         >
                           {delta > 0 ? (
-                            <span className="font-semibold tabular-nums text-emerald-700">
+                            <span className="font-bold tabular-nums text-[var(--mitra-status-ok-fg)]">
                               −{delta.toLocaleString('id-ID')} {stock.product_unit} keluar
                             </span>
                           ) : (
                             'Sisa fisik'
                           )}
                         </label>
-                        <div className="flex items-center gap-1">
+                        <div className="flex items-center gap-1.5">
                           <button
                             type="button"
                             onClick={() => onQtyChange(stock, Math.max(0, qty - 5))}
                             disabled={qty <= 0}
-                            className="inline-flex h-7 items-center rounded-md border border-line bg-paper px-2 text-[11px] font-semibold tabular-nums text-ink-800 transition-colors hover:bg-ink-100 active:scale-95 disabled:cursor-not-allowed disabled:opacity-35 cursor-pointer"
+                            className="mitra-press grid size-10 place-items-center rounded-[var(--mitra-radius-pill)] border border-[var(--mitra-line)] bg-[var(--mitra-bg-app)] text-xs font-bold tabular-nums text-[var(--mitra-ink)] hover:bg-[var(--mitra-brand-soft)] disabled:cursor-not-allowed disabled:opacity-35 cursor-pointer"
                             aria-label={`Kurangi 5 ${stock.product_name}`}
                           >
                             −5
@@ -1341,7 +1494,7 @@ function StocksPanel({
                             type="button"
                             onClick={() => onQtyChange(stock, Math.max(0, qty - 10))}
                             disabled={qty <= 0}
-                            className="inline-flex h-7 items-center rounded-md border border-line bg-paper px-2 text-[11px] font-semibold tabular-nums text-ink-800 transition-colors hover:bg-ink-100 active:scale-95 disabled:cursor-not-allowed disabled:opacity-35 cursor-pointer"
+                            className="mitra-press grid size-10 place-items-center rounded-[var(--mitra-radius-pill)] border border-[var(--mitra-line)] bg-[var(--mitra-bg-app)] text-xs font-bold tabular-nums text-[var(--mitra-ink)] hover:bg-[var(--mitra-brand-soft)] disabled:cursor-not-allowed disabled:opacity-35 cursor-pointer"
                             aria-label={`Kurangi 10 ${stock.product_name}`}
                           >
                             −10
@@ -1350,7 +1503,7 @@ function StocksPanel({
                             <button
                               type="button"
                               onClick={() => onQtyChange(stock, stock.current_qty)}
-                              className="inline-flex h-7 items-center rounded-md px-1.5 text-[11px] font-semibold text-muted transition-colors hover:bg-paper hover:text-ink-900 cursor-pointer"
+                              className="mitra-press inline-flex h-10 items-center rounded-[var(--mitra-radius-pill)] px-2 text-[11px] font-bold text-[var(--mitra-brand)] hover:bg-[var(--mitra-brand-soft)] cursor-pointer"
                               aria-label={`Reset ${stock.product_name}`}
                             >
                               Reset
@@ -1361,13 +1514,13 @@ function StocksPanel({
 
                       <div
                         data-tour="daily-report-counter"
-                        className="flex items-center justify-between gap-1.5"
+                        className="flex items-center justify-between gap-2"
                       >
                         <button
                           type="button"
                           onClick={() => onQtyChange(stock, qty - 1)}
                           disabled={qty <= 0}
-                          className="grid size-11 shrink-0 place-items-center rounded-lg border border-line bg-paper text-ink-900 transition-transform duration-150 hover:bg-ink-100 active:scale-95 disabled:cursor-not-allowed disabled:opacity-35 cursor-pointer"
+                          className="mitra-press grid size-11 shrink-0 place-items-center rounded-[var(--mitra-radius-pill)] border border-[var(--mitra-line)] bg-[var(--mitra-bg-app)] text-[var(--mitra-ink)] hover:bg-[var(--mitra-brand-soft)] disabled:cursor-not-allowed disabled:opacity-35 cursor-pointer"
                           aria-label={`Kurangi ${stock.product_name}`}
                         >
                           <Minus className="size-4" aria-hidden="true" />
@@ -1377,14 +1530,14 @@ function StocksPanel({
                           value={qty}
                           max={stock.current_qty}
                           onChange={(val) => onQtyChange(stock, val)}
-                          className="h-11 min-w-0 flex-1 rounded-lg border border-line bg-surface text-center text-base font-bold tabular-nums text-ink-900 focus-visible:outline-2 focus-visible:outline-emerald-600"
+                          className="h-11 min-w-0 flex-1 rounded-[var(--mitra-radius-input)] border border-[var(--mitra-line)] bg-[var(--mitra-surface)] text-center font-display text-lg font-extrabold tabular-nums text-[var(--mitra-ink)]"
                           aria-label={`Jumlah stok ${stock.product_name}`}
                         />
                         <button
                           type="button"
                           onClick={() => onQtyChange(stock, qty + 1)}
                           disabled={qty >= stock.current_qty}
-                          className="grid size-11 shrink-0 place-items-center rounded-lg border border-line bg-paper text-ink-900 transition-transform duration-150 hover:bg-ink-100 active:scale-95 disabled:cursor-not-allowed disabled:opacity-35 cursor-pointer"
+                          className="mitra-press grid size-11 shrink-0 place-items-center rounded-[var(--mitra-radius-pill)] border border-[var(--mitra-line)] bg-[var(--mitra-bg-app)] text-[var(--mitra-ink)] hover:bg-[var(--mitra-brand-soft)] disabled:cursor-not-allowed disabled:opacity-35 cursor-pointer"
                           aria-label={`Tambah ${stock.product_name}`}
                           title={`Maksimal ${stock.current_qty} pcs sesuai stok tercatat`}
                         >
@@ -1397,15 +1550,14 @@ function StocksPanel({
               })}
             </div>
 
-            {/* Fade hint kanan di desktop ketika masih ada kartu berikutnya */}
             {activeSlide < query.data.length - 1 ? (
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-y-0 right-0 hidden w-8 bg-gradient-to-l from-surface/90 to-transparent sm:block"
+                className="pointer-events-none absolute inset-y-0 right-0 hidden w-10 bg-gradient-to-l from-[var(--mitra-surface)]/90 to-transparent sm:block"
               />
             ) : null}
 
-            {/* Indikator Slide Produk */}
+            {/* Dots Indikator Slide */}
             {query.data.length > 1 ? (
               <div
                 className="flex items-center justify-center gap-2 pt-2 pb-1"
@@ -1422,10 +1574,10 @@ function StocksPanel({
                       aria-selected={isCurrent}
                       aria-label={`Lihat ${stock.product_name}`}
                       onClick={() => scrollToSlide(index)}
-                      className={`h-2.5 rounded-full transition-[width,background-color] duration-300 ease-[cubic-bezier(0.23,1,0.32,1)] cursor-pointer ${
+                      className={`h-2.5 rounded-[var(--mitra-radius-pill)] transition-[width,background-color] duration-300 ease-[var(--mitra-ease)] cursor-pointer ${
                         isCurrent
-                          ? 'w-7 bg-ink-900'
-                          : 'w-2.5 border border-ink-300/70 bg-ink-200 hover:bg-ink-400'
+                          ? 'w-7 bg-[var(--mitra-brand)]'
+                          : 'w-2.5 bg-[var(--mitra-line)] hover:bg-[var(--mitra-brand-soft)]'
                       }`}
                     />
                   )
@@ -1435,19 +1587,16 @@ function StocksPanel({
           </div>
         ) : null}
 
-        {/* Footer tombol simpan di dalam sheet yang sama */}
+        {/* Footer tombol simpan primary pill merah */}
         {query.data && query.data.length > 0 ? (
-          <div className="mt-5 flex justify-center border-t border-line/70 pt-4 sm:pt-5">
-            <button
+          <div className="mt-5 flex justify-center border-t border-[var(--mitra-line)] pt-4 sm:pt-5">
+            <MitraButton
               data-tour="save-stock-button"
-              type="button"
+              variant="primary"
+              size="lg"
               onClick={() => setConfirmSaveOpen(true)}
               disabled={changedIds.size === 0 || isSaving}
-              className={`inline-flex min-h-12 w-full max-w-sm items-center justify-center gap-2 rounded-md px-5 py-3 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900 ${
-                changedIds.size > 0
-                  ? 'bg-ink-900 text-white hover:bg-ink-700 shadow-xs cursor-pointer'
-                  : 'border border-line bg-paper text-muted disabled:cursor-not-allowed'
-              }`}
+              className="w-full max-w-sm"
             >
               {isSaving ? (
                 <Loader2 className="size-4 animate-spin" aria-hidden="true" />
@@ -1459,23 +1608,23 @@ function StocksPanel({
                   ? `Simpan Laporan Stok Fisik (${changedIds.size})`
                   : 'Belum ada perubahan stok'}
               </span>
-            </button>
+            </MitraButton>
           </div>
         ) : null}
       </div>
 
       {/* Sticky Action Bar Mengambang Saat Ada Perubahan Stok */}
       {changedIds.size > 0 ? (
-        <div className="fixed inset-x-4 bottom-[calc(5.25rem+env(safe-area-inset-bottom))] z-30 mx-auto flex max-w-md items-center justify-between gap-3 rounded-full border border-ink-900/15 bg-ink-900/95 py-2 pl-4 pr-2 text-white shadow-lg backdrop-blur-md animate-in fade-in slide-in-from-bottom-3 duration-200 lg:bottom-5 lg:right-28 lg:left-auto lg:mx-0 lg:min-w-[320px]">
-          <span className="flex items-center gap-2 text-xs font-medium tabular-nums">
-            <span className="size-2 rounded-full bg-emerald-400" aria-hidden="true" />
+        <div className="fixed inset-x-4 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-30 mx-auto flex max-w-md items-center justify-between gap-3 rounded-[var(--mitra-radius-pill)] border border-white/15 bg-[var(--mitra-ink)]/95 py-2 pl-4 pr-2 text-white shadow-[var(--mitra-shadow-float)] backdrop-blur-md animate-in fade-in slide-in-from-bottom-3 duration-200 lg:bottom-5 lg:right-28 lg:left-auto lg:mx-0 lg:min-w-[320px]">
+          <span className="flex items-center gap-2 text-xs font-semibold tabular-nums">
+            <span className="size-2 rounded-full bg-[var(--mitra-accent-yellow)]" aria-hidden="true" />
             <span>{changedIds.size} produk diubah</span>
           </span>
-          <button
-            type="button"
+          <MitraButton
+            variant="primary"
+            size="sm"
             disabled={isSaving}
             onClick={() => setConfirmSaveOpen(true)}
-            className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-white px-4 text-xs font-bold text-ink-900 shadow-2xs transition-transform hover:bg-paper active:scale-95 disabled:opacity-50 cursor-pointer"
           >
             {isSaving ? (
               <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
@@ -1483,7 +1632,7 @@ function StocksPanel({
               <Save className="size-3.5" aria-hidden="true" />
             )}
             <span>Simpan Sekarang</span>
-          </button>
+          </MitraButton>
         </div>
       ) : null}
 

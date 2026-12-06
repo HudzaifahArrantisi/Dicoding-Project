@@ -166,6 +166,10 @@ daisuki-inventory/
 
 ## Catatan Perubahan Harian (Daily Changelog)
 
+### 2026-12-07
+- **Redesign Visual Portal Mitra — Tahap 1 (Navigasi Melayang + Shell) (`mitra.tsx`, `mitra-tokens.css`, `design_system.md`)**: Menerapkan `.mitra-shell` (`#FFF7F0` + 2 blob ambient), kontainer `max-w-[1080px]`, transisi `.mitra-fade-up`, serta restyle 7 menu navigasi melayang (pill vertikal glassmorphism `32px` di desktop dengan kapsul aktif merah brand, hover `brand-soft` + tooltip, pembatas `Keluar`; dan floating bottom pill di mobile dengan `safe-area-inset-bottom`). Menyinkronkan `design_system.md` di root.
+- **Redesign Visual Portal Mitra — Tahap 0 (`mitra-tokens.css`, `components/mitra/ui.tsx`, `styles.css`, `__root.tsx`)**: Menambahkan fondasi design tokens `--mitra-*` (palet cream hangat, merah Daisuki, 5 tint pastel produk, status WCAG AA, radius, shadow, font `Plus Jakarta Sans` + `Bricolage Grotesque`, animasi dasar + `prefers-reduced-motion`) dan komponen util reusable (`MitraCard`, `MitraStatusChip`, `MitraButton`, `MitraStatBlock`, `MitraSectionHeader`, `getMitraProductTint`).
+
 ### 2026-12-06
 - **Peningkatan UI/UX Halaman Stok Saya Mitra (`apps/web/src/routes/mitra.tsx`)**: Membuat latar merah **Ringkasan Pemasukan** menempel ke atas dengan lebar `max-w-6xl` di desktop (*full-bleed* di mobile) dan 2 kartu *liquid glass*, meratakan nested card di **Laporan stok fisik & stok toko**, serta menambahkan *stock health bar*, tombol cepat `−5`/`−10`/`Reset`, indikator `1 / 4`, dan *sticky action bar* mengambang saat ada perubahan stok.
 - **Perapian Format Surat Jalan (A4) & Struk Thermal (80mm) Admin (`apps/web/src/components/inventory/delivery-receipt-modal.tsx`)**: Menghapus `@import` font eksternal, badge/kontak/SKU tidak perlu, memperbaiki bug `class="hidden"` pada `JsBarcode` agar barcode CODE128 tampil di preview & cetak, serta melengkapi detail pesanan pada Struk Thermal (`No. SJ`, `No. PO`, tipe cabang, catatan, selisih parsial `Diminta`, dan QR/Barcode kontras tinggi).
