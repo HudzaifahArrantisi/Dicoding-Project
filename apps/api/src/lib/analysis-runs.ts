@@ -52,16 +52,43 @@ export async function createAnalysisDraft(startDate: string, endDate: string, ac
   const snapshotAt = new Date();
   await db.insert(analysisRuns).values({ id, start_date: startDate, end_date: endDate, created_at: snapshotAt,
     status: "creating", created_by: actorId });
+  const steps: Step[] = [];
+  const recordStep = async (label: string) => {
+    steps.push({ label, status: "running" });
+    await db.update(analysisRuns).set({ current_step: label, steps: [...steps] }).where(eq(analysisRuns.id, id));
+  };
+  const finishStep = async (status: "succeeded" | "failed" = "succeeded") => {
+    const step = steps[steps.length - 1];
+    if (step) step.status = status;
+    await db.update(analysisRuns).set({ steps: [...steps] }).where(eq(analysisRuns.id, id));
+  };
   try {
     if (typeof Bun === "undefined") {
       await dispatchAnalysisAction("draft", id);
       return id;
     }
+    await recordStep("Agregasi data mingguan dan empat kategori analisis");
     await pythonJob("data-science/src/weekly_analytics_aggregator.py", id,
       ["--start-date", startDate, "--end-date", endDate, "--run-id", id, "--as-of", snapshotAt.toISOString()]);
+    await finishStep();
     const manifest = JSON.parse(await readFile(resolve(dataScienceRunDir(id), "manifest.json"), "utf8")) as Record<string, unknown>;
     if (manifest.run_id !== id || manifest.start_date !== startDate || manifest.end_date !== endDate) {
       throw new Error("Manifest laporan tidak cocok dengan permintaan");
+    }
+    const runDirectory = dataScienceRunDir(id);
+    for (const [label, script] of [
+      ["Segmentasi profil mitra (Tipe A/B/C)", "data-science/src/partner_clustering.py"],
+      ["Matriks penyerapan produk mingguan", "data-science/src/weekly_absorption_matrix.py"],
+      ["Ringkasan operational insight", "data-science/src/insight_summarizer.py"],
+    ] as const) {
+      await recordStep(label);
+      try {
+        await pythonJob(script, id, ["--run-dir", runDirectory]);
+        await finishStep();
+      } catch (error) {
+        await finishStep("failed");
+        throw error;
+      }
     }
     await saveDataScienceArtifacts(id);
     await db.update(analysisRuns).set({ status: "draft", manifest }).where(eq(analysisRuns.id, id));
@@ -70,7 +97,8 @@ export async function createAnalysisDraft(startDate: string, endDate: string, ac
     publishInventoryChange({ partnerId: null, topics: ["ai"] });
     return id;
   } catch (error) {
-    await db.update(analysisRuns).set({ status: "failed", error: error instanceof Error ? error.message.slice(0, 600) : "Gagal membuat laporan" })
+    await db.update(analysisRuns).set({ status: "failed", current_step: null, steps,
+      error: error instanceof Error ? error.message.slice(0, 600) : "Gagal membuat laporan" })
       .where(eq(analysisRuns.id, id));
     throw error;
   }

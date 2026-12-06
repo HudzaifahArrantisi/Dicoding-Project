@@ -83,6 +83,21 @@ try {
     await python("data-science/src/weekly_analytics_aggregator.py", ["--start-date", run.start_date,
       "--end-date", run.end_date, "--run-id", id, "--as-of", run.created_at.toISOString()]);
     await finishStep();
+    const runDirectory = dataScienceRunDir(id);
+    for (const [label, script] of [
+      ["Segmentasi profil mitra (Tipe A/B/C)", "data-science/src/partner_clustering.py"],
+      ["Matriks penyerapan produk mingguan", "data-science/src/weekly_absorption_matrix.py"],
+      ["Ringkasan operational insight", "data-science/src/insight_summarizer.py"],
+    ] as const) {
+      await beginStep(label);
+      try {
+        await python(script, ["--run-dir", runDirectory]);
+        await finishStep();
+      } catch (error) {
+        await finishStep("failed");
+        throw error;
+      }
+    }
     await beginStep("Simpan laporan dan artefak analisis ke Neon");
     const manifest = JSON.parse(await readFile(resolve(dataScienceRunDir(id), "manifest.json"), "utf8")) as Record<string, unknown>;
     if (manifest.run_id !== id || manifest.start_date !== run.start_date || manifest.end_date !== run.end_date) {
