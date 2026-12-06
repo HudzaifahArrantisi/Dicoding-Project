@@ -54,7 +54,6 @@ import {
 import {
   OrderStatusBadge,
   StaleBadge,
-  StockStatusBadge,
 } from '@/components/inventory/status-badge'
 import {
   getStocks,
@@ -1778,42 +1777,33 @@ function OrderForm({
   }
 
   return (
-    <section aria-labelledby="order-heading" className="dashboard-panel-enter">
-      <div className="dashboard-surface overflow-hidden border border-line shadow-xs">
+    <section aria-labelledby="order-heading" className="mitra-fade-up space-y-4">
+      <div className="overflow-hidden rounded-[var(--mitra-radius-panel)] border border-[var(--mitra-line)] bg-[var(--mitra-surface)] shadow-[var(--mitra-shadow-card)]">
         {/* Header Ajukan Restock */}
-        <div className="flex flex-col gap-3 border-b border-line bg-surface p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
-          <div className="flex items-start gap-3">
-            <span
-              className="grid size-11 shrink-0 place-items-center rounded-lg border border-ink-200 bg-paper text-ink-900"
-              aria-hidden="true"
-            >
-              <PackagePlus className="size-5 text-ink-900" />
-            </span>
-            <div>
-              <h1
-                id="order-heading"
-                className="font-display text-xl font-bold tracking-tight text-ink-900 sm:text-2xl"
-              >
-                Ajukan restock
-              </h1>
-              <p className="mt-0.5 text-xs text-muted sm:text-sm">
-                Isi jumlah pcs pada produk yang ingin dipesan, lalu kirim pengajuan.
-              </p>
-            </div>
-          </div>
-          {orderItems.length > 0 ? (
-            <div className="flex items-center gap-2 self-start rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-900 sm:self-center">
-              <span className="size-2 rounded-full bg-emerald-600" aria-hidden="true" />
-              <span className="tabular-nums">
-                {orderItems.length} produk · {totalOrderQty.toLocaleString('id-ID')} pcs
-              </span>
-            </div>
-          ) : null}
+        <div className="border-b border-[var(--mitra-line)] p-4 sm:p-6">
+          <MitraSectionHeader
+            titleId="order-heading"
+            title="Ajukan restock"
+            subtitle="Isi jumlah pcs pada produk yang ingin dipesan, lalu kirim pengajuan."
+            icon={<PackagePlus className="size-5 text-[var(--mitra-brand-deep)]" />}
+            iconTint="peach"
+            action={
+              orderItems.length > 0 ? (
+                <MitraStatusChip tone="aman" showDot>
+                  <span className="tabular-nums">
+                    {orderItems.length} produk • {totalOrderQty.toLocaleString('id-ID')} pcs
+                  </span>
+                </MitraStatusChip>
+              ) : null
+            }
+          />
         </div>
 
         {stocksQuery.isLoading ? (
-          <div className="p-6">
-            <LoadingState label="Memuat produk cabang..." />
+          <div className="grid grid-cols-1 gap-3.5 p-4 sm:grid-cols-2 sm:p-6">
+            {[0, 1, 2, 3].map((idx) => (
+              <div key={idx} className="mitra-shimmer h-56 rounded-[var(--mitra-radius-card)]" />
+            ))}
           </div>
         ) : null}
 
@@ -1837,10 +1827,10 @@ function OrderForm({
 
         {/* Banner Ringkas Saran Stok Kritis (Bila Ada) */}
         {needsRestock.length > 0 ? (
-          <div className="border-b border-amber-200/80 bg-amber-50/75 px-4 py-3 sm:px-5">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-amber-950 sm:text-sm">
-              <div className="flex items-center gap-2 font-semibold text-amber-900">
-                <AlertTriangle className="size-4 shrink-0 text-amber-700" aria-hidden="true" />
+          <div className="border-b border-[var(--mitra-line)] bg-[var(--mitra-tint-butter)]/70 px-4 py-3 sm:px-6">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--mitra-status-warn-fg)] sm:text-sm">
+              <div className="flex items-center gap-2 font-bold">
+                <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
                 <span>Prioritas stok kritis:</span>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -1851,10 +1841,10 @@ function OrderForm({
                       key={stock.product_id}
                       type="button"
                       onClick={() => setDirectQty(stock, suggested)}
-                      className="inline-flex min-h-9 items-center gap-1.5 rounded-md border border-amber-300 bg-surface px-2.5 py-1 text-xs font-semibold text-amber-950 transition-colors hover:bg-amber-100/70 active:scale-[0.97] cursor-pointer"
+                      className="mitra-press inline-flex min-h-10 items-center gap-1.5 rounded-[var(--mitra-radius-pill)] border border-[var(--mitra-line)] bg-[var(--mitra-surface)] px-3 py-1 text-xs font-semibold text-[var(--mitra-ink)] shadow-2xs cursor-pointer"
                     >
                       <span>{stock.product_name}</span>
-                      <span className="tabular-nums text-amber-800">
+                      <span className="tabular-nums font-bold text-[var(--mitra-brand)]">
                         +{suggested.toLocaleString('id-ID')} pcs
                       </span>
                     </button>
@@ -1865,15 +1855,16 @@ function OrderForm({
           </div>
         ) : null}
 
-        {/* Grid 2 Kolom Daftar Produk — Langsung Stepper Tanpa Langkah Tambahan */}
+        {/* Grid 2x2 Daftar Produk (1 kolom mobile) */}
         {products.length > 0 ? (
-          <div className="bg-paper/25 p-4 sm:p-5">
-            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-              {products.map((stock) => {
+          <div className="p-4 sm:p-6">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              {products.map((stock, idx) => {
                 const selected = orderItems.find(
                   (item) => item.product_id === stock.product_id,
                 )
                 const currentOrderQty = selected ? Number(selected.qty || 0) : 0
+                const isSelected = currentOrderQty > 0
                 const centralItem = centralProducts.find(
                   (p) => p.id === stock.product_id,
                 )
@@ -1886,70 +1877,104 @@ function OrderForm({
                     currentOrderQty > centralQty,
                 )
                 const productImage = getProductImageUrl(stock.product_name)
+                const tint = getMitraProductTint(stock.product_name)
+                const staggerClass =
+                  idx === 0
+                    ? 'mitra-stagger-1'
+                    : idx === 1
+                      ? 'mitra-stagger-2'
+                      : idx === 2
+                        ? 'mitra-stagger-3'
+                        : 'mitra-stagger-4'
 
                 return (
                   <article
                     key={stock.product_id}
-                    className={`flex flex-col justify-between rounded-xl border bg-surface p-4 transition-colors sm:p-5 ${
+                    className={`mitra-fade-up ${staggerClass} mitra-lift relative flex flex-col justify-between rounded-[var(--mitra-radius-card)] p-4 sm:p-5 ${MITRA_TINT_BG[tint]} ${
                       isExceeded
-                        ? 'border-amber-400 ring-1 ring-amber-300/60'
-                        : selected
-                          ? 'border-ink-900 ring-1 ring-ink-900/10'
-                          : 'border-line hover:border-ink-300'
+                        ? 'border-2 border-[var(--mitra-accent-orange)] shadow-[var(--mitra-shadow-card)]'
+                        : isSelected
+                          ? 'border-2 border-[var(--mitra-brand)] shadow-[var(--mitra-shadow-brand)]'
+                          : 'border border-white/60 shadow-[var(--mitra-shadow-card)]'
                     }`}
                   >
+                    {/* Badge Jumlah Terpilih di Pojok */}
+                    {isSelected ? (
+                      <span className="absolute -right-2 -top-2 z-10 inline-flex items-center rounded-[var(--mitra-radius-pill)] bg-[var(--mitra-brand)] px-3 py-1 text-xs font-extrabold tabular-nums text-white shadow-[var(--mitra-shadow-brand)]">
+                        +{currentOrderQty.toLocaleString('id-ID')} {stock.product_unit}
+                      </span>
+                    ) : null}
+
                     <div>
-                      {/* Baris Atas: Foto Produk, Nama Produk & Badge Status */}
-                      <div className="flex items-start justify-between gap-2.5">
-                        <div className="flex min-w-0 flex-1 items-start gap-3">
+                      {/* Baris Atas: Thumbnail Lebih Besar + Nama + Status */}
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex min-w-0 flex-1 items-center gap-3.5">
                           {productImage ? (
                             <img
                               src={productImage}
                               alt={stock.product_name}
                               loading="lazy"
                               decoding="async"
-                              className="size-12 shrink-0 rounded-lg border border-line/80 bg-paper object-cover sm:size-14"
+                              className="size-16 shrink-0 rounded-[var(--mitra-radius-input)] bg-[var(--mitra-surface)]/80 object-cover shadow-[var(--mitra-shadow-card)] sm:size-20"
                             />
                           ) : null}
                           <div className="min-w-0 flex-1">
+                            <MitraStatusChip
+                              tone={stockStatusToMitraTone(status)}
+                              showDot
+                              className="mb-1.5 bg-[var(--mitra-surface)]/90"
+                            >
+                              {stockStatusLabel(status)}
+                            </MitraStatusChip>
                             <h2
-                              className="truncate font-display text-base font-bold text-ink-900 sm:text-lg"
+                              className="truncate font-display text-base font-bold text-[var(--mitra-ink)] sm:text-lg"
                               title={stock.product_name}
                             >
                               {stock.product_name}
                             </h2>
-                            {/* Baris Metrik Ringkas Tanpa Kotak Bertumpuk */}
-                            <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted">
-                              <span>
-                                Stok toko{' '}
-                                <strong className="num font-semibold tabular-nums text-ink-900">
-                                  {stock.current_qty.toLocaleString('id-ID')} {stock.product_unit}
-                                </strong>
-                              </span>
-                              <span aria-hidden="true">·</span>
-                              <span>
-                                Stok pusat{' '}
-                                <strong
-                                  className={`num font-semibold tabular-nums ${
-                                    isExceeded ? 'text-amber-700' : 'text-ink-900'
-                                  }`}
-                                >
-                                  {centralQty === undefined
-                                    ? 'Belum tersedia'
-                                    : `${centralQty.toLocaleString('id-ID')} ${stock.product_unit}`}
-                                </strong>
-                              </span>
-                            </p>
                           </div>
                         </div>
-                        <div className="shrink-0">
-                          <StockStatusBadge status={status} />
+                      </div>
+
+                      {/* 2 Mini Stat: Stok Toko & Stok Pusat */}
+                      <div className="mt-3 grid grid-cols-2 gap-2">
+                        <div className="rounded-[var(--mitra-radius-input)] bg-[var(--mitra-surface)]/80 px-3 py-2 backdrop-blur-xs">
+                          <span className="block text-[10px] font-bold uppercase tracking-wider text-[var(--mitra-ink-muted)]">
+                            Stok toko
+                          </span>
+                          <strong className="num font-display text-base font-extrabold tabular-nums text-[var(--mitra-ink)]">
+                            {stock.current_qty.toLocaleString('id-ID')}{' '}
+                            <span className="font-sans text-[11px] font-medium text-[var(--mitra-ink-muted)]">
+                              {stock.product_unit}
+                            </span>
+                          </strong>
+                        </div>
+                        <div className="rounded-[var(--mitra-radius-input)] bg-[var(--mitra-surface)]/80 px-3 py-2 backdrop-blur-xs">
+                          <span className="block text-[10px] font-bold uppercase tracking-wider text-[var(--mitra-ink-muted)]">
+                            Stok pusat
+                          </span>
+                          <strong
+                            className={`num font-display text-base font-extrabold tabular-nums ${
+                              isExceeded
+                                ? 'text-[var(--mitra-status-warn-fg)]'
+                                : 'text-[var(--mitra-ink)]'
+                            }`}
+                          >
+                            {centralQty === undefined
+                              ? 'Belum tersedia'
+                              : centralQty.toLocaleString('id-ID')}{' '}
+                            {centralQty !== undefined ? (
+                              <span className="font-sans text-[11px] font-medium text-[var(--mitra-ink-muted)]">
+                                {stock.product_unit}
+                              </span>
+                            ) : null}
+                          </strong>
                         </div>
                       </div>
                     </div>
 
-                    {/* Baris Kontrol Jumlah Langsung (- [ qty ] + dan tombol cepat) */}
-                    <div className="mt-4 flex flex-wrap items-center justify-between gap-2.5">
+                    {/* Baris Kontrol Jumlah: Chip Pill Kuning +10/+20 & Stepper Bulat */}
+                    <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2.5 rounded-[var(--mitra-radius-input)] bg-[var(--mitra-surface)]/92 p-3 backdrop-blur-xs">
                       <div className="flex flex-wrap items-center gap-1.5">
                         {suggestedQty > 0 && currentOrderQty === 0 ? (
                           <button
@@ -1962,7 +1987,7 @@ function OrderForm({
                                   : suggestedQty,
                               )
                             }
-                            className="inline-flex min-h-9 items-center rounded-md border border-amber-300 bg-amber-50 px-2.5 text-xs font-semibold text-amber-900 transition-colors hover:bg-amber-100 active:scale-[0.97] cursor-pointer"
+                            className="mitra-press inline-flex min-h-10 items-center rounded-[var(--mitra-radius-pill)] bg-[var(--mitra-accent-orange)] px-3 text-xs font-bold text-white cursor-pointer"
                           >
                             Saran +{suggestedQty}
                           </button>
@@ -1970,7 +1995,7 @@ function OrderForm({
                         <button
                           type="button"
                           onClick={() => setDirectQty(stock, currentOrderQty + 10)}
-                          className="inline-flex min-h-9 items-center rounded-md border border-line bg-paper px-2.5 text-xs font-semibold tabular-nums text-ink-800 transition-colors hover:border-ink-300 hover:bg-ink-50 active:scale-[0.97] cursor-pointer"
+                          className="mitra-press inline-flex min-h-10 items-center rounded-[var(--mitra-radius-pill)] bg-[var(--mitra-accent-yellow)] px-3 text-xs font-bold tabular-nums text-[var(--mitra-ink)] hover:brightness-95 cursor-pointer"
                           aria-label={`Tambah 10 ${stock.product_unit} ${stock.product_name}`}
                         >
                           +10
@@ -1978,7 +2003,7 @@ function OrderForm({
                         <button
                           type="button"
                           onClick={() => setDirectQty(stock, currentOrderQty + 20)}
-                          className="inline-flex min-h-9 items-center rounded-md border border-line bg-paper px-2.5 text-xs font-semibold tabular-nums text-ink-800 transition-colors hover:border-ink-300 hover:bg-ink-50 active:scale-[0.97] cursor-pointer"
+                          className="mitra-press inline-flex min-h-10 items-center rounded-[var(--mitra-radius-pill)] bg-[var(--mitra-accent-yellow)] px-3 text-xs font-bold tabular-nums text-[var(--mitra-ink)] hover:brightness-95 cursor-pointer"
                           aria-label={`Tambah 20 ${stock.product_unit} ${stock.product_name}`}
                         >
                           +20
@@ -1987,7 +2012,7 @@ function OrderForm({
                           <button
                             type="button"
                             onClick={() => onRemove(stock.product_id)}
-                            className="inline-flex min-h-9 items-center rounded-md px-2 text-xs font-semibold text-crit-fg transition-colors hover:bg-crit-bg cursor-pointer"
+                            className="mitra-press inline-flex min-h-10 items-center rounded-[var(--mitra-radius-pill)] px-2.5 text-xs font-bold text-[var(--mitra-brand)] hover:bg-[var(--mitra-brand-soft)] cursor-pointer"
                             aria-label={`Hapus ${stock.product_name} dari pengajuan`}
                           >
                             Reset
@@ -2000,7 +2025,7 @@ function OrderForm({
                           type="button"
                           onClick={() => setDirectQty(stock, currentOrderQty - 1)}
                           disabled={currentOrderQty <= 0}
-                          className="grid size-11 place-items-center rounded-lg border border-line bg-paper text-ink-900 transition-transform duration-150 hover:bg-ink-100 active:scale-95 disabled:opacity-35 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-700 cursor-pointer"
+                          className="mitra-press grid size-10 place-items-center rounded-[var(--mitra-radius-pill)] border border-[var(--mitra-line)] bg-[var(--mitra-bg-app)] text-[var(--mitra-ink)] hover:bg-[var(--mitra-brand-soft)] disabled:cursor-not-allowed disabled:opacity-35 cursor-pointer"
                           aria-label={`Kurangi jumlah ${stock.product_name}`}
                         >
                           <Minus className="size-4" aria-hidden="true" />
@@ -2024,18 +2049,18 @@ function OrderForm({
                             const parsed = digits ? Number(digits) : 0
                             setDirectQty(stock, parsed)
                           }}
-                          className={`h-11 w-16 sm:w-20 rounded-lg border text-center text-base font-bold tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2 ${
+                          className={`h-10 w-16 rounded-[var(--mitra-radius-input)] border text-center font-display text-base font-extrabold tabular-nums ${
                             isExceeded
-                              ? 'border-amber-400 bg-amber-50/70 text-amber-950 focus-visible:outline-amber-600'
+                              ? 'border-[var(--mitra-accent-orange)] bg-[var(--mitra-tint-butter)] text-[var(--mitra-status-warn-fg)]'
                               : selected
-                                ? 'border-ink-900 bg-surface text-ink-900 focus-visible:outline-ink-900'
-                                : 'border-line bg-surface text-muted focus-visible:outline-ink-700'
+                                ? 'border-[var(--mitra-brand)] bg-[var(--mitra-surface)] text-[var(--mitra-ink)]'
+                                : 'border-[var(--mitra-line)] bg-[var(--mitra-surface)] text-[var(--mitra-ink-muted)]'
                           }`}
                         />
                         <button
                           type="button"
                           onClick={() => setDirectQty(stock, currentOrderQty + 1)}
-                          className="grid size-11 place-items-center rounded-lg border border-line bg-paper text-ink-900 transition-transform duration-150 hover:bg-ink-100 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-700 cursor-pointer"
+                          className="mitra-press grid size-10 place-items-center rounded-[var(--mitra-radius-pill)] border border-[var(--mitra-line)] bg-[var(--mitra-bg-app)] text-[var(--mitra-ink)] hover:bg-[var(--mitra-brand-soft)] cursor-pointer"
                           aria-label={`Tambah jumlah ${stock.product_name}`}
                         >
                           <Plus className="size-4" aria-hidden="true" />
@@ -2044,11 +2069,8 @@ function OrderForm({
                     </div>
 
                     {selected && isExceeded && centralQty !== undefined ? (
-                      <div className="mt-3 flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-900">
-                        <AlertTriangle
-                          className="size-4 shrink-0 text-amber-600"
-                          aria-hidden="true"
-                        />
+                      <div className="mt-2.5 flex items-center gap-2 rounded-[var(--mitra-radius-input)] bg-[var(--mitra-tint-butter)] p-2.5 text-xs font-medium text-[var(--mitra-status-warn-fg)]">
+                        <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
                         <span>
                           Stok pusat tersedia {centralQty.toLocaleString('id-ID')}{' '}
                           {stock.product_unit}. Sisanya menunggu pasokan pabrik.
@@ -2061,11 +2083,16 @@ function OrderForm({
             </div>
           </div>
         ) : null}
+      </div>
 
-        {/* Footer Ringkas Pengajuan & Catatan */}
-        <div className="border-t border-line bg-surface p-4 sm:p-5">
+      {/* Bar Bawah: Sticky di Mobile, Panel Putih Rounded dengan Ringkasan + Catatan + Kirim */}
+      <div className="sticky bottom-[calc(5.25rem+env(safe-area-inset-bottom))] z-20 rounded-[var(--mitra-radius-card)] border border-[var(--mitra-line)] bg-[var(--mitra-surface)]/95 p-4 shadow-[var(--mitra-shadow-float)] backdrop-blur-md sm:p-5 lg:static lg:shadow-[var(--mitra-shadow-card)]">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <span className="font-display text-sm font-bold tabular-nums text-[var(--mitra-ink)]">
+            {orderItems.length} produk • {totalOrderQty.toLocaleString('id-ID')} pcs
+          </span>
           {orderItems.length > 0 ? (
-            <div className="mb-3 flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
               {orderItems.map((item) => {
                 const stock = stocksQuery.data?.find(
                   (entry) => entry.product_id === item.product_id,
@@ -2081,20 +2108,20 @@ function OrderForm({
                 return (
                   <div
                     key={item.product_id}
-                    className={`inline-flex items-center gap-2 rounded-lg border px-2.5 py-1 text-xs font-medium ${
+                    className={`inline-flex items-center gap-1.5 rounded-[var(--mitra-radius-pill)] px-2.5 py-1 text-[11px] font-semibold ${
                       itemExceeded
-                        ? 'border-amber-300 bg-amber-50 text-amber-950'
-                        : 'border-line bg-paper/70 text-ink-900'
+                        ? 'bg-[var(--mitra-tint-butter)] text-[var(--mitra-status-warn-fg)]'
+                        : 'bg-[var(--mitra-bg-app)] text-[var(--mitra-ink)] border border-[var(--mitra-line)]'
                     }`}
                   >
-                    <span>{stock?.product_name ?? 'Produk'}</span>
+                    <span className="max-w-[110px] truncate">{stock?.product_name ?? 'Produk'}</span>
                     <strong className="tabular-nums font-bold">
                       {item.qty || '0'} {stock?.product_unit ?? 'pcs'}
                     </strong>
                     <button
                       type="button"
                       onClick={() => onRemove(item.product_id)}
-                      className="ml-0.5 text-muted hover:text-crit-fg cursor-pointer"
+                      className="ml-0.5 text-[var(--mitra-ink-muted)] hover:text-[var(--mitra-brand)] cursor-pointer"
                       aria-label={`Hapus ${stock?.product_name ?? 'produk'} dari ringkasan`}
                     >
                       ×
@@ -2104,76 +2131,70 @@ function OrderForm({
               })}
             </div>
           ) : null}
+        </div>
 
-          {hasAnyExceeded ? (
-            <div className="mb-3 flex items-start gap-2.5 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
-              <AlertTriangle
-                className="size-4 shrink-0 text-amber-600 mt-0.5"
-                aria-hidden="true"
-              />
-              <div>
-                <p className="font-bold text-amber-900">
-                  Sebagian pesanan menjadi pre-order
-                </p>
-                <p className="mt-0.5 text-amber-800">
-                  Stok yang tersedia langsung dipesan. Sisanya ditunda sampai pasokan pabrik masuk, lalu diproses sesuai urutan pengajuan.
-                </p>
-              </div>
-            </div>
-          ) : null}
-
-          {hasInvalidQty ? (
-            <p role="alert" className="mb-3 text-xs font-semibold text-crit-fg">
-              Isi jumlah minimal 1 pcs untuk setiap barang yang dipilih.
-            </p>
-          ) : null}
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
+        {hasAnyExceeded ? (
+          <div className="mb-3 flex items-start gap-2.5 rounded-[var(--mitra-radius-input)] bg-[var(--mitra-tint-butter)] p-3 text-xs text-[var(--mitra-status-warn-fg)]">
+            <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
             <div>
-              <label
-                htmlFor="order-note"
-                className="block text-xs font-semibold text-ink-800"
-              >
-                Catatan untuk admin{' '}
-                <span className="font-normal text-muted">(opsional)</span>
-              </label>
-              <input
-                data-tour="restock-note-input"
-                id="order-note"
-                type="text"
-                value={note}
-                onChange={(event) => onNoteChange(event.target.value)}
-                placeholder="Contoh: dibutuhkan sebelum Jumat untuk akhir pekan"
-                className="mt-1.5 min-h-11 w-full rounded-lg border border-line bg-surface px-3 text-base text-ink-900 placeholder:text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-700 sm:text-sm"
-                maxLength={500}
-              />
+              <p className="font-bold">Sebagian pesanan menjadi pre-order</p>
+              <p className="mt-0.5 opacity-90">
+                Stok yang tersedia langsung dipesan. Sisanya ditunda sampai pasokan pabrik masuk, lalu diproses sesuai urutan pengajuan.
+              </p>
             </div>
-
-            <button
-              data-tour="submit-order-button"
-              type="button"
-              onClick={onSubmit}
-              disabled={
-                orderItems.length === 0 ||
-                hasInvalidQty ||
-                isSubmitting
-              }
-              className={`inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg px-5 py-2.5 text-sm font-semibold transition-colors active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 sm:w-auto ${
-                orderItems.length === 0 || hasInvalidQty
-                  ? 'border border-line bg-ink-100 text-muted cursor-not-allowed'
-                  : 'bg-emerald-600 text-white shadow-xs hover:bg-emerald-700 focus-visible:outline-emerald-600 cursor-pointer'
-              }`}
-            >
-              {isSubmitting ? (
-                <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-              ) : null}
-              <span className="tabular-nums">
-                {orderItems.length === 0
-                  ? 'Pilih produk dulu'
-                  : `Kirim Pengajuan · ${totalOrderQty.toLocaleString('id-ID')} pcs`}
-              </span>
-            </button>
           </div>
+        ) : null}
+
+        {hasInvalidQty ? (
+          <p role="alert" className="mb-3 text-xs font-bold text-[var(--mitra-brand-deep)]">
+            Isi jumlah minimal 1 pcs untuk setiap barang yang dipilih.
+          </p>
+        ) : null}
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
+          <div>
+            <label
+              htmlFor="order-note"
+              className="mitra-eyebrow block"
+            >
+              Catatan untuk admin{' '}
+              <span className="font-normal normal-case tracking-normal text-[var(--mitra-ink-muted)]">
+                (opsional)
+              </span>
+            </label>
+            <input
+              data-tour="restock-note-input"
+              id="order-note"
+              type="text"
+              value={note}
+              onChange={(event) => onNoteChange(event.target.value)}
+              placeholder="Contoh: dibutuhkan sebelum Jumat untuk akhir pekan"
+              className="mt-1.5 min-h-12 w-full rounded-[var(--mitra-radius-input)] border border-[var(--mitra-line)] bg-[var(--mitra-bg-app)]/50 px-4 text-base text-[var(--mitra-ink)] placeholder:text-[var(--mitra-ink-muted)] sm:text-sm"
+              maxLength={500}
+            />
+          </div>
+
+          <MitraButton
+            data-tour="submit-order-button"
+            variant="primary"
+            size="lg"
+            onClick={onSubmit}
+            disabled={
+              orderItems.length === 0 ||
+              hasInvalidQty ||
+              isSubmitting
+            }
+            className="w-full sm:w-auto"
+          >
+            {isSubmitting ? (
+              <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+            ) : null}
+            <span className="tabular-nums">
+              {orderItems.length === 0
+                ? 'Pilih produk dulu'
+                : `Kirim Pengajuan · ${totalOrderQty.toLocaleString('id-ID')} pcs`}
+            </span>
+          </MitraButton>
         </div>
       </div>
     </section>
