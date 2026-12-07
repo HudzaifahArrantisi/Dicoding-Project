@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 import {
   extractPartnerRegion,
+  formatRecallDateTimeLabel,
+  formatRecallPeriodLabel,
   formatRecallScheduleLabel,
   getUniquePartnerRegions,
   toWibDateKey,
@@ -29,5 +31,18 @@ describe('recall-helpers', () => {
     const dateKey = toWibDateKey('2026-12-07T10:00:00.000Z')
     expect(dateKey).toBe('2026-12-07')
     expect(formatRecallScheduleLabel(dateKey)).toContain('2026')
+  })
+
+  test('recall period and detail labels show the complete WIB date', () => {
+    const now = new Date('2026-12-07T12:00:00+07:00')
+    expect(formatRecallPeriodLabel('2026-12-07T10:00:00.000Z', now)).toBe(
+      'Hari ini, Senin, 7 Desember 2026',
+    )
+    expect(formatRecallPeriodLabel('2026-12-06T10:00:00.000Z', now)).toBe(
+      'Minggu, 6 Desember 2026',
+    )
+    expect(formatRecallDateTimeLabel('2026-12-07T10:00:00.000Z')).toContain(
+      'WIB',
+    )
   })
 })

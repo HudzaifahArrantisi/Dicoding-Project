@@ -1,6 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import type { AdminPartnerSummary } from "./admin-context";
-import { buildBranchComparisonFacts, extractPoNumbers } from "./on-demand-tools";
+import {
+  buildBranchComparisonFacts,
+  extractPoNumbers,
+  shouldRetrievePartnerRecallFacts,
+} from "./on-demand-tools";
 
 describe("on-demand assistant tools", () => {
   test("extractPoNumbers parses unique uppercase PO codes up to 5", () => {
@@ -8,6 +12,12 @@ describe("on-demand assistant tools", () => {
       "Tolong cek status po-20261201-001 dan PO-20261202-009 serta po-20261201-001",
     );
     expect(pos).toEqual(["PO-20261201-001", "PO-20261202-009"]);
+  });
+
+  test("shouldRetrievePartnerRecallFacts detects partner recall and analysis questions", () => {
+    expect(shouldRetrievePartnerRecallFacts("Analisis penarikan Hotel Teratai")).toBe(true);
+    expect(shouldRetrievePartnerRecallFacts("Barang tidak terjual di mitra")).toBe(true);
+    expect(shouldRetrievePartnerRecallFacts("Berapa stok gudang pusat?")).toBe(false);
   });
 
   test("buildBranchComparisonFacts returns side-by-side rows when comparing branches or regions", () => {

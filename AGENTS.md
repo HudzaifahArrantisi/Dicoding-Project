@@ -169,6 +169,16 @@ Before starting, ask the user when antislop applies: during the work, or after i
 ### Catatan Perubahan Harian (Daily Changelog)
 
 #### 2026-12-07
+- **Perapian Modal "Tarik stok mitra" Admin (`apps/web/src/routes/admin.tsx`)**:
+  - Mengubah struktur modal penarikan stok mitra menjadi tata letak `flex-col` dengan header dan footer *sticky* agar tombol aksi (`Batal`, `Tarik stok & jadwalkan`) tidak pernah terpotong saat scroll.
+  - Menghapus blok grid instruksi 3 langkah yang bertele-tele, menyeragamkan ukuran font (`text-sm`/`text-xs`), menambahkan ikon `Search` pada pencarian mitra, serta merapikan baris daftar mitra, produk, ringkasan estimasi kerugian, alasan, dan input konfirmasi.
+- **Perapian UI Halaman Penarikan Barang Admin (`apps/web/src/routes/admin.tsx`)**:
+  - Menyeragamkan ukuran dan hierarki 4 metrik ringkasan (`Total Kerugian`, `Total Unit Ditarik`, `Menunggu Penjemputan`, `Sudah Dijemput`) dengan sub-label jumlah penarikan/daerah.
+  - Menyederhanakan **Ringkasan per Periode** (kartu ringkas di mobile + tabel 6 kolom rapi di tablet/desktop tanpa scroll berlebih).
+  - Memperbarui kartu **Riwayat Penarikan** dengan tab status pill (`Semua`, `Menunggu`, `Dijemput`), filter daerah & tanggal plus tombol `Reset filter`, dan menampilkan badge status, daerah, jumlah produk, total unit (`pcs`), serta nilai kerugian (`Rp`) langsung pada setiap baris mitra.
+- **Detail Penarikan via Modal & RAG Riwayat per Mitra (`apps/web/src/routes/admin.tsx`, `apps/web/src/lib/recall-helpers.ts`, `apps/api/src/modules/assistant/on-demand-tools.ts`, `admin-prompt.ts`, `index.ts`)**:
+  - Daftar penarikan hanya menampilkan nama mitra dan tanggal pengajuan lengkap dalam WIB; alasan, status, rincian produk, nilai kerugian, serta waktu penjemputan ditampilkan pada modal detail.
+  - Chat AI Admin mengambil maksimal 20 penarikan terbaru langsung berdasarkan ID mitra yang cocok pada pertanyaan analisis, lalu memasukkannya sebagai fakta RAG per mitra tanpa mengklaimnya sebagai seluruh riwayat.
 - **Halaman Khusus Penarikan Stok & Detail Kerugian per Periode di Bawah Stok Cabang (`apps/web/src/routes/admin.tsx`)**:
   - Memisahkan fitur penarikan barang ke tab baru **`recalls` (`Penarikan`)** tepat di bawah **Stok cabang** pada `AdminSidebar` (desktop) dan `AdminFloatingNavbar` (mobile `grid-cols-10`), sehingga halaman **Stok cabang** kembali fokus ke Gudang Pusat & Stok cabang mitra.
   - Menambahkan tabel **Detail Kerugian per Periode Penarikan** (per bulan: jumlah penarikan, jumlah mitra, total unit ditarik, kerugian menunggu, kerugian sudah dijemput, dan total kerugian Rp) di halaman **Penarikan**.

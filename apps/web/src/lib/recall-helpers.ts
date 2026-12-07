@@ -59,10 +59,45 @@ const wibDateLabelFormatter = new Intl.DateTimeFormat('id-ID', {
   year: 'numeric',
 })
 
+const wibFullDateLabelFormatter = new Intl.DateTimeFormat('id-ID', {
+  timeZone: 'Asia/Jakarta',
+  weekday: 'long',
+  day: 'numeric',
+  month: 'long',
+  year: 'numeric',
+})
+
+const wibDateTimeLabelFormatter = new Intl.DateTimeFormat('id-ID', {
+  timeZone: 'Asia/Jakarta',
+  weekday: 'long',
+  day: 'numeric',
+  month: 'long',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+})
+
 export function toWibDateKey(isoDate: string): string {
   const date = new Date(isoDate)
   if (Number.isNaN(date.getTime())) return ''
   return wibDateKeyFormatter.format(date)
+}
+
+export function formatRecallPeriodLabel(isoDate: string, now = new Date()): string {
+  const date = new Date(isoDate)
+  if (Number.isNaN(date.getTime())) return isoDate
+
+  const dateLabel = wibFullDateLabelFormatter.format(date)
+  return toWibDateKey(isoDate) === toWibDateKey(now.toISOString())
+    ? `Hari ini, ${dateLabel}`
+    : dateLabel
+}
+
+export function formatRecallDateTimeLabel(isoDate: string): string {
+  const date = new Date(isoDate)
+  if (Number.isNaN(date.getTime())) return isoDate
+  return `${wibDateTimeLabelFormatter.format(date)} WIB`
 }
 
 export function formatRecallScheduleLabel(isoOrDateKey: string): string {

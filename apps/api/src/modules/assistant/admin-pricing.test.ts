@@ -184,6 +184,72 @@ test("prompt admin menyertakan omset hari ini, jumlah log, dan log terbaru mitra
   expect(prompt).toContain('"matched_partners":[{"name":"kopken cijeruk"');
 });
 
+test("prompt RAG mengambil riwayat penarikan hanya untuk mitra yang disebut", () => {
+  const withPartner: AdminContext = {
+    ...context,
+    partners_overview: [
+      {
+        partner_id: "partner-teratai",
+        partner_name: "Hotel Teratai Malang",
+        partner_type: "hotel",
+        city: "Malang",
+        province: "Jawa Timur",
+        stocks: [],
+      },
+    ],
+  };
+  const prompt = buildAdminRagPrompt({
+    context: withPartner,
+    model: { available: false, predictions: [] },
+    knowledgeExcerpts: [],
+    userMessage: "Analisis penarikan Hotel Teratai Malang",
+    partnerRecallDetails: [
+      {
+        id: "recall-teratai",
+        partner_id: "partner-teratai",
+        partner_name: "Hotel Teratai Malang",
+        status: "completed",
+        reason: "Barang tidak terjual",
+        created_at: "2026-12-07T10:00:00.000Z",
+        completed_at: "2026-12-07T12:00:00.000Z",
+        total_qty: 3,
+        total_loss_rp: 82_500,
+        items: [
+          {
+            product_name: "Seblak Jadul Instan",
+            quantity: 3,
+            loss_rp: 82_500,
+          },
+        ],
+      },
+      {
+        id: "recall-other",
+        partner_id: "partner-other",
+        partner_name: "Hotel Lain",
+        status: "pending",
+        reason: "Catatan khusus mitra lain",
+        created_at: "2026-12-06T10:00:00.000Z",
+        completed_at: null,
+        total_qty: 9,
+        total_loss_rp: 225_000,
+        items: [
+          {
+            product_name: "Basreng Daun Jeruk",
+            quantity: 9,
+            loss_rp: 225_000,
+          },
+        ],
+      },
+    ],
+  });
+
+  expect(prompt).toContain('"stock_recalls":{"history_scope":"Maksimal 20 penarikan terbaru untuk mitra ini"');
+  expect(prompt).toContain('"created_at_wib":"2026-12-07 17:00:00 WIB"');
+  expect(prompt).toContain('"total_loss_rp":82500');
+  expect(prompt).not.toContain("Hotel Lain");
+  expect(prompt).not.toContain("Catatan khusus mitra lain");
+});
+
 test("prompt admin menyertakan FAKTA_ARSIP_BULANAN dari daisuki.pkl/KV untuk perbandingan Oktober dan November", () => {
   const octNov = [
     {

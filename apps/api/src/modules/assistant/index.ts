@@ -21,7 +21,13 @@ import { exactStockLogReply, historicalComparisonReply, historicalPartnerDayRepl
 import { loadPartnerDailyFacts, loadPublishedAnalysisArchive } from "./archived-analysis";
 import { approvedModelContextReply, composeKnowledgeReply, knowledgeIntent, loadCompanyKnowledge, selectPublicRagMemory } from "./company-knowledge";
 import { isAssistantIdentityQuestion } from "./identity";
-import { buildBranchComparisonFacts, extractPoNumbers, lookupOrdersByPoNumbers } from "./on-demand-tools";
+import {
+  buildBranchComparisonFacts,
+  extractPoNumbers,
+  lookupOrdersByPoNumbers,
+  lookupPartnerStockRecalls,
+  shouldRetrievePartnerRecallFacts,
+} from "./on-demand-tools";
 import {
   AI_UNAVAILABLE_REPLY,
   checkLlmHealth,
@@ -834,12 +840,17 @@ export const assistantModule = new Elysia({ prefix: "/assistant" })
     const exactLogRequest = parseExactLogRequest(effectiveMessage, new Date(), knownPartners);
     const adminPoNumbers = extractPoNumbers(effectiveMessage);
     const branchComparison = buildBranchComparisonFacts(effectiveMessage, context.partners_overview);
-    const [historicalDays, dateRangeSummary, exactLogs, partnerRecentLogs, adminPoDetails] = await Promise.all([
+    const shouldLoadPartnerRecalls =
+      matchedPartnerIds.length > 0 && shouldRetrievePartnerRecallFacts(effectiveMessage);
+    const [historicalDays, dateRangeSummary, exactLogs, partnerRecentLogs, adminPoDetails, partnerRecallDetails] = await Promise.all([
       exactLogRequest ? Promise.resolve([]) : loadHistoricalConsumption(effectiveMessage),
       exactLogRequest ? Promise.resolve(null) : loadDateRangeConsumption(effectiveMessage),
       exactLogRequest ? loadExactStockLogs(exactLogRequest) : Promise.resolve(null),
       loadPartnerRecentLogs(matchedPartnerIds, 25),
       lookupOrdersByPoNumbers(adminPoNumbers),
+      shouldLoadPartnerRecalls
+        ? lookupPartnerStockRecalls(matchedPartnerIds)
+        : Promise.resolve(undefined),
     ]);
 
     // 2. Machine Learning model daisuki.pkl
@@ -914,6 +925,7 @@ export const assistantModule = new Elysia({ prefix: "/assistant" })
       userMessage: effectiveMessage,
       poLookupDetails: adminPoDetails,
       branchComparison,
+      partnerRecallDetails,
       memory: {
         summary: memory?.summary ?? "",
         recent: adminRecentContext,

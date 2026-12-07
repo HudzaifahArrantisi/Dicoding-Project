@@ -1,7 +1,7 @@
 import { and, desc, eq, inArray } from "drizzle-orm";
-import { retailPriceForProduct } from "@daisuki/shared";
+import { calculateRecallLoss, retailPriceForProduct } from "@daisuki/shared";
 import { db } from "../../db/client";
-import { orderItems, orders, partners, products } from "../../db/schema";
+import { orderItems, orders, partners, products, stockRecalls } from "../../db/schema";
 import { retryTransientRead } from "../../lib/db-retry";
 import type { AdminPartnerSummary } from "./admin-context";
 import { OFFICIAL_PRODUCTS } from "./official-products";
@@ -23,6 +23,77 @@ export interface PoLookupDetail {
     qty_requested: number;
     qty_approved: number | null;
   }>;
+}
+
+export interface PartnerStockRecallFact {
+  id: string;
+  partner_id: string;
+  partner_name: string;
+  status: "pending" | "completed";
+  reason: string;
+  created_at: string;
+  completed_at: string | null;
+  total_qty: number;
+  total_loss_rp: number;
+  items: Array<{ product_name: string; quantity: number; loss_rp: number }>;
+}
+
+const PARTNER_RECALL_HISTORY_LIMIT = 20;
+const PARTNER_RECALL_QUERY_PATTERN =
+  /\b(?:penarik(?:an)?(?:nya)?|ditarik(?:nya)?|penjemput(?:an)?|tidak\s+terjual|tidak\s+laku|kerugian|analisis|evaluasi)\b/i;
+
+export function shouldRetrievePartnerRecallFacts(query: string): boolean {
+  return PARTNER_RECALL_QUERY_PATTERN.test(query);
+}
+
+export async function lookupPartnerStockRecalls(
+  partnerIds: string[],
+): Promise<PartnerStockRecallFact[]> {
+  const uniquePartnerIds = Array.from(new Set(partnerIds)).slice(0, 6);
+  const partnerRecallGroups = await Promise.all(
+    uniquePartnerIds.map((partnerId) =>
+      retryTransientRead(async () => {
+        const rows = await db
+          .select({
+            id: stockRecalls.id,
+            partner_id: stockRecalls.partner_id,
+            partner_name: partners.name,
+            status: stockRecalls.status,
+            reason: stockRecalls.reason,
+            items: stockRecalls.items,
+            created_at: stockRecalls.created_at,
+            completed_at: stockRecalls.completed_at,
+          })
+          .from(stockRecalls)
+          .innerJoin(partners, eq(stockRecalls.partner_id, partners.id))
+          .where(eq(stockRecalls.partner_id, partnerId))
+          .orderBy(desc(stockRecalls.created_at))
+          .limit(PARTNER_RECALL_HISTORY_LIMIT);
+
+        return rows.map((row): PartnerStockRecallFact => {
+          const loss = calculateRecallLoss(row.items);
+          return {
+            id: row.id,
+            partner_id: row.partner_id,
+            partner_name: row.partner_name,
+            status: row.status,
+            reason: row.reason,
+            created_at: row.created_at.toISOString(),
+            completed_at: row.completed_at?.toISOString() ?? null,
+            total_qty: loss.total_qty,
+            total_loss_rp: loss.total_loss_rp,
+            items: loss.items.map(({ product_name, quantity, loss_rp }) => ({
+              product_name,
+              quantity,
+              loss_rp,
+            })),
+          };
+        });
+      }),
+    ),
+  );
+
+  return partnerRecallGroups.flat();
 }
 
 export interface BranchComparisonRow {
