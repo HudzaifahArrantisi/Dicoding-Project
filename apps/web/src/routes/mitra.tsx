@@ -2093,8 +2093,8 @@ function OrderForm({
         ) : null}
       </div>
 
-      {/* Bar Bawah: Sticky di Mobile, Panel Putih Rounded dengan Ringkasan + Catatan + Kirim */}
-      <div className="sticky bottom-[calc(5.25rem+env(safe-area-inset-bottom))] z-20 rounded-[var(--mitra-radius-card)] border border-[var(--mitra-line)] bg-[var(--mitra-surface)]/95 p-4 shadow-[var(--mitra-shadow-float)] backdrop-blur-md sm:p-5 lg:static lg:shadow-[var(--mitra-shadow-card)]">
+      {/* Ringkasan pesanan, catatan, dan kirim mengikuti alur halaman */}
+      <div className="mt-4 rounded-[var(--mitra-radius-card)] border border-[var(--mitra-line)] bg-[var(--mitra-surface)] p-4 sm:mt-5 sm:p-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <span className="font-display text-sm font-bold tabular-nums text-[var(--mitra-ink)]">
             {orderItems.length} produk • {totalOrderQty.toLocaleString('id-ID')} pcs

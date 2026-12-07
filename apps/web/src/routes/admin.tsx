@@ -16,6 +16,12 @@ import {
   type UseQueryResult,
 } from '@tanstack/react-query'
 import { calculateRecallLoss, getStockStatus, retailPriceForProduct, type OrderStatus, type StockStatus } from '@daisuki/shared'
+import {
+  extractPartnerRegion,
+  formatRecallScheduleLabel,
+  getUniquePartnerRegions,
+  toWibDateKey,
+} from '@/lib/recall-helpers'
 import { Dialog } from 'radix-ui'
 import {
   AlertOctagon,
@@ -187,6 +193,7 @@ interface Metrics {
 
 type AdminTab =
   | 'stocks'
+  | 'recalls'
   | 'orders'
   | 'shipments'
   | 'partners'
@@ -207,6 +214,7 @@ const adminNavTabs: Array<{
   Icon: typeof Boxes
 }> = [
   { id: 'stocks', label: 'Stok cabang', shortLabel: 'Stok', Icon: Boxes },
+  { id: 'recalls', label: 'Penarikan stok', shortLabel: 'Tarik', Icon: RotateCcw },
   { id: 'orders', label: 'Persetujuan pesanan', shortLabel: 'Pesanan', Icon: ClipboardCheck },
   { id: 'shipments', label: 'Log pengiriman', shortLabel: 'Kirim', Icon: Truck },
   { id: 'data-science', label: 'Log & Data', shortLabel: 'Log', Icon: Database },
@@ -3535,8 +3543,9 @@ function AdminDashboard() {
             </section>
           ) : null}
 
-          {tab === 'stocks' ? (
+          {tab === 'stocks' || tab === 'recalls' ? (
             <StockPanel
+              mode={tab === 'recalls' ? 'recalls' : 'stocks'}
               query={stocks}
               centralProductsQuery={centralProducts}
               rows={filteredStocks}
@@ -4002,13 +4011,13 @@ function AdminFloatingNavbar({
               '--hover-index': hoveredNavIndex ?? (activeNavIndex !== -1 ? activeNavIndex : 0),
             } as React.CSSProperties
           }
-          className="relative grid min-w-[450px] w-full grid-cols-9 items-center p-1.5"
+          className="relative grid min-w-[500px] w-full grid-cols-10 items-center p-1.5"
           aria-label="Menu navigasi admin"
         >
           {/* Liquid Glass Gliding Hover Pill */}
           <div
             aria-hidden="true"
-            className={`liquid-pill-hover-x pointer-events-none absolute inset-y-1.5 left-1.5 z-0 w-[calc((100%-12px)/9)] rounded-full border border-white/90 bg-surface/80 shadow-[0_4px_16px_rgba(15,23,42,0.08),inset_0_1px_1px_rgba(255,255,255,0.95)] backdrop-blur-md ${
+            className={`liquid-pill-hover-x pointer-events-none absolute inset-y-1.5 left-1.5 z-0 w-[calc((100%-12px)/10)] rounded-full border border-white/90 bg-surface/80 shadow-[0_4px_16px_rgba(15,23,42,0.08),inset_0_1px_1px_rgba(255,255,255,0.95)] backdrop-blur-md ${
               hoveredNavIndex !== null && hoveredNavIndex !== activeNavIndex
                 ? 'opacity-100 scale-100'
                 : 'pointer-events-none opacity-0 scale-95'
@@ -4019,7 +4028,7 @@ function AdminFloatingNavbar({
           {activeNavIndex !== -1 ? (
             <div
               aria-hidden="true"
-              className="liquid-pill-active-x pointer-events-none absolute inset-y-1.5 left-1.5 z-0 w-[calc((100%-12px)/9)] rounded-full bg-gradient-to-b from-ink-900 via-ink-900 to-ink-950 shadow-[0_8px_20px_rgba(15,23,42,0.32),inset_0_1px_1px_rgba(255,255,255,0.35)]"
+              className="liquid-pill-active-x pointer-events-none absolute inset-y-1.5 left-1.5 z-0 w-[calc((100%-12px)/10)] rounded-full bg-gradient-to-b from-ink-900 via-ink-900 to-ink-950 shadow-[0_8px_20px_rgba(15,23,42,0.32),inset_0_1px_1px_rgba(255,255,255,0.35)]"
             >
               {/* Glossy Liquid Specular Sheen */}
               <div className="pointer-events-none absolute inset-x-1.5 top-0.5 h-2 rounded-t-full bg-gradient-to-b from-white/25 to-transparent" />
@@ -4149,12 +4158,13 @@ function AdminSidebar({
   const [hoveredAnalysisIndex, setHoveredAnalysisIndex] = useState<number | null>(null)
 
   const operationalNavItems: Array<{
-    id: 'stocks' | 'orders' | 'shipments'
+    id: 'stocks' | 'recalls' | 'orders' | 'shipments'
     label: string
     Icon: LucideIcon
     badges?: ReadonlyArray<AdminOrderStatusBadge>
   }> = [
     { id: 'stocks', label: 'Stok cabang', Icon: Boxes },
+    { id: 'recalls', label: 'Penarikan', Icon: RotateCcw },
     {
       id: 'orders',
       label: 'Persetujuan',
@@ -5064,6 +5074,7 @@ function PartnerManagementPanel() {
 }
 
 function StockPanel({
+  mode = 'stocks',
   query,
   centralProductsQuery,
   rows,
@@ -5076,6 +5087,7 @@ function StockPanel({
   onPartner,
   onStatus,
 }: {
+  mode?: 'stocks' | 'recalls'
   query: UseQueryResult<StockItem[]>
   centralProductsQuery: UseQueryResult<Product[]>
   rows: StockItem[]
@@ -5092,12 +5104,19 @@ function StockPanel({
   const queryClient = useQueryClient()
   const [selectedPartnerId, setSelectedPartnerId] = useState<string | null>(null)
   const [recallModalOpen, setRecallModalOpen] = useState(false)
-  const [recallPartnerId, setRecallPartnerId] = useState<string>('')
+  const [recallSelectedPartnerIds, setRecallSelectedPartnerIds] = useState<string[]>([])
+  const [recallModalRegion, setRecallModalRegion] = useState<string>('semua')
+  const [recallModalSearch, setRecallModalSearch] = useState<string>('')
   const [selectedRecallProductIds, setSelectedRecallProductIds] = useState<string[]>([])
   const [recallReason, setRecallReason] = useState('')
   const [confirmPartnerName, setConfirmPartnerName] = useState('')
+  const [recallStatusFilter, setRecallStatusFilter] = useState<'semua' | 'pending' | 'completed'>('semua')
+  const [recallRegionFilter, setRecallRegionFilter] = useState<string>('semua')
+  const [recallScheduleFilter, setRecallScheduleFilter] = useState<string>('semua')
   const recalls = useQuery<StockRecall[]>({ queryKey: ['admin-stock-recalls'], queryFn: getStockRecalls })
-  const pendingRecalls = (recalls.data ?? []).filter((recall) => recall.status === 'pending')
+  const allRecalls = recalls.data ?? []
+  const pendingRecalls = allRecalls.filter((recall) => recall.status === 'pending')
+  const completedRecalls = allRecalls.filter((recall) => recall.status === 'completed')
 
   const allPartnerStockGroups = useMemo<PartnerStockGroup[]>(() => {
     const map = new Map<string, PartnerStockGroup>()
@@ -5147,12 +5166,59 @@ function StockPanel({
     [allPartnerStockGroups, pendingProductIdsByPartner],
   )
 
-  const recallTarget = useMemo(
-    () =>
-      allPartnerStockGroups.find((group) => group.partner_id === recallPartnerId) ??
-      null,
-    [allPartnerStockGroups, recallPartnerId],
+  const recallModalRegions = useMemo(
+    () => getUniquePartnerRegions(recallablePartners.map((group) => group.partner_name)),
+    [recallablePartners],
   )
+
+  const filteredModalPartners = useMemo(() => {
+    const q = recallModalSearch.trim().toLowerCase()
+    return recallablePartners.filter((group) => {
+      const regionMatch =
+        recallModalRegion === 'semua' ||
+        extractPartnerRegion(group.partner_name) === recallModalRegion
+      const searchMatch =
+        !q || group.partner_name.toLowerCase().includes(q)
+      return regionMatch && searchMatch
+    })
+  }, [recallablePartners, recallModalRegion, recallModalSearch])
+
+  const recallSelectedPartners = useMemo(
+    () =>
+      recallablePartners.filter((group) =>
+        recallSelectedPartnerIds.includes(group.partner_id),
+      ),
+    [recallablePartners, recallSelectedPartnerIds],
+  )
+
+  const recallTarget = recallSelectedPartners.length === 1 ? recallSelectedPartners[0] : null
+
+  const recallModalProductCatalog = useMemo(() => {
+    const map = new Map<
+      string,
+      { product_id: string; product_name: string; total_qty: number; is_pending_some: boolean }
+    >()
+    for (const group of recallSelectedPartners) {
+      const pendingIds = pendingProductIdsByPartner.get(group.partner_id)
+      for (const item of group.items) {
+        const isPending = Boolean(pendingIds?.has(item.product_id))
+        const eligibleQty = item.current_qty > 0 && !isPending ? item.current_qty : 0
+        const existing = map.get(item.product_id)
+        if (!existing) {
+          map.set(item.product_id, {
+            product_id: item.product_id,
+            product_name: item.product_name,
+            total_qty: eligibleQty,
+            is_pending_some: isPending,
+          })
+        } else {
+          existing.total_qty += eligibleQty
+          if (isPending) existing.is_pending_some = true
+        }
+      }
+    }
+    return Array.from(map.values())
+  }, [pendingProductIdsByPartner, recallSelectedPartners])
 
   const recallTargetPendingIds = useMemo(
     () =>
@@ -5162,17 +5228,26 @@ function StockPanel({
     [pendingProductIdsByPartner, recallTarget],
   )
 
-  const recallTargetEligibleItems = useMemo(
+  const recallModalEligibleProductIds = useMemo(
     () =>
-      (recallTarget?.items ?? []).filter(
-        (item) => item.current_qty > 0 && !recallTargetPendingIds.has(item.product_id),
-      ),
-    [recallTarget, recallTargetPendingIds],
+      recallModalProductCatalog
+        .filter((item) => item.total_qty > 0)
+        .map((item) => item.product_id),
+    [recallModalProductCatalog],
   )
+
+  const recallConfirmPhrase = useMemo(() => {
+    if (recallSelectedPartners.length === 0) return ''
+    if (recallSelectedPartners.length === 1) {
+      return recallSelectedPartners[0].partner_name
+    }
+    return `TARIK ${recallSelectedPartners.length} MITRA`
+  }, [recallSelectedPartners])
 
   const openRecallModal = (targetPartnerId?: string) => {
     const fallbackPartnerId =
       targetPartnerId ?? recallablePartners.at(0)?.partner_id ?? ''
+    const initialIds = fallbackPartnerId ? [fallbackPartnerId] : []
     const group =
       allPartnerStockGroups.find((g) => g.partner_id === fallbackPartnerId) ?? null
     const pendingIds = group
@@ -5181,47 +5256,61 @@ function StockPanel({
     const defaultSelected = (group?.items ?? [])
       .filter((item) => item.current_qty > 0 && !pendingIds?.has(item.product_id))
       .map((item) => item.product_id)
-    setRecallPartnerId(fallbackPartnerId)
+    setRecallModalRegion('semua')
+    setRecallModalSearch('')
+    setRecallSelectedPartnerIds(initialIds)
     setSelectedRecallProductIds(defaultSelected)
     setRecallReason('')
     setConfirmPartnerName('')
     setRecallModalOpen(true)
   }
 
-  const handleRecallPartnerChange = (nextPartnerId: string) => {
-    setRecallPartnerId(nextPartnerId)
-    setConfirmPartnerName('')
-    const group =
-      allPartnerStockGroups.find((g) => g.partner_id === nextPartnerId) ?? null
-    const pendingIds = group
-      ? pendingProductIdsByPartner.get(group.partner_id)
-      : undefined
-    setSelectedRecallProductIds(
-      (group?.items ?? [])
-        .filter((item) => item.current_qty > 0 && !pendingIds?.has(item.product_id))
-        .map((item) => item.product_id),
-    )
+  const syncProductSelectionForPartners = (nextPartnerIds: string[]) => {
+    const idSet = new Set<string>()
+    for (const pid of nextPartnerIds) {
+      const group = recallablePartners.find((g) => g.partner_id === pid)
+      const pendingIds = pendingProductIdsByPartner.get(pid)
+      for (const item of group?.items ?? []) {
+        if (item.current_qty > 0 && !pendingIds?.has(item.product_id)) {
+          idSet.add(item.product_id)
+        }
+      }
+    }
+    setSelectedRecallProductIds(Array.from(idSet))
   }
 
   const createRecall = useMutation({
-    mutationFn: () => {
-      const target = recallTarget!
-      const selectedItems = target.items.filter((item) =>
-        selectedRecallProductIds.includes(item.product_id),
-      )
-      return createStockRecall(
-        target.partner_id,
-        recallReason.trim(),
-        selectedItems.map((item) => ({
-          product_id: item.product_id,
-          current_qty: item.current_qty,
-        })),
-        selectedItems.map((item) => item.product_id),
-      )
+    mutationFn: async () => {
+      let partnerCount = 0
+      let totalQty = 0
+      let totalCategories = 0
+      for (const group of recallSelectedPartners) {
+        const pendingIds = pendingProductIdsByPartner.get(group.partner_id)
+        const selectedItems = group.items.filter(
+          (item) =>
+            item.current_qty > 0 &&
+            !pendingIds?.has(item.product_id) &&
+            selectedRecallProductIds.includes(item.product_id),
+        )
+        if (selectedItems.length === 0) continue
+        const res = await createStockRecall(
+          group.partner_id,
+          recallReason.trim(),
+          selectedItems.map((item) => ({
+            product_id: item.product_id,
+            current_qty: item.current_qty,
+          })),
+          selectedItems.map((item) => item.product_id),
+        )
+        partnerCount += 1
+        totalQty += res.total
+        totalCategories += res.count ?? selectedItems.length
+      }
+      return { partnerCount, totalQty, totalCategories }
     },
     onSuccess: async (result) => {
       setRecallModalOpen(false)
-      setRecallPartnerId('')
+      setRecallSelectedPartnerIds([])
       setSelectedRecallProductIds([])
       setRecallReason('')
       setConfirmPartnerName('')
@@ -5231,11 +5320,12 @@ function StockPanel({
         queryClient.invalidateQueries({ queryKey: ['admin-metrics'] }),
       ])
       toast.success(
-        `${result.total.toLocaleString('id-ID')} pcs (${result.count ?? 0} kategori) ditarik ke 0 pcs. Peringatan penjemputan telah dikirim ke mitra.`,
+        `${result.totalQty.toLocaleString('id-ID')} pcs dari ${result.partnerCount} mitra (${result.totalCategories} item) ditarik ke 0 pcs. Jadwal penjemputan telah dikirim.`,
       )
     },
     onError: (error) => {
       void queryClient.invalidateQueries({ queryKey: ['admin-stocks'] })
+      void queryClient.invalidateQueries({ queryKey: ['admin-stock-recalls'] })
       toast.error(getErrorMessage(error))
     },
   })
@@ -5455,6 +5545,7 @@ function StockPanel({
 
   return (
     <div className="dashboard-panel-enter space-y-6">
+      {mode === 'stocks' ? (
       <section
         className="dashboard-surface p-4 sm:p-5"
         aria-labelledby="central-stock-admin-title"
@@ -5702,104 +5793,369 @@ function StockPanel({
         </div>
 
       </section>
+      ) : null}
 
-      {pendingRecalls.length > 0 ? (
-        <section className="dashboard-surface overflow-hidden border-warn/40" aria-labelledby="pending-recalls-title">
-          <div className="border-b border-line bg-warn-bg/35 p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <span className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-warn/30 bg-surface text-warn-fg">
-                  <Truck className="size-4" aria-hidden="true" />
-                </span>
-                <div>
-                  <h2 id="pending-recalls-title" className="font-display text-base font-semibold text-ink-950 sm:text-lg">
-                    Penarikan Barang · Menunggu Penjemputan
-                  </h2>
-                  <p className="text-xs text-muted">
-                    Stok cabang telah dinolkan (gudang pusat tidak bertambah). Klik selesai setelah barang fisik diambil dari lokasi mitra.
-                  </p>
-                </div>
+      {mode === 'recalls' ? (() => {
+        const recallRegions = getUniquePartnerRegions(allRecalls.map((r) => r.partner_name))
+        const scheduleBuckets = new Map<
+          string,
+          { dateKey: string; label: string; partners: string[]; totalQty: number; totalLossRp: number }
+        >()
+        const periodBuckets = new Map<
+          string,
+          { monthKey: string; label: string; partners: Set<string>; recallCount: number; totalQty: number; totalLossRp: number; pendingLossRp: number; completedLossRp: number }
+        >()
+        let totalAllQty = 0
+        let totalAllLossRp = 0
+        let pendingLossRp = 0
+        let completedLossRp = 0
+
+        for (const recall of allRecalls) {
+          const loss = calculateRecallLoss(recall.items)
+          totalAllQty += loss.total_qty
+          totalAllLossRp += loss.total_loss_rp
+          if (recall.status === 'pending') pendingLossRp += loss.total_loss_rp
+          else completedLossRp += loss.total_loss_rp
+
+          const dateKey = toWibDateKey(recall.created_at)
+          if (dateKey) {
+            const existing = scheduleBuckets.get(dateKey)
+            if (!existing) {
+              scheduleBuckets.set(dateKey, {
+                dateKey,
+                label: formatRecallScheduleLabel(dateKey),
+                partners: [recall.partner_name],
+                totalQty: loss.total_qty,
+                totalLossRp: loss.total_loss_rp,
+              })
+            } else {
+              if (!existing.partners.includes(recall.partner_name)) {
+                existing.partners.push(recall.partner_name)
+              }
+              existing.totalQty += loss.total_qty
+              existing.totalLossRp += loss.total_loss_rp
+            }
+
+            const monthKey = dateKey.slice(0, 7)
+            const monthLabel = new Intl.DateTimeFormat('id-ID', {
+              month: 'long',
+              year: 'numeric',
+              timeZone: 'Asia/Jakarta',
+            }).format(new Date(`${monthKey}-01T00:00:00+07:00`))
+            const periodExisting = periodBuckets.get(monthKey)
+            if (!periodExisting) {
+              periodBuckets.set(monthKey, {
+                monthKey,
+                label: monthLabel,
+                partners: new Set([recall.partner_name]),
+                recallCount: 1,
+                totalQty: loss.total_qty,
+                totalLossRp: loss.total_loss_rp,
+                pendingLossRp: recall.status === 'pending' ? loss.total_loss_rp : 0,
+                completedLossRp: recall.status === 'completed' ? loss.total_loss_rp : 0,
+              })
+            } else {
+              periodExisting.partners.add(recall.partner_name)
+              periodExisting.recallCount += 1
+              periodExisting.totalQty += loss.total_qty
+              periodExisting.totalLossRp += loss.total_loss_rp
+              if (recall.status === 'pending') periodExisting.pendingLossRp += loss.total_loss_rp
+              else periodExisting.completedLossRp += loss.total_loss_rp
+            }
+          }
+        }
+
+        const scheduleList = Array.from(scheduleBuckets.values()).sort((a, b) =>
+          b.dateKey.localeCompare(a.dateKey),
+        )
+        const periodList = Array.from(periodBuckets.values()).sort((a, b) =>
+          b.monthKey.localeCompare(a.monthKey),
+        )
+
+        const filteredRecalls = allRecalls.filter((recall) => {
+          if (recallStatusFilter !== 'semua' && recall.status !== recallStatusFilter) return false
+          if (
+            recallRegionFilter !== 'semua' &&
+            extractPartnerRegion(recall.partner_name) !== recallRegionFilter
+          ) {
+            return false
+          }
+          if (recallScheduleFilter !== 'semua' && toWibDateKey(recall.created_at) !== recallScheduleFilter) {
+            return false
+          }
+          return true
+        })
+
+        const activeScheduleInfo =
+          recallScheduleFilter !== 'semua'
+            ? scheduleBuckets.get(recallScheduleFilter) ?? null
+            : scheduleList[0] ?? null
+
+        return (
+          <div className="space-y-6">
+            {/* Header Halaman Bersih */}
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <h2 id="pending-recalls-title" className="font-display text-xl font-semibold text-ink-950 sm:text-2xl">
+                  Penarikan Barang
+                </h2>
+                <p className="mt-0.5 text-sm text-muted">
+                  Pantau estimasi kerugian penarikan stok per periode, daerah, dan jadwal penjemputan.
+                </p>
               </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center rounded-full border border-warn/30 bg-surface px-2.5 py-1 text-xs font-semibold text-warn-fg tabular-nums">
-                  {pendingRecalls.length} cabang menunggu
-                </span>
-                <span className="inline-flex items-center rounded-full border border-crit/30 bg-crit-bg/70 px-2.5 py-1 text-xs font-semibold text-crit-fg tabular-nums">
-                  Total Kerugian {formatRupiah(
-                    pendingRecalls.reduce(
-                      (sum, recall) => sum + calculateRecallLoss(recall.items).total_loss_rp,
-                      0,
-                    ),
-                  )}
-                </span>
-              </div>
+              <button
+                type="button"
+                onClick={() => openRecallModal()}
+                disabled={recallablePartners.length === 0}
+                className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-lg bg-crit px-4 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-crit-fg disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-crit cursor-pointer"
+              >
+                <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
+                <span>Tarik stok mitra</span>
+              </button>
             </div>
-          </div>
-          <div className="divide-y divide-line">
-            {pendingRecalls.map((recall) => {
-              const activeItems = recall.items.filter((item) => item.quantity > 0)
-              const lossSummary = calculateRecallLoss(activeItems)
-              const totalQty = lossSummary.total_qty
-              return (
-                <div key={recall.id} className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="min-w-0 flex-1 space-y-2">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <p className="font-display text-sm font-bold text-ink-950">{recall.partner_name}</p>
-                      <span className="inline-flex items-center rounded-full border border-warn/30 bg-warn-bg/60 px-2 py-0.5 text-[11px] font-semibold text-warn-fg tabular-nums">
-                        Total {totalQty.toLocaleString('id-ID')} pcs
+
+            {/* 1 Bar Ringkasan Metrik Terpadu (Tanpa Kartu Warna Bertumpuk) */}
+            <section aria-label="Ringkasan kerugian penarikan" className="dashboard-surface grid grid-cols-2 divide-y divide-line sm:grid-cols-4 sm:divide-x sm:divide-y-0">
+              <div className="p-4">
+                <p className="text-xs font-medium text-muted">Total Kerugian</p>
+                <p className="mt-1 font-display text-lg font-bold text-crit-fg tabular-nums">
+                  {formatRupiah(totalAllLossRp)}
+                </p>
+              </div>
+              <div className="p-4">
+                <p className="text-xs font-medium text-muted">Unit Ditarik</p>
+                <p className="mt-1 font-display text-lg font-bold text-ink-950 tabular-nums">
+                  {totalAllQty.toLocaleString('id-ID')} pcs
+                </p>
+              </div>
+              <div className="p-4">
+                <p className="text-xs font-medium text-muted">Menunggu Penjemputan</p>
+                <p className="mt-1 font-display text-sm font-semibold text-ink-950 tabular-nums">
+                  {pendingRecalls.length} cabang · {formatRupiah(pendingLossRp)}
+                </p>
+              </div>
+              <div className="p-4">
+                <p className="text-xs font-medium text-muted">Sudah Dijemput</p>
+                <p className="mt-1 font-display text-sm font-semibold text-ink-950 tabular-nums">
+                  {completedRecalls.length} cabang · {formatRupiah(completedLossRp)}
+                </p>
+              </div>
+            </section>
+
+            {/* Kartu Terpisah: Detail Kerugian per Periode Penarikan */}
+            {periodList.length > 0 ? (
+              <section className="dashboard-surface overflow-hidden" aria-label="Detail kerugian per periode penarikan">
+                <div className="border-b border-line px-4 py-3.5 sm:px-5">
+                  <h3 className="font-display text-sm font-semibold text-ink-950">
+                    Detail Kerugian per Periode
+                  </h3>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full border-collapse text-left text-xs tabular-nums">
+                    <thead>
+                      <tr className="border-b border-line bg-paper/60 text-muted">
+                        <th className="px-4 py-2.5 font-medium sm:px-5">Periode</th>
+                        <th className="px-4 py-2.5 font-medium">Penarikan</th>
+                        <th className="px-4 py-2.5 font-medium">Mitra</th>
+                        <th className="px-4 py-2.5 text-right font-medium">Unit</th>
+                        <th className="px-4 py-2.5 text-right font-medium">Menunggu</th>
+                        <th className="px-4 py-2.5 text-right font-medium">Sudah Dijemput</th>
+                        <th className="px-4 py-2.5 text-right font-medium sm:px-5">Total Kerugian</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-line">
+                      {periodList.map((period) => (
+                        <tr key={period.monthKey} className="hover:bg-paper/50">
+                          <td className="px-4 py-3 font-semibold text-ink-950 sm:px-5">{period.label}</td>
+                          <td className="px-4 py-3 text-muted">{period.recallCount} kali</td>
+                          <td className="px-4 py-3 text-muted">{period.partners.size} cabang</td>
+                          <td className="px-4 py-3 text-right text-ink-900">
+                            {period.totalQty.toLocaleString('id-ID')} pcs
+                          </td>
+                          <td className="px-4 py-3 text-right text-muted">
+                            {formatRupiah(period.pendingLossRp)}
+                          </td>
+                          <td className="px-4 py-3 text-right text-muted">
+                            {formatRupiah(period.completedLossRp)}
+                          </td>
+                          <td className="px-4 py-3 text-right font-semibold text-crit-fg sm:px-5">
+                            {formatRupiah(period.totalLossRp)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            ) : null}
+
+            {/* Kartu Terpisah: Daftar & Jadwal Penarikan */}
+            <section className="dashboard-surface overflow-hidden" aria-label="Daftar dan jadwal penarikan">
+              <div className="border-b border-line p-4 sm:px-5 space-y-3">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                  <select
+                    aria-label="Filter status penarikan"
+                    value={recallStatusFilter}
+                    onChange={(event) =>
+                      setRecallStatusFilter(event.target.value as 'semua' | 'pending' | 'completed')
+                    }
+                    className="min-h-10 rounded-md border border-line bg-surface px-3 text-xs font-medium text-ink-900"
+                  >
+                    <option value="semua">Semua status ({allRecalls.length})</option>
+                    <option value="pending">Menunggu penjemputan ({pendingRecalls.length})</option>
+                    <option value="completed">Sudah dijemput ({completedRecalls.length})</option>
+                  </select>
+
+                  <select
+                    aria-label="Filter daerah penarikan"
+                    value={recallRegionFilter}
+                    onChange={(event) => setRecallRegionFilter(event.target.value)}
+                    className="min-h-10 rounded-md border border-line bg-surface px-3 text-xs font-medium text-ink-900"
+                  >
+                    <option value="semua">Semua daerah ({recallRegions.length})</option>
+                    {recallRegions.map((region) => (
+                      <option key={region} value={region}>
+                        Daerah {region}
+                      </option>
+                    ))}
+                  </select>
+
+                  <select
+                    aria-label="Filter jadwal tanggal penarikan"
+                    value={recallScheduleFilter}
+                    onChange={(event) => setRecallScheduleFilter(event.target.value)}
+                    className="min-h-10 rounded-md border border-line bg-surface px-3 text-xs font-medium text-ink-900"
+                  >
+                    <option value="semua">Semua jadwal ({scheduleList.length} hari)</option>
+                    {scheduleList.map((sch) => (
+                      <option key={sch.dateKey} value={sch.dateKey}>
+                        {sch.label} · {sch.partners.length} mitra ({formatRupiah(sch.totalLossRp)})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* Bar Ringkas Mitra pada Jadwal Hari Terpilih */}
+                {activeScheduleInfo ? (
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
+                    <div className="flex flex-wrap items-center gap-1.5 text-muted">
+                      <span className="font-semibold text-ink-900">
+                        {activeScheduleInfo.label}:
                       </span>
-                      <span className="inline-flex items-center rounded-full border border-crit/30 bg-crit-bg/60 px-2 py-0.5 text-[11px] font-semibold text-crit-fg tabular-nums">
-                        Kerugian {formatRupiah(lossSummary.total_loss_rp)}
-                      </span>
-                      <span className="text-xs tabular-nums text-muted">
-                        Diajukan {new Date(recall.created_at).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })}
+                      <span>
+                        {activeScheduleInfo.partners.join(', ')} ({activeScheduleInfo.totalQty.toLocaleString('id-ID')} pcs · {formatRupiah(activeScheduleInfo.totalLossRp)})
                       </span>
                     </div>
-
-                    <p className="text-xs text-ink-700">
-                      <span className="font-semibold text-ink-900">Alasan penarikan:</span> {recall.reason}
-                    </p>
-
-                    <ul className="flex flex-wrap gap-1.5 text-xs">
-                      {activeItems.map((item) => {
-                        const itemLoss = (retailPriceForProduct(item.product_name) ?? 0) * item.quantity
-                        return (
-                          <li
-                            key={item.product_id}
-                            className="inline-flex items-center gap-1.5 rounded-md border border-line bg-paper px-2.5 py-1 text-ink-800 tabular-nums"
-                          >
-                            <span className="font-medium">{item.product_name}</span>
-                            <span className="font-bold text-ink-950">{item.quantity.toLocaleString('id-ID')} pcs</span>
-                            <span className="text-muted">· {formatRupiah(itemLoss)}</span>
-                          </li>
-                        )
-                      })}
-                    </ul>
+                    {recallScheduleFilter === 'semua' ? (
+                      <button
+                        type="button"
+                        onClick={() => setRecallScheduleFilter(activeScheduleInfo.dateKey)}
+                        className="text-[11px] font-semibold text-ink-900 underline underline-offset-2 hover:text-ume cursor-pointer"
+                      >
+                        Filter tanggal ini
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setRecallScheduleFilter('semua')}
+                        className="text-[11px] font-semibold text-muted underline underline-offset-2 hover:text-ink-900 cursor-pointer"
+                      >
+                        Reset jadwal
+                      </button>
+                    )}
                   </div>
+                ) : null}
+              </div>
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (window.confirm(`Konfirmasi bahwa ${totalQty.toLocaleString('id-ID')} pcs barang dari ${recall.partner_name} sudah dijemput tim Daisuki?`)) {
-                        completeRecall.mutate(recall.id)
-                      }
-                    }}
-                    disabled={completeRecall.isPending}
-                    className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-md bg-ink-900 px-4 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-ink-800 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900 cursor-pointer sm:text-sm"
-                  >
-                    <CheckCircle2 className="size-4" aria-hidden="true" />
-                    <span>{completeRecall.isPending ? 'Menyimpan...' : 'Tandai Sudah Dijemput'}</span>
-                  </button>
+              {allRecalls.length === 0 ? (
+                <div className="p-8 text-center">
+                  <p className="text-sm font-medium text-ink-900">Belum ada riwayat penarikan barang</p>
+                  <p className="mt-1 text-xs text-muted">
+                    Klik tombol Tarik stok mitra di kanan atas untuk menjadwalkan penarikan.
+                  </p>
                 </div>
-              )
-            })}
-          </div>
-        </section>
-      ) : null}
-      {recalls.isError ? (
-        <ErrorState message={getErrorMessage(recalls.error)} onRetry={() => void recalls.refetch()} />
-      ) : null}
+              ) : filteredRecalls.length === 0 ? (
+                <div className="p-6 text-center text-xs text-muted">
+                  Tidak ada data penarikan barang yang cocok dengan filter terpilih.
+                </div>
+              ) : (
+                <div className="divide-y divide-line">
+                  {filteredRecalls.map((recall) => {
+                    const activeItems = recall.items.filter((item) => item.quantity > 0)
+                    const lossSummary = calculateRecallLoss(activeItems)
+                    const totalQty = lossSummary.total_qty
+                    const isPending = recall.status === 'pending'
+                    return (
+                      <div key={recall.id} className="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="text-sm font-semibold text-ink-950">{recall.partner_name}</p>
+                            <span
+                              className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                                isPending
+                                  ? 'bg-warn-bg/80 text-warn-fg'
+                                  : 'bg-emerald-500/10 text-emerald-700'
+                              }`}
+                            >
+                              {isPending ? 'Menunggu' : 'Sudah Dijemput'}
+                            </span>
+                          </div>
 
+                          <p className="text-xs text-muted">
+                            {extractPartnerRegion(recall.partner_name)} · {formatRecallScheduleLabel(recall.created_at)} · {recall.reason}
+                          </p>
+
+                          <p className="text-xs text-ink-700 tabular-nums">
+                            {activeItems
+                              .map((item) => {
+                                const itemLoss = (retailPriceForProduct(item.product_name) ?? 0) * item.quantity
+                                return `${item.product_name} (${item.quantity.toLocaleString('id-ID')} pcs · ${formatRupiah(itemLoss)})`
+                              })
+                              .join(' · ')}
+                          </p>
+                        </div>
+
+                        <div className="flex shrink-0 items-center justify-between gap-4 sm:justify-end">
+                          <div className="text-left sm:text-right tabular-nums">
+                            <p className="text-sm font-bold text-crit-fg">
+                              {formatRupiah(lossSummary.total_loss_rp)}
+                            </p>
+                            <p className="text-[11px] text-muted">
+                              {totalQty.toLocaleString('id-ID')} pcs ditarik
+                            </p>
+                          </div>
+
+                          {isPending ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (window.confirm(`Konfirmasi bahwa ${totalQty.toLocaleString('id-ID')} pcs barang dari ${recall.partner_name} sudah dijemput tim Daisuki?`)) {
+                                  completeRecall.mutate(recall.id)
+                                }
+                              }}
+                              disabled={completeRecall.isPending}
+                              className="inline-flex min-h-10 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-ink-900 px-3.5 text-xs font-semibold text-white transition-colors hover:bg-ink-800 disabled:opacity-50 cursor-pointer"
+                            >
+                              <CheckCircle2 className="size-3.5" aria-hidden="true" />
+                              <span>{completeRecall.isPending ? 'Menyimpan...' : 'Tandai Dijemput'}</span>
+                            </button>
+                          ) : null}
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+            </section>
+
+            {recalls.isError ? (
+              <ErrorState message={getErrorMessage(recalls.error)} onRetry={() => void recalls.refetch()} />
+            ) : null}
+          </div>
+        )
+      })() : null}
+
+      {mode === 'stocks' ? (
       <section
         className="dashboard-surface overflow-hidden"
         aria-labelledby="stocks-title"
@@ -5949,6 +6305,7 @@ function StockPanel({
           ) : null}
         </div>
       </section>
+      ) : null}
 
       <PartnerStockDetailModal
         group={selectedGroup}
@@ -5977,7 +6334,7 @@ function StockPanel({
         onOpenChange={(open) => {
           if (!open && !createRecall.isPending) {
             setRecallModalOpen(false)
-            setRecallPartnerId('')
+            setRecallSelectedPartnerIds([])
             setSelectedRecallProductIds([])
             setRecallReason('')
             setConfirmPartnerName('')
@@ -5986,12 +6343,12 @@ function StockPanel({
       >
         <Dialog.Portal>
           <Dialog.Overlay className="fixed inset-0 z-50 bg-ink-900/60" />
-          <Dialog.Content className="fixed left-1/2 top-1/2 z-50 max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-xl bg-surface p-5 shadow-2xl focus:outline-none sm:p-6">
+          <Dialog.Content className="fixed left-1/2 top-1/2 z-50 max-h-[90dvh] w-[calc(100%-2rem)] max-w-xl -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-xl bg-surface p-5 shadow-2xl focus:outline-none sm:p-6">
             <Dialog.Title className="font-display text-lg font-semibold text-ink-900">
               Penarikan stok gudang mitra
             </Dialog.Title>
             <Dialog.Description className="mt-1 text-xs leading-relaxed text-muted">
-              Gunakan fitur ini untuk menarik stok cabang yang tidak terjual/rusak dan menjadwalkan penjemputan fisik oleh tim Daisuki.
+              Filter per daerah (mis. Jakarta atau Bekasi) untuk memilih satu atau beberapa mitra sekaligus, lalu jadwalkan penjemputan fisik oleh tim Daisuki.
             </Dialog.Description>
             <ol className="mt-3 grid grid-cols-1 gap-2 rounded-lg border border-line bg-paper p-3 text-[11px] text-ink-800 sm:grid-cols-3">
               <li><strong className="text-ink-950">1. Stok Cabang 0 pcs</strong><br />Kategori terpilih langsung dinolkan.</li>
@@ -5999,42 +6356,128 @@ function StockPanel({
               <li><strong className="text-ink-950">3. Gudang Pusat Tetap</strong><br />Stok pusat tidak bertambah otomatis.</li>
             </ol>
 
-            <div className="mt-4">
-              <label
-                className="block text-sm font-semibold text-ink-900"
-                htmlFor="stock-recall-partner"
-              >
-                Pilih mitra cabang
-              </label>
-              <select
-                id="stock-recall-partner"
-                value={recallPartnerId}
-                onChange={(event) => handleRecallPartnerChange(event.target.value)}
-                disabled={createRecall.isPending}
-                className="mt-1 min-h-11 w-full rounded-md border border-line bg-surface px-3 text-sm font-medium text-ink-900 focus-visible:outline-2 focus-visible:outline-ink-900"
-              >
-                {recallablePartners.length === 0 ? (
-                  <option value="">Tidak ada mitra dengan stok tersedia</option>
-                ) : (
-                  recallablePartners.map((group) => {
-                    const pendingIds = pendingProductIdsByPartner.get(group.partner_id)
-                    const totalAvail = group.items
-                      .filter(
-                        (item) =>
-                          item.current_qty > 0 && !pendingIds?.has(item.product_id),
+            {/* Filter Daerah & Pencarian Mitra */}
+            <div className="mt-4 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-sm font-semibold text-ink-900">
+                  Pilih mitra cabang ({recallSelectedPartnerIds.length} dipilih)
+                </span>
+                <div className="flex items-center gap-2 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const nextIds = Array.from(
+                        new Set([
+                          ...recallSelectedPartnerIds,
+                          ...filteredModalPartners.map((g) => g.partner_id),
+                        ]),
                       )
-                      .reduce((sum, item) => sum + item.current_qty, 0)
+                      setRecallSelectedPartnerIds(nextIds)
+                      syncProductSelectionForPartners(nextIds)
+                      setConfirmPartnerName('')
+                    }}
+                    disabled={filteredModalPartners.length === 0 || createRecall.isPending}
+                    className="font-semibold text-ink-900 underline underline-offset-2 hover:text-ume disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+                  >
+                    Pilih semua hasil ({filteredModalPartners.length})
+                  </button>
+                  <span className="text-line" aria-hidden="true">|</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRecallSelectedPartnerIds([])
+                      setSelectedRecallProductIds([])
+                      setConfirmPartnerName('')
+                    }}
+                    disabled={recallSelectedPartnerIds.length === 0 || createRecall.isPending}
+                    className="font-semibold text-muted underline underline-offset-2 hover:text-ink-900 disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+                  >
+                    Hapus semua
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <select
+                  aria-label="Filter daerah mitra"
+                  value={recallModalRegion}
+                  onChange={(event) => setRecallModalRegion(event.target.value)}
+                  disabled={createRecall.isPending}
+                  className="min-h-10 rounded-md border border-line bg-surface px-3 text-xs font-medium text-ink-900 focus-visible:outline-2 focus-visible:outline-ink-900"
+                >
+                  <option value="semua">Semua daerah ({recallablePartners.length} mitra)</option>
+                  {recallModalRegions.map((region) => (
+                    <option key={region} value={region}>
+                      Daerah {region} (
+                      {
+                        recallablePartners.filter(
+                          (g) => extractPartnerRegion(g.partner_name) === region,
+                        ).length
+                      }{' '}
+                      mitra)
+                    </option>
+                  ))}
+                </select>
+
+                <input
+                  type="text"
+                  aria-label="Cari nama mitra atau kota"
+                  value={recallModalSearch}
+                  onChange={(event) => setRecallModalSearch(event.target.value)}
+                  placeholder="Cari nama mitra atau kota..."
+                  className="min-h-10 rounded-md border border-line bg-surface px-3 text-xs text-ink-900 focus-visible:outline-2 focus-visible:outline-ink-900"
+                />
+              </div>
+
+              <div className="max-h-44 divide-y divide-line overflow-y-auto rounded-md border border-line">
+                {filteredModalPartners.length === 0 ? (
+                  <p className="p-3 text-center text-xs text-muted">
+                    Tidak ada mitra dengan stok tersedia pada filter daerah/pencarian ini.
+                  </p>
+                ) : (
+                  filteredModalPartners.map((group) => {
+                    const pendingIds = pendingProductIdsByPartner.get(group.partner_id)
+                    const availItems = group.items.filter(
+                      (item) => item.current_qty > 0 && !pendingIds?.has(item.product_id),
+                    )
+                    const totalAvail = availItems.reduce((sum, item) => sum + item.current_qty, 0)
+                    const checked = recallSelectedPartnerIds.includes(group.partner_id)
                     return (
-                      <option key={group.partner_id} value={group.partner_id}>
-                        {group.partner_name} ({totalAvail.toLocaleString('id-ID')} pcs tersedia)
-                      </option>
+                      <label
+                        key={group.partner_id}
+                        className="flex cursor-pointer items-center justify-between gap-2 px-3 py-2 text-xs hover:bg-paper/70"
+                      >
+                        <span className="flex min-w-0 items-center gap-2">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            disabled={createRecall.isPending}
+                            onChange={(event) => {
+                              const nextIds = event.target.checked
+                                ? Array.from(new Set([...recallSelectedPartnerIds, group.partner_id]))
+                                : recallSelectedPartnerIds.filter((id) => id !== group.partner_id)
+                              setRecallSelectedPartnerIds(nextIds)
+                              syncProductSelectionForPartners(nextIds)
+                              setConfirmPartnerName('')
+                            }}
+                            className="size-4 rounded border-line accent-crit"
+                          />
+                          <span className="truncate font-medium text-ink-900">{group.partner_name}</span>
+                          <span className="shrink-0 rounded-full border border-line bg-paper px-1.5 py-0.5 text-[10px] text-muted">
+                            {extractPartnerRegion(group.partner_name)}
+                          </span>
+                        </span>
+                        <span className="shrink-0 font-semibold tabular-nums text-ink-700">
+                          {totalAvail.toLocaleString('id-ID')} pcs
+                        </span>
+                      </label>
                     )
                   })
                 )}
-              </select>
+              </div>
             </div>
 
-            {recallTarget ? (
+            {recallSelectedPartners.length > 0 ? (
               <div className="mt-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-sm font-semibold text-ink-900">
@@ -6043,18 +6486,14 @@ function StockPanel({
                   <div className="flex items-center gap-2 text-xs">
                     <button
                       type="button"
-                      onClick={() =>
-                        setSelectedRecallProductIds(
-                          recallTargetEligibleItems.map((item) => item.product_id),
-                        )
-                      }
+                      onClick={() => setSelectedRecallProductIds(recallModalEligibleProductIds)}
                       disabled={
-                        recallTargetEligibleItems.length === 0 ||
-                        selectedRecallProductIds.length === recallTargetEligibleItems.length
+                        recallModalEligibleProductIds.length === 0 ||
+                        selectedRecallProductIds.length === recallModalEligibleProductIds.length
                       }
                       className="font-semibold text-ink-900 underline underline-offset-2 hover:text-ume disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
                     >
-                      Pilih semua ({recallTargetEligibleItems.length})
+                      Pilih semua ({recallModalEligibleProductIds.length})
                     </button>
                     <span className="text-line" aria-hidden="true">|</span>
                     <button
@@ -6069,10 +6508,10 @@ function StockPanel({
                 </div>
 
                 <div className="mt-2 divide-y divide-line rounded-md border border-line">
-                  {recallTarget.items.map((item) => {
-                    const isPendingPickup = recallTargetPendingIds.has(item.product_id)
-                    const isDisabled = item.current_qty <= 0 || isPendingPickup
+                  {recallModalProductCatalog.map((item) => {
+                    const isDisabled = item.total_qty <= 0
                     const isChecked = selectedRecallProductIds.includes(item.product_id)
+                    const itemLossRp = (retailPriceForProduct(item.product_name) ?? 0) * item.total_qty
                     return (
                       <label
                         key={item.product_id}
@@ -6102,17 +6541,17 @@ function StockPanel({
                           </span>
                         </span>
                         <span className="flex shrink-0 items-center gap-2">
-                          {isPendingPickup ? (
+                          {recallTarget && recallTargetPendingIds.has(item.product_id) ? (
                             <span className="rounded-full bg-warn-bg px-2 py-0.5 text-[11px] font-semibold text-warn-fg">
                               Menunggu jemput
                             </span>
                           ) : null}
                           <span className="text-right tabular-nums">
                             <strong className="block text-ink-900">
-                              {item.current_qty.toLocaleString('id-ID')} pcs
+                              {item.total_qty.toLocaleString('id-ID')} pcs
                             </strong>
                             <span className="block text-[11px] text-muted">
-                              {formatRupiah((retailPriceForProduct(item.product_name) ?? 0) * item.current_qty)}
+                              {formatRupiah(itemLossRp)}
                             </span>
                           </span>
                         </span>
@@ -6123,18 +6562,23 @@ function StockPanel({
 
                 {(() => {
                   const selectedLoss = calculateRecallLoss(
-                    recallTarget.items
-                      .filter((item) => selectedRecallProductIds.includes(item.product_id))
-                      .map((item) => ({ product_name: item.product_name, quantity: item.current_qty })),
+                    recallSelectedPartners.flatMap((group) => {
+                      const pendingIds = pendingProductIdsByPartner.get(group.partner_id)
+                      return group.items
+                        .filter(
+                          (item) =>
+                            item.current_qty > 0 &&
+                            !pendingIds?.has(item.product_id) &&
+                            selectedRecallProductIds.includes(item.product_id),
+                        )
+                        .map((item) => ({ product_name: item.product_name, quantity: item.current_qty }))
+                    }),
                   )
                   return (
                     <div className="mt-2.5 space-y-1.5 rounded-md bg-crit-bg/50 px-3 py-2.5 text-xs text-crit-fg">
                       <div className="flex items-center justify-between gap-2">
                         <span>
-                          {selectedRecallProductIds.length === recallTargetEligibleItems.length &&
-                          recallTargetEligibleItems.length > 0
-                            ? `Seluruh stok aktif (${selectedRecallProductIds.length} kategori) akan ditarik ke 0 pcs`
-                            : `${selectedRecallProductIds.length} dari ${recallTargetEligibleItems.length} kategori aktif dipilih`}
+                          {recallSelectedPartners.length} mitra · {selectedRecallProductIds.length} kategori aktif dipilih
                         </span>
                         <strong className="tabular-nums">
                           {selectedLoss.total_qty.toLocaleString('id-ID')} pcs
@@ -6189,13 +6633,13 @@ function StockPanel({
               className="mt-3 block text-sm font-semibold text-ink-900"
               htmlFor="stock-recall-confirm"
             >
-              Ketik nama mitra <span className="font-mono text-crit-fg">{recallTarget?.partner_name}</span> untuk konfirmasi
+              Ketik <span className="font-mono text-crit-fg">{recallConfirmPhrase || 'nama mitra'}</span> untuk konfirmasi
             </label>
             <input
               id="stock-recall-confirm"
               value={confirmPartnerName}
               onChange={(event) => setConfirmPartnerName(event.target.value)}
-              placeholder={recallTarget?.partner_name ?? ''}
+              placeholder={recallConfirmPhrase}
               className="mt-1 min-h-11 w-full rounded-md border border-line px-3 text-base text-ink-900 focus-visible:outline-2 focus-visible:outline-ink-900"
             />
             <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
@@ -6213,16 +6657,18 @@ function StockPanel({
                 onClick={() => createRecall.mutate()}
                 disabled={
                   createRecall.isPending ||
-                  !recallTarget ||
+                  recallSelectedPartners.length === 0 ||
                   selectedRecallProductIds.length === 0 ||
                   recallReason.trim().length < 10 ||
-                  confirmPartnerName.trim() !== recallTarget.partner_name
+                  confirmPartnerName.trim() !== recallConfirmPhrase
                 }
                 className="min-h-11 rounded-md bg-crit px-4 text-sm font-semibold text-white hover:bg-crit-fg disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-crit cursor-pointer"
               >
                 {createRecall.isPending
                   ? 'Memproses penarikan...'
-                  : 'Tarik stok ke 0 & jadwalkan penjemputan'}
+                  : recallSelectedPartners.length > 1
+                    ? `Tarik stok ${recallSelectedPartners.length} mitra & jadwalkan`
+                    : 'Tarik stok ke 0 & jadwalkan penjemputan'}
               </button>
             </div>
           </Dialog.Content>

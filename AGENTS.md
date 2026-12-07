@@ -169,6 +169,12 @@ Before starting, ask the user when antislop applies: during the work, or after i
 ### Catatan Perubahan Harian (Daily Changelog)
 
 #### 2026-12-07
+- **Halaman Khusus Penarikan Stok & Detail Kerugian per Periode di Bawah Stok Cabang (`apps/web/src/routes/admin.tsx`)**:
+  - Memisahkan fitur penarikan barang ke tab baru **`recalls` (`Penarikan`)** tepat di bawah **Stok cabang** pada `AdminSidebar` (desktop) dan `AdminFloatingNavbar` (mobile `grid-cols-10`), sehingga halaman **Stok cabang** kembali fokus ke Gudang Pusat & Stok cabang mitra.
+  - Menambahkan tabel **Detail Kerugian per Periode Penarikan** (per bulan: jumlah penarikan, jumlah mitra, total unit ditarik, kerugian menunggu, kerugian sudah dijemput, dan total kerugian Rp) di halaman **Penarikan**.
+- **Penarikan Stok Multi-Mitra per Daerah & Dashboard Total Kerugian + Jadwal Penarikan (`apps/web/src/lib/recall-helpers.ts`, `recall-helpers.test.ts`, `apps/web/src/routes/admin.tsx`)**:
+  - Mengupgrade modal **Penarikan stok gudang mitra** dengan filter daerah (`Jakarta`, `Bekasi`, `Bogor`, dll.) + pencarian mitra + multi-select checkbox (*Pilih semua hasil*) agar Admin dapat menarik beberapa mitra sekaligus dalam satu daerah beserta estimasi total kerugian gabungannya.
+  - Memperluas panel dashboard **Penarikan Barang, Total Kerugian & Jadwal Penjemputan** dengan 4 KPI ringkasan (total kerugian ditarik, total unit, menunggu penjemputan, sudah dijemput), filter status (`Semua`, `Menunggu Penjemputan`, `Sudah Dijemput`), filter daerah, dan filter jadwal tanggal penarikan yang menampilkan daftar mitra yang ditarik pada hari tersebut.
 - **Kalkulasi Total Kerugian Penarikan Barang Per Mitra (`packages/shared/src/retail-pricing.ts`, `packages/shared/src/retail-pricing.test.ts`, `packages/shared/src/index.ts`, `apps/web/src/routes/admin.tsx`, `apps/api/src/modules/assistant/admin-context.ts`, `admin-prompt.ts`)**:
   - Menambahkan helper `calculateRecallLoss()` di `@daisuki/shared` untuk menghitung total unit dan estimasi total kerugian (Rp) per produk dan per mitra berdasarkan harga normal resmi.
   - Menampilkan estimasi kerugian per item dan **Estimasi Total Kerugian (Harga Normal)** secara *realtime* pada modal **Penarikan stok gudang mitra**, badge **Total Kerugian** di kartu **Penarikan Barang · Menunggu Penjemputan**, serta menyertakan `penarikan_barang_dan_kerugian` di konteks Chat AI Admin.
