@@ -275,16 +275,83 @@
     outline-offset: 2px;
   }
 
+  /* Login Page scoped tokens & utilities (uses --mitra-* without affecting Admin or Mitra tabs) */
+  .mitra-login-page {
+    --mitra-bg-app: #fff8f3;
+    background-color: var(--mitra-bg-app);
+    color: var(--mitra-ink);
+    font-family: var(--mitra-font-sans);
+  }
+
+  .mitra-login-page h1,
+  .mitra-login-page h2,
+  .mitra-login-page .font-display {
+    font-family: var(--mitra-font-display);
+  }
+
+  .mitra-login-page :focus-visible {
+    outline: 2px solid var(--mitra-brand);
+    outline-offset: 2px;
+  }
+
+  .mitra-login-brand-panel {
+    background: linear-gradient(145deg, var(--mitra-brand) 0%, var(--mitra-brand-deep) 100%);
+  }
+
+  .mitra-login-input {
+    transition:
+      border-color var(--mitra-duration-fast) var(--mitra-ease),
+      box-shadow var(--mitra-duration-fast) var(--mitra-ease);
+  }
+
+  .mitra-login-input:focus {
+    outline: none;
+    border-color: var(--mitra-brand);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--mitra-brand) 15%, transparent);
+  }
+
+  .mitra-login-input:-webkit-autofill,
+  .mitra-login-input:-webkit-autofill:hover,
+  .mitra-login-input:-webkit-autofill:focus {
+    -webkit-box-shadow: 0 0 0 1000px var(--mitra-surface) inset;
+    -webkit-text-fill-color: var(--mitra-ink);
+    transition: background-color 5000s ease-in-out 0s;
+  }
+
+  .mitra-no-scrollbar {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  .mitra-no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .mitra-login-float {
+    animation: mitra-login-float-keyframes 6s ease-in-out infinite;
+  }
+
+  @keyframes mitra-login-float-keyframes {
+    0%,
+    100% {
+      transform: translateY(0);
+    }
+    50% {
+      transform: translateY(-6px);
+    }
+  }
+
   @media (prefers-reduced-motion: reduce) {
     .mitra-fade-up,
     .mitra-shimmer,
+    .mitra-login-float,
     .mitra-shell .animate-bounce,
     .mitra-shell .animate-pulse,
     .mitra-shell .animate-in {
       animation: none !important;
     }
     .mitra-press,
-    .mitra-lift {
+    .mitra-lift,
+    .mitra-login-input {
       transition: none !important;
       transform: none !important;
     }

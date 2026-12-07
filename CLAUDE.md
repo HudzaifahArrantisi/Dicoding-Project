@@ -167,6 +167,7 @@ daisuki-inventory/
 ## Catatan Perubahan Harian (Daily Changelog)
 
 ### 2026-12-07
+- **Redesign Visual Halaman `/login` (`apps/web/src/routes/login.tsx`, `apps/web/src/styles/mitra-tokens.css`)**: Redesign visual split card desktop (`1040px`, radius `32px`) dan hero + sheet putih overlap `-24px` di mobile menggunakan token `--mitra-*` dan `MitraButton` tanpa mengubah logika auth/route/copy; mencakup panel brand gradasi merah dengan maskot utuh + float halus, chip demo beravatar inisial, input berikon + fix autofill, dan animasi stagger yang menghormati `prefers-reduced-motion`.
 - **Penghapusan Duplikasi Nama Admin di Bawah `AdminSidebar` (`apps/web/src/routes/admin.tsx`)**: Menghapus blok teks `Admin Daisuki Pusat / Admin Pusat` di bagian bawah `AdminSidebar` di atas tombol **Keluar** agar tidak duplikat dengan header atas sidebar.
 - **Pemisahan Tombol Keluar dari Pill Nav Utama Mitra (`apps/web/src/routes/mitra.tsx`)**: Memisahkan tombol **Keluar** menjadi tombol kapsul *glassmorphism* tersendiri di samping (mobile, berdampingan dengan `grid-cols-6`) dan di bawah (desktop, `86×74px`) pill navigasi utama dalam satu kesatuan kontainer floating nav.
 - **Tampilan Hari, Tanggal, Bulan & Jam pada Kartu Status Pesanan Mitra (`apps/web/src/routes/mitra.tsx`)**: Mengganti judul kartu di tab **Status pesanan (Lacak)** dari kode PO menjadi hari, tanggal, dan bulan (`formatOrderDate`) serta menampilkan jam pesanan (`formatOrderTime`, `HH.mm WIB`) pada baris metadata kartu.
