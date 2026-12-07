@@ -861,7 +861,12 @@ export function AdminChatRoom({
           {/* State Sesi Kosong Admin: Terpusat & Lega di Mobile maupun Desktop */}
           {!loading && displayMessages.length === 0 && !closed ? (
             <div className="mx-auto flex min-h-[46dvh] max-w-2xl flex-col items-center justify-center py-6 text-center sm:min-h-[52vh] sm:py-12">
-              <div className="mb-6">
+              <div className="mb-6 flex flex-col items-center">
+                <img
+                  src="/icons/Maskot%20Camilan%20Daisuki%20Ceria.png"
+                  alt="Daisuki AI"
+                  className="mb-3 size-16 object-contain drop-shadow-[0_8px_16px_rgba(27,27,47,0.08)] sm:size-20"
+                />
                 <h2 className="font-display text-2xl font-bold tracking-tight text-ink-950 sm:text-3xl">
                   {getTimeGreeting()}, Admin
                 </h2>
@@ -894,8 +899,8 @@ export function AdminChatRoom({
                 }`}
               >
                 {!isUser ? (
-                  <div className="mt-0.5 size-7 shrink-0 overflow-hidden rounded-full border border-line">
-                    <img src="/icons/logo.jpg" alt="" className="size-full object-cover" />
+                  <div className="mt-0.5 size-7 shrink-0 overflow-hidden rounded-full border border-line bg-white p-0.5">
+                    <img src="/icons/Maskot%20Camilan%20Daisuki%20Ceria.png" alt="" className="size-full object-contain" />
                   </div>
                 ) : null}
 
@@ -929,8 +934,8 @@ export function AdminChatRoom({
           {/* Loading Indicator Asisten */}
           {busy ? (
             <div className="flex max-w-3xl items-center gap-2.5">
-              <div className="size-7 shrink-0 overflow-hidden rounded-full border border-line">
-                <img src="/icons/logo.jpg" alt="" className="size-full object-cover" />
+              <div className="size-7 shrink-0 overflow-hidden rounded-full border border-line bg-white p-0.5">
+                <img src="/icons/Maskot%20Camilan%20Daisuki%20Ceria.png" alt="" className="size-full object-contain" />
               </div>
               <div className="flex items-center gap-2 rounded-xl border border-line bg-surface/60 px-3.5 py-2 text-xs text-muted">
                 <Loader2 className="size-3.5 animate-spin text-ink-700" />

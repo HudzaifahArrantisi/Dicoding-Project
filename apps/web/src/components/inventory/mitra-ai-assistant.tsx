@@ -723,8 +723,8 @@ export function MitraAiAssistant({ onStartTour }: { onStartTour: (tour: MitraTou
           {/* Header Chatbot Bersih */}
           <header className="flex items-center justify-between border-b border-line/70 bg-surface/95 px-4 py-3 backdrop-blur-md">
             <div className="flex items-center gap-3 min-w-0">
-              <div className="relative grid size-10 shrink-0 place-items-center rounded-xl bg-ink-950 text-white shadow-2xs">
-                <img src="/icons/logo.jpg" alt="Logo" className="size-full rounded-xl object-cover" />
+              <div className="relative grid size-10 shrink-0 place-items-center rounded-xl border border-line bg-white p-0.5 shadow-2xs">
+                <img src="/icons/Maskot%20Camilan%20Daisuki%20Ceria.png" alt="Logo" className="size-full object-contain" />
                 <span className="absolute -bottom-0.5 -right-0.5 size-3 rounded-full border-2 border-white bg-emerald-500" />
               </div>
               <div className="min-w-0 flex-1">
@@ -828,8 +828,8 @@ export function MitraAiAssistant({ onStartTour }: { onStartTour: (tour: MitraTou
                   className={`flex ${isMitra ? 'justify-end' : 'justify-start items-start gap-2.5'}`}
                 >
                   {!isMitra ? (
-                    <div className="grid size-7 shrink-0 place-items-center rounded-full bg-ink-900 text-amber-300 shadow-2xs mt-0.5">
-                      <img src="/icons/logo.jpg" alt="" className="size-full rounded-full object-cover" />
+                    <div className="grid size-7 shrink-0 place-items-center rounded-full border border-line bg-white p-0.5 shadow-2xs mt-0.5">
+                      <img src="/icons/Maskot%20Camilan%20Daisuki%20Ceria.png" alt="" className="size-full object-contain" />
                     </div>
                   ) : null}
 

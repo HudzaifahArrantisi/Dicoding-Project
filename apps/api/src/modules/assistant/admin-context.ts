@@ -1,9 +1,9 @@
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "../../db/client";
-import { orderItems, orders, partners, products, stockLogs } from "../../db/schema";
+import { orderItems, orders, partners, products, stockLogs, stockRecalls } from "../../db/schema";
 import { loadWeeklyFacts, type WeeklyFacts } from "./facts";
 import { OFFICIAL_PRODUCTS } from "./official-products";
-import { getStockStatus, isStale, RETAIL_PRICE_OTHER, RETAIL_PRICE_SEBLAK, retailPriceForProduct } from "@daisuki/shared";
+import { calculateRecallLoss, getStockStatus, isStale, RETAIL_PRICE_OTHER, RETAIL_PRICE_SEBLAK, retailPriceForProduct } from "@daisuki/shared";
 import { retryTransientRead } from "../../lib/db-retry";
 
 export interface AdminWarehouseStock {
@@ -126,6 +126,16 @@ export interface AdminLiveSalesSummary {
   products: AdminLiveProductSales[];
 }
 
+export interface AdminRecallSummaryItem {
+  partner_name: string;
+  status: "pending" | "completed";
+  reason: string;
+  total_qty: number;
+  total_loss_rp: number;
+  created_at: string;
+  items: Array<{ product_name: string; quantity: number; loss_rp: number }>;
+}
+
 export interface AdminContext {
   warehouse: AdminWarehouseStock[];
   summary: {
@@ -145,6 +155,13 @@ export interface AdminContext {
   partners_overview: AdminPartnerSummary[];
   weekly_facts: WeeklyFacts | null;
   live_sales?: AdminLiveSalesSummary;
+  stock_recalls_summary?: {
+    pending_count: number;
+    completed_count: number;
+    total_recalled_units: number;
+    total_loss_rp: number;
+    recalls: AdminRecallSummaryItem[];
+  };
 }
 
 const ADMIN_CONTEXT_CACHE_TTL_MS = 5_000;
@@ -267,6 +284,7 @@ async function fetchAdminContextFresh(): Promise<AdminContext> {
       liveProductSalesRows,
       liveWeekPartnerRows,
       partnerTotalLogsRows,
+      recallRows,
     ] = await Promise.all([
       // 1. Gudang Pusat
       db.select({
@@ -449,6 +467,19 @@ async function fetchAdminContextFresh(): Promise<AdminContext> {
         WHERE pr.sku IN ('DSK-SB-001', 'DSK-BR-002', 'DSK-MK-003', 'DSK-KP-004')
         GROUP BY sl.partner_id
       `),
+
+      // 11. Daftar Penarikan Barang (Stock Recalls) untuk Hitung Kerugian
+      db.select({
+        partner_name: partners.name,
+        reason: stockRecalls.reason,
+        items: stockRecalls.items,
+        status: stockRecalls.status,
+        created_at: stockRecalls.created_at,
+      })
+      .from(stockRecalls)
+      .innerJoin(partners, eq(stockRecalls.partner_id, partners.id))
+      .orderBy(desc(stockRecalls.created_at))
+      .limit(40),
     ]);
 
     // Ambil item pesanan untuk pending dan shipments
@@ -699,6 +730,31 @@ async function fetchAdminContextFresh(): Promise<AdminContext> {
       partners_overview: Array.from(partnerOverviewMap.values()),
       weekly_facts: weeklyFacts,
       live_sales: liveSales,
+      stock_recalls_summary: (() => {
+        const recalls: AdminRecallSummaryItem[] = recallRows.map((row) => {
+          const loss = calculateRecallLoss(row.items);
+          return {
+            partner_name: row.partner_name,
+            status: row.status,
+            reason: row.reason,
+            total_qty: loss.total_qty,
+            total_loss_rp: loss.total_loss_rp,
+            created_at: row.created_at.toISOString(),
+            items: loss.items.map(({ product_name, quantity, loss_rp }) => ({
+              product_name,
+              quantity,
+              loss_rp,
+            })),
+          };
+        });
+        return {
+          pending_count: recalls.filter((r) => r.status === "pending").length,
+          completed_count: recalls.filter((r) => r.status === "completed").length,
+          total_recalled_units: recalls.reduce((sum, r) => sum + r.total_qty, 0),
+          total_loss_rp: recalls.reduce((sum, r) => sum + r.total_loss_rp, 0),
+          recalls: recalls.slice(0, 20),
+        };
+      })(),
     };
   });
 }

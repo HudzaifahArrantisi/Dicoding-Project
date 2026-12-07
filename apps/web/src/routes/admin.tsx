@@ -15,7 +15,7 @@ import {
   useQueryClient,
   type UseQueryResult,
 } from '@tanstack/react-query'
-import { getStockStatus, type OrderStatus, type StockStatus } from '@daisuki/shared'
+import { calculateRecallLoss, getStockStatus, retailPriceForProduct, type OrderStatus, type StockStatus } from '@daisuki/shared'
 import { Dialog } from 'radix-ui'
 import {
   AlertOctagon,
@@ -215,6 +215,10 @@ const adminNavTabs: Array<{
   { id: 'partners', label: 'Manajemen mitra', shortLabel: 'Mitra', Icon: Building2 },
 ]
 
+
+function formatRupiah(amount: number): string {
+  return `Rp ${Math.round(amount).toLocaleString('id-ID')}`
+}
 
 const getErrorMessage = (error: unknown) => {
   if (error instanceof Error) {
@@ -5458,13 +5462,13 @@ function StockPanel({
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <div className="flex items-center gap-2.5">
-              <span className="grid size-8 shrink-0 place-items-center overflow-hidden rounded-lg border border-line/80 bg-surface shadow-2xs">
+              <span className="grid size-8 shrink-0 place-items-center overflow-hidden rounded-lg border border-line/80 bg-surface p-0.5 shadow-2xs">
                 <img
-                  src="/icons/logo.jpg"
+                  src="/icons/Maskot%20Camilan%20Daisuki%20Ceria.png"
                   alt="Daisuki"
                   width={32}
                   height={32}
-                  className="size-full object-cover"
+                  className="size-full object-contain"
                 />
               </span>
               <h2
@@ -5716,15 +5720,26 @@ function StockPanel({
                   </p>
                 </div>
               </div>
-              <span className="inline-flex items-center rounded-full border border-warn/30 bg-surface px-2.5 py-1 text-xs font-semibold text-warn-fg tabular-nums">
-                {pendingRecalls.length} cabang menunggu
-              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center rounded-full border border-warn/30 bg-surface px-2.5 py-1 text-xs font-semibold text-warn-fg tabular-nums">
+                  {pendingRecalls.length} cabang menunggu
+                </span>
+                <span className="inline-flex items-center rounded-full border border-crit/30 bg-crit-bg/70 px-2.5 py-1 text-xs font-semibold text-crit-fg tabular-nums">
+                  Total Kerugian {formatRupiah(
+                    pendingRecalls.reduce(
+                      (sum, recall) => sum + calculateRecallLoss(recall.items).total_loss_rp,
+                      0,
+                    ),
+                  )}
+                </span>
+              </div>
             </div>
           </div>
           <div className="divide-y divide-line">
             {pendingRecalls.map((recall) => {
               const activeItems = recall.items.filter((item) => item.quantity > 0)
-              const totalQty = activeItems.reduce((total, item) => total + item.quantity, 0)
+              const lossSummary = calculateRecallLoss(activeItems)
+              const totalQty = lossSummary.total_qty
               return (
                 <div key={recall.id} className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
                   <div className="min-w-0 flex-1 space-y-2">
@@ -5732,6 +5747,9 @@ function StockPanel({
                       <p className="font-display text-sm font-bold text-ink-950">{recall.partner_name}</p>
                       <span className="inline-flex items-center rounded-full border border-warn/30 bg-warn-bg/60 px-2 py-0.5 text-[11px] font-semibold text-warn-fg tabular-nums">
                         Total {totalQty.toLocaleString('id-ID')} pcs
+                      </span>
+                      <span className="inline-flex items-center rounded-full border border-crit/30 bg-crit-bg/60 px-2 py-0.5 text-[11px] font-semibold text-crit-fg tabular-nums">
+                        Kerugian {formatRupiah(lossSummary.total_loss_rp)}
                       </span>
                       <span className="text-xs tabular-nums text-muted">
                         Diajukan {new Date(recall.created_at).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })}
@@ -5743,15 +5761,19 @@ function StockPanel({
                     </p>
 
                     <ul className="flex flex-wrap gap-1.5 text-xs">
-                      {activeItems.map((item) => (
-                        <li
-                          key={item.product_id}
-                          className="inline-flex items-center gap-1.5 rounded-md border border-line bg-paper px-2.5 py-1 text-ink-800 tabular-nums"
-                        >
-                          <span className="font-medium">{item.product_name}</span>
-                          <span className="font-bold text-ink-950">{item.quantity.toLocaleString('id-ID')} pcs</span>
-                        </li>
-                      ))}
+                      {activeItems.map((item) => {
+                        const itemLoss = (retailPriceForProduct(item.product_name) ?? 0) * item.quantity
+                        return (
+                          <li
+                            key={item.product_id}
+                            className="inline-flex items-center gap-1.5 rounded-md border border-line bg-paper px-2.5 py-1 text-ink-800 tabular-nums"
+                          >
+                            <span className="font-medium">{item.product_name}</span>
+                            <span className="font-bold text-ink-950">{item.quantity.toLocaleString('id-ID')} pcs</span>
+                            <span className="text-muted">· {formatRupiah(itemLoss)}</span>
+                          </li>
+                        )
+                      })}
                     </ul>
                   </div>
 
@@ -6085,30 +6107,48 @@ function StockPanel({
                               Menunggu jemput
                             </span>
                           ) : null}
-                          <strong className="tabular-nums text-ink-900">
-                            {item.current_qty.toLocaleString('id-ID')} pcs
-                          </strong>
+                          <span className="text-right tabular-nums">
+                            <strong className="block text-ink-900">
+                              {item.current_qty.toLocaleString('id-ID')} pcs
+                            </strong>
+                            <span className="block text-[11px] text-muted">
+                              {formatRupiah((retailPriceForProduct(item.product_name) ?? 0) * item.current_qty)}
+                            </span>
+                          </span>
                         </span>
                       </label>
                     )
                   })}
                 </div>
 
-                <div className="mt-2.5 flex items-center justify-between rounded-md bg-crit-bg/50 px-3 py-2 text-xs text-crit-fg">
-                  <span>
-                    {selectedRecallProductIds.length === recallTargetEligibleItems.length &&
-                    recallTargetEligibleItems.length > 0
-                      ? `Seluruh stok aktif (${selectedRecallProductIds.length} kategori) akan ditarik ke 0 pcs`
-                      : `${selectedRecallProductIds.length} dari ${recallTargetEligibleItems.length} kategori aktif dipilih`}
-                  </span>
-                  <strong className="tabular-nums">
-                    {recallTarget.items
+                {(() => {
+                  const selectedLoss = calculateRecallLoss(
+                    recallTarget.items
                       .filter((item) => selectedRecallProductIds.includes(item.product_id))
-                      .reduce((sum, item) => sum + item.current_qty, 0)
-                      .toLocaleString('id-ID')}{' '}
-                    pcs
-                  </strong>
-                </div>
+                      .map((item) => ({ product_name: item.product_name, quantity: item.current_qty })),
+                  )
+                  return (
+                    <div className="mt-2.5 space-y-1.5 rounded-md bg-crit-bg/50 px-3 py-2.5 text-xs text-crit-fg">
+                      <div className="flex items-center justify-between gap-2">
+                        <span>
+                          {selectedRecallProductIds.length === recallTargetEligibleItems.length &&
+                          recallTargetEligibleItems.length > 0
+                            ? `Seluruh stok aktif (${selectedRecallProductIds.length} kategori) akan ditarik ke 0 pcs`
+                            : `${selectedRecallProductIds.length} dari ${recallTargetEligibleItems.length} kategori aktif dipilih`}
+                        </span>
+                        <strong className="tabular-nums">
+                          {selectedLoss.total_qty.toLocaleString('id-ID')} pcs
+                        </strong>
+                      </div>
+                      <div className="flex items-center justify-between gap-2 border-t border-crit/15 pt-1.5">
+                        <span className="font-medium">Estimasi Total Kerugian (Harga Normal)</span>
+                        <strong className="font-display text-sm tabular-nums">
+                          {formatRupiah(selectedLoss.total_loss_rp)}
+                        </strong>
+                      </div>
+                    </div>
+                  )
+                })()}
               </div>
             ) : null}
 

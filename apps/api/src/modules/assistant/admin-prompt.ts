@@ -250,6 +250,7 @@ ${JSON.stringify({
       }
     : null,
   rekap_wilayah_7_hari_realtime: regionalRealtimeSummary,
+  penarikan_barang_dan_kerugian: context.stock_recalls_summary ?? null,
   snapshot_analisis_terbit_terakhir: weeklyFacts,
 })}
 </fakta_database_realtime>

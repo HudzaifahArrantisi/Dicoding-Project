@@ -1220,15 +1220,15 @@ function StocksPanel({
         >
           <div className="flex items-center gap-2">
             <span
-              className="grid size-7 shrink-0 place-items-center overflow-hidden rounded-[10px] border border-[var(--mitra-line)] bg-[var(--mitra-surface)]"
+              className="grid size-7 shrink-0 place-items-center overflow-hidden rounded-[10px] border border-[var(--mitra-line)] bg-[var(--mitra-surface)] p-0.5"
               aria-hidden="true"
             >
               <img
-                src="/icons/logo.jpg"
+                src="/icons/Maskot%20Camilan%20Daisuki%20Ceria.png"
                 alt=""
                 width={28}
                 height={28}
-                className="size-full object-cover"
+                className="size-full object-contain"
               />
             </span>
             <h2 className="font-display text-sm font-bold text-[var(--mitra-ink)]">

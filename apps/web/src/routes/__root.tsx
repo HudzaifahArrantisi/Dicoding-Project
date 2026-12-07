@@ -53,17 +53,17 @@ export const Route = createRootRouteWithContext<MyRouterContext>()({
       },
       {
         rel: 'icon',
-        type: 'image/jpeg',
-        href: '/icons/logo.jpg',
+        type: 'image/png',
+        href: '/icons/Maskot%20Camilan%20Daisuki%20Ceria.png',
       },
       {
         rel: 'shortcut icon',
-        type: 'image/jpeg',
-        href: '/icons/logo.jpg',
+        type: 'image/png',
+        href: '/icons/Maskot%20Camilan%20Daisuki%20Ceria.png',
       },
       {
         rel: 'apple-touch-icon',
-        href: '/icons/logo.jpg',
+        href: '/icons/Maskot%20Camilan%20Daisuki%20Ceria.png',
       },
       {
         rel: 'manifest',
@@ -103,9 +103,9 @@ function RootDocument({ children }: { children: React.ReactNode }) {
           rel="stylesheet"
           href="https://fonts.googleapis.com/css2?family=Google+Sans:ital,opsz,wght@0,17..18,400..700;1,17..18,400..700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
         />
-        <link rel="icon" type="image/jpeg" href="/icons/logo.jpg" />
-        <link rel="shortcut icon" type="image/jpeg" href="/icons/logo.jpg" />
-        <link rel="apple-touch-icon" href="/icons/logo.jpg" />
+        <link rel="icon" type="image/png" href="/icons/Maskot%20Camilan%20Daisuki%20Ceria.png" />
+        <link rel="shortcut icon" type="image/png" href="/icons/Maskot%20Camilan%20Daisuki%20Ceria.png" />
+        <link rel="apple-touch-icon" href="/icons/Maskot%20Camilan%20Daisuki%20Ceria.png" />
         <script src="/pwa.js" />
         <HeadContent />
       </head>

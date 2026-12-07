@@ -111,10 +111,10 @@ function LoginPage() {
 
           {/* Maskot Utuh di Kanan-Bawah */}
           <img
-            src="/icons/logo.jpg"
+            src="/icons/Maskot%20Camilan%20Daisuki%20Ceria.png"
             alt=""
             aria-hidden="true"
-            className="mitra-login-float pointer-events-none absolute bottom-8 right-4 z-0 size-[112px] rounded-[var(--mitra-radius-card)] object-contain opacity-100 drop-shadow-[0_14px_24px_rgba(27,27,47,0.28)] sm:bottom-9 sm:right-8 sm:size-[124px] lg:bottom-6 lg:right-6 lg:size-[220px] xl:size-[240px]"
+            className="mitra-login-float pointer-events-none absolute bottom-7 right-4 z-0 size-[116px] object-contain opacity-100 drop-shadow-[0_14px_24px_rgba(27,27,47,0.3)] sm:bottom-8 sm:right-8 sm:size-[128px] lg:bottom-6 lg:right-6 lg:size-[220px] xl:size-[240px]"
           />
         </div>
 

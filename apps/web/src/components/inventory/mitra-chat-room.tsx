@@ -968,7 +968,12 @@ export function MitraChatRoom({
             {/* State Sesi Kosong Mitra (Clean monokrom, tanpa ikon berwarna) */}
             {!loading && displayMessages.length === 0 && !closed ? (
               <div className="mitra-fade-up mx-auto flex min-h-[46dvh] max-w-2xl flex-col items-center justify-center py-6 text-center sm:min-h-[52vh] sm:py-10">
-                <div className="mb-8">
+                <div className="mb-8 flex flex-col items-center">
+                  <img
+                    src="/icons/Maskot%20Camilan%20Daisuki%20Ceria.png"
+                    alt="Daisuki AI"
+                    className="mb-3 size-16 object-contain drop-shadow-[0_8px_16px_rgba(27,27,47,0.08)] sm:size-20"
+                  />
                   <h2 className="font-[var(--mitra-font-display)] text-2xl font-bold tracking-tight text-[var(--mitra-ink)] sm:text-3xl">
                     {getTimeGreeting()}, {displayPartnerName}
                   </h2>
@@ -1006,8 +1011,8 @@ export function MitraChatRoom({
                   }`}
                 >
                   {!isUser ? (
-                    <div className="mt-0.5 size-8 shrink-0 overflow-hidden rounded-full border border-[var(--mitra-line)]">
-                      <img src="/icons/logo.jpg" alt="" className="size-full object-cover" />
+                    <div className="mt-0.5 size-8 shrink-0 overflow-hidden rounded-full border border-[var(--mitra-line)] bg-[var(--mitra-surface)] p-0.5">
+                      <img src="/icons/Maskot%20Camilan%20Daisuki%20Ceria.png" alt="" className="size-full object-contain" />
                     </div>
                   ) : null}
 
@@ -1075,8 +1080,8 @@ export function MitraChatRoom({
             {/* Loading Indicator Asisten */}
             {busy ? (
               <div className="flex max-w-3xl items-center gap-2.5">
-                <div className="size-8 shrink-0 overflow-hidden rounded-full border border-[var(--mitra-line)]">
-                  <img src="/icons/logo.jpg" alt="" className="size-full object-cover" />
+                <div className="size-8 shrink-0 overflow-hidden rounded-full border border-[var(--mitra-line)] bg-[var(--mitra-surface)] p-0.5">
+                  <img src="/icons/Maskot%20Camilan%20Daisuki%20Ceria.png" alt="" className="size-full object-contain" />
                 </div>
                 <div className="inline-flex items-center gap-2.5 rounded-[var(--mitra-radius-pill)] border border-[var(--mitra-line)] bg-[var(--mitra-surface)] px-4 py-2 text-xs font-medium text-[var(--mitra-ink-muted)]">
                   <span className="inline-flex items-center gap-1" aria-hidden="true">
