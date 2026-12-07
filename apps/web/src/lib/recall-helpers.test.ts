@@ -5,6 +5,7 @@ import {
   formatRecallPeriodLabel,
   formatRecallScheduleLabel,
   getUniquePartnerRegions,
+  selectFullWarehouseRecallAlert,
   toWibDateKey,
 } from './recall-helpers'
 
@@ -44,5 +45,93 @@ describe('recall-helpers', () => {
     expect(formatRecallDateTimeLabel('2026-12-07T10:00:00.000Z')).toContain(
       'WIB',
     )
+  })
+
+  test('selectFullWarehouseRecallAlert detects full pending & completed recalls and ignores partial recalls', () => {
+    const stocksAllZero = [
+      { product_id: 'p1', current_qty: 0 },
+      { product_id: 'p2', current_qty: 0 },
+    ]
+    const stocksPartial = [
+      { product_id: 'p1', current_qty: 0 },
+      { product_id: 'p2', current_qty: 12 },
+    ]
+
+    const pendingFull = selectFullWarehouseRecallAlert(
+      [
+        {
+          id: 'r1',
+          reason: 'Evaluasi stok cabang',
+          status: 'pending',
+          created_at: '2026-12-07T08:00:00.000Z',
+          completed_at: null,
+          items: [
+            { product_id: 'p1', product_name: 'Seblak Jadul Instan', quantity: 10 },
+            { product_id: 'p2', product_name: 'Basreng Daun Jeruk', quantity: 15 },
+          ],
+        },
+      ],
+      stocksAllZero,
+    )
+    expect(pendingFull).not.toBeNull()
+    expect(pendingFull?.status).toBe('pending')
+    expect(pendingFull?.totalQty).toBe(25)
+    expect(pendingFull?.key).toBe('pending:r1')
+
+    const partialRecall = selectFullWarehouseRecallAlert(
+      [
+        {
+          id: 'r2',
+          reason: 'Tarik sebagian',
+          status: 'pending',
+          created_at: '2026-12-07T08:00:00.000Z',
+          completed_at: null,
+          items: [
+            { product_id: 'p1', product_name: 'Seblak Jadul Instan', quantity: 10 },
+          ],
+        },
+      ],
+      stocksPartial,
+    )
+    expect(partialRecall).toBeNull()
+
+    const completedStillZero = selectFullWarehouseRecallAlert(
+      [
+        {
+          id: 'r3',
+          reason: 'Barang agak lama tidak terjual',
+          status: 'completed',
+          created_at: '2026-12-06T08:00:00.000Z',
+          completed_at: '2026-12-07T09:00:00.000Z',
+          items: [
+            { product_id: 'p1', product_name: 'Seblak Jadul Instan', quantity: 8 },
+            { product_id: 'p2', product_name: 'Basreng Daun Jeruk', quantity: 12 },
+          ],
+        },
+      ],
+      stocksAllZero,
+    )
+    expect(completedStillZero).not.toBeNull()
+    expect(completedStillZero?.status).toBe('completed')
+    expect(completedStillZero?.totalQty).toBe(20)
+    expect(completedStillZero?.key).toBe('completed:r3')
+
+    const completedAfterRestock = selectFullWarehouseRecallAlert(
+      [
+        {
+          id: 'r3',
+          reason: 'Barang agak lama tidak terjual',
+          status: 'completed',
+          created_at: '2026-12-06T08:00:00.000Z',
+          completed_at: '2026-12-07T09:00:00.000Z',
+          items: [
+            { product_id: 'p1', product_name: 'Seblak Jadul Instan', quantity: 8 },
+            { product_id: 'p2', product_name: 'Basreng Daun Jeruk', quantity: 12 },
+          ],
+        },
+      ],
+      stocksPartial,
+    )
+    expect(completedAfterRestock).toBeNull()
   })
 })

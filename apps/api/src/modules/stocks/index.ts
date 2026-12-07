@@ -16,7 +16,23 @@ import {
 import { getAuthUser } from "../../plugins/auth";
 import { stockPercent, getStockStatus, isStale } from "@daisuki/shared";
 import { publishInventoryChange } from "../../realtime";
+import { saveBase64Image } from "../../lib/storage";
 import { resolveRecallTargets } from "./recall-helpers";
+
+function validRecallPhoto(value: string): boolean {
+  const match = /^data:image\/jpeg;base64,([A-Za-z0-9+/]+={0,2})$/.exec(value);
+  if (!match) return false;
+  const bytes = Buffer.from(match[1], "base64");
+  return (
+    bytes.length > 0 &&
+    bytes.length <= 512_000 &&
+    bytes[0] === 0xff &&
+    bytes[1] === 0xd8 &&
+    bytes[2] === 0xff &&
+    bytes[bytes.length - 2] === 0xff &&
+    bytes[bytes.length - 1] === 0xd9
+  );
+}
 
 export const stocksModule = new Elysia({ prefix: "/stocks" })
   .get("/recalls", async ({ headers, set }) => {
@@ -35,6 +51,11 @@ export const stocksModule = new Elysia({ prefix: "/stocks" })
         reason: stockRecalls.reason,
         items: stockRecalls.items,
         status: stockRecalls.status,
+        mitra_ready_at: stockRecalls.mitra_ready_at,
+        mitra_ready_note: stockRecalls.mitra_ready_note,
+        mitra_ready_photo_url: stockRecalls.mitra_ready_photo_url,
+        pickup_photo_url: stockRecalls.pickup_photo_url,
+        pickup_note: stockRecalls.pickup_note,
         created_at: stockRecalls.created_at,
         completed_at: stockRecalls.completed_at,
       }).from(stockRecalls)
@@ -56,6 +77,11 @@ export const stocksModule = new Elysia({ prefix: "/stocks" })
       reason: stockRecalls.reason,
       items: stockRecalls.items,
       status: stockRecalls.status,
+      mitra_ready_at: stockRecalls.mitra_ready_at,
+      mitra_ready_note: stockRecalls.mitra_ready_note,
+      mitra_ready_photo_url: stockRecalls.mitra_ready_photo_url,
+      pickup_photo_url: stockRecalls.pickup_photo_url,
+      pickup_note: stockRecalls.pickup_note,
       created_at: stockRecalls.created_at,
       completed_at: stockRecalls.completed_at,
     }).from(stockRecalls)
@@ -143,17 +169,125 @@ export const stocksModule = new Elysia({ prefix: "/stocks" })
       })),
     }),
   })
-  .patch("/recalls/:id/complete", async ({ headers, params, set }) => {
+  .patch("/recalls/:id/ready", async ({ headers, params, body, set }) => {
+    const user = await getAuthUser(headers);
+    if (!user) { set.status = 401; return { error: "Unauthorized" }; }
+    if (user.role !== "mitra" || !user.partnerId) {
+      set.status = 403;
+      return { error: "Hanya mitra cabang yang dapat menandai barang siap dijemput" };
+    }
+
+    const trimmedNote = body?.note?.trim() ? body.note.trim() : null;
+    let readyPhotoUrl: string | undefined;
+    if (body?.photo_data_url) {
+      if (!validRecallPhoto(body.photo_data_url)) {
+        set.status = 422;
+        return { error: "Foto bukti harus berupa JPEG maksimal 500 KB" };
+      }
+      const saved = await saveBase64Image(body.photo_data_url, "receipts", `recall-ready-${params.id}`);
+      readyPhotoUrl = saved.path;
+    }
+
+    const partnerId = user.partnerId;
+    const recall = await db.transaction(async (tx) => {
+      const [existing] = await tx
+        .select({
+          id: stockRecalls.id,
+          partner_id: stockRecalls.partner_id,
+          mitra_ready_photo_url: stockRecalls.mitra_ready_photo_url,
+          partner_name: partners.name,
+        })
+        .from(stockRecalls)
+        .innerJoin(partners, eq(stockRecalls.partner_id, partners.id))
+        .where(
+          and(
+            eq(stockRecalls.id, params.id),
+            eq(stockRecalls.partner_id, partnerId),
+            eq(stockRecalls.status, "pending"),
+          ),
+        )
+        .for("update");
+      if (!existing) return null;
+
+      await tx
+        .update(stockRecalls)
+        .set({
+          mitra_ready_at: new Date(),
+          mitra_ready_note: trimmedNote,
+          mitra_ready_photo_url: readyPhotoUrl ?? existing.mitra_ready_photo_url,
+        })
+        .where(eq(stockRecalls.id, existing.id));
+
+      await tx.insert(notifications).values({
+        audience: "admin",
+        type: "stock_recall_ready",
+        partner_id: existing.partner_id,
+        title: `Barang penarikan siap dijemput: ${existing.partner_name}`,
+        body: trimmedNote
+          ? `${existing.partner_name} mengonfirmasi stok penarikan siap dijemput. Catatan: ${trimmedNote}`
+          : `${existing.partner_name} mengonfirmasi seluruh stok penarikan sudah dikemas dan siap dijemput kurir.`,
+      });
+
+      await tx.insert(auditLogs).values({
+        actor_id: user.userId,
+        action: "stock.recall_ready",
+        target_type: "partner",
+        target_id: existing.partner_id,
+      });
+
+      return existing;
+    });
+
+    if (!recall) {
+      set.status = 404;
+      return { error: "Penarikan aktif untuk cabang Anda tidak ditemukan" };
+    }
+    publishInventoryChange({ partnerId, topics: ["stocks", "logs", "notifications"] });
+    return { status: "ok" };
+  }, {
+    params: t.Object({ id: t.String({ format: "uuid" }) }),
+    body: t.Optional(t.Object({
+      note: t.Optional(t.String({ maxLength: 300 })),
+      photo_data_url: t.Optional(t.String({ maxLength: 700_000 })),
+    })),
+  })
+  .patch("/recalls/:id/complete", async ({ headers, params, body, set }) => {
     const user = await getAuthUser(headers);
     if (!user) { set.status = 401; return { error: "Unauthorized" }; }
     if (user.role !== "admin") { set.status = 403; return { error: "Hanya admin yang dapat menyelesaikan penarikan" }; }
 
+    const pickupNote = body?.pickup_note?.trim() ? body.pickup_note.trim() : null;
+    let pickupPhotoUrl: string | null = null;
+    if (body?.pickup_photo_data_url) {
+      if (!validRecallPhoto(body.pickup_photo_data_url)) {
+        set.status = 422;
+        return { error: "Foto bukti serah terima harus berupa JPEG maksimal 500 KB" };
+      }
+      const saved = await saveBase64Image(body.pickup_photo_data_url, "receipts", `recall-pickup-${params.id}`);
+      pickupPhotoUrl = saved.path;
+    }
+
     const recall = await db.transaction(async (tx) => {
       const [updated] = await tx.update(stockRecalls)
-        .set({ status: "completed", completed_at: new Date(), completed_by: user.userId })
+        .set({
+          status: "completed",
+          completed_at: new Date(),
+          completed_by: user.userId,
+          pickup_note: pickupNote,
+          pickup_photo_url: pickupPhotoUrl,
+        })
         .where(and(eq(stockRecalls.id, params.id), eq(stockRecalls.status, "pending")))
         .returning({ id: stockRecalls.id, partner_id: stockRecalls.partner_id });
       if (updated) {
+        await tx.insert(notifications).values({
+          audience: "mitra",
+          type: "stock_recall_completed",
+          partner_id: updated.partner_id,
+          title: "Penjemputan stok penarikan selesai",
+          body: pickupNote
+            ? `Tim Daisuki telah menjemput barang penarikan di cabang Anda. Catatan: ${pickupNote}`
+            : "Tim Daisuki telah menjemput barang penarikan di cabang Anda. Anda dapat mengajukan restock baru sesuai kebutuhan.",
+        });
         await tx.insert(auditLogs).values({
           actor_id: user.userId, action: "stock.recall_completed", target_type: "partner", target_id: updated.partner_id,
         });
@@ -161,9 +295,15 @@ export const stocksModule = new Elysia({ prefix: "/stocks" })
       return updated;
     });
     if (!recall) { set.status = 404; return { error: "Penarikan aktif tidak ditemukan" }; }
-    publishInventoryChange({ partnerId: recall.partner_id, topics: ["stocks", "logs"] });
+    publishInventoryChange({ partnerId: recall.partner_id, topics: ["stocks", "logs", "notifications"] });
     return { status: "ok" };
-  }, { params: t.Object({ id: t.String({ format: "uuid" }) }) })
+  }, {
+    params: t.Object({ id: t.String({ format: "uuid" }) }),
+    body: t.Optional(t.Object({
+      pickup_note: t.Optional(t.String({ maxLength: 300 })),
+      pickup_photo_data_url: t.Optional(t.String({ maxLength: 700_000 })),
+    })),
+  })
   .get(
     "/",
     async ({ headers, query, set }) => {

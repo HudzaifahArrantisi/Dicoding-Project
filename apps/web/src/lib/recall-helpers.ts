@@ -108,3 +108,97 @@ export function formatRecallScheduleLabel(isoOrDateKey: string): string {
   if (Number.isNaN(date.getTime())) return isoOrDateKey
   return wibDateLabelFormatter.format(date)
 }
+
+export interface RecallLikeItem {
+  product_id: string
+  product_name: string
+  quantity: number
+}
+
+export interface RecallLike {
+  id: string
+  reason: string
+  items: RecallLikeItem[]
+  status: 'pending' | 'completed'
+  created_at: string
+  completed_at: string | null
+}
+
+export interface StockQtyLike {
+  product_id: string
+  current_qty: number
+}
+
+export interface FullWarehouseRecallAlert {
+  key: string
+  status: 'pending' | 'completed'
+  totalQty: number
+  latestDateIso: string
+  reasons: string[]
+  items: RecallLikeItem[]
+}
+
+/**
+ * Menentukan apakah mitra perlu menerima modal alert terpusat karena seluruh stok gudangnya
+ * telah ditarik ke 0 pcs oleh Admin Pusat.
+ */
+export function selectFullWarehouseRecallAlert(
+  recalls: readonly RecallLike[],
+  stocks: readonly StockQtyLike[],
+): FullWarehouseRecallAlert | null {
+  if (recalls.length === 0 || stocks.length === 0) return null
+
+  const totalProductCount = stocks.length
+  const allStocksZero = stocks.every((stock) => stock.current_qty === 0)
+
+  const pendingRecalls = recalls.filter((recall) => recall.status === 'pending')
+  if (pendingRecalls.length > 0) {
+    const mergedMap = new Map<string, RecallLikeItem>()
+    for (const recall of pendingRecalls) {
+      for (const item of recall.items) {
+        if (item.quantity <= 0) continue
+        const existing = mergedMap.get(item.product_id)
+        if (!existing) {
+          mergedMap.set(item.product_id, { ...item })
+        } else {
+          existing.quantity += item.quantity
+        }
+      }
+    }
+    const mergedItems = Array.from(mergedMap.values())
+    const coversAllProducts = mergedItems.length >= totalProductCount
+    if (allStocksZero || coversAllProducts) {
+      const totalQty = mergedItems.reduce((sum, item) => sum + item.quantity, 0)
+      const reasons = Array.from(
+        new Set(pendingRecalls.map((r) => r.reason.trim()).filter(Boolean)),
+      )
+      return {
+        key: `pending:${pendingRecalls.map((r) => r.id).join(',')}`,
+        status: 'pending',
+        totalQty,
+        latestDateIso: pendingRecalls[0].created_at,
+        reasons,
+        items: mergedItems,
+      }
+    }
+  }
+
+  if (allStocksZero) {
+    const latestCompleted = recalls.find((recall) => recall.status === 'completed')
+    if (latestCompleted) {
+      const activeItems = latestCompleted.items.filter((item) => item.quantity > 0)
+      if (activeItems.length > 0) {
+        return {
+          key: `completed:${latestCompleted.id}`,
+          status: 'completed',
+          totalQty: activeItems.reduce((sum, item) => sum + item.quantity, 0),
+          latestDateIso: latestCompleted.completed_at ?? latestCompleted.created_at,
+          reasons: latestCompleted.reason.trim() ? [latestCompleted.reason.trim()] : [],
+          items: activeItems,
+        }
+      }
+    }
+  }
+
+  return null
+}

@@ -247,6 +247,11 @@ create table if not exists stock_recalls (
   status text not null default 'pending' check (status in ('pending', 'completed')),
   requested_by uuid references users(id) on delete set null,
   completed_by uuid references users(id) on delete set null,
+  mitra_ready_at timestamptz,
+  mitra_ready_note text,
+  mitra_ready_photo_url text,
+  pickup_photo_url text,
+  pickup_note text,
   created_at timestamptz not null default now(),
   completed_at timestamptz
 );

@@ -205,6 +205,11 @@ export const stockRecalls = pgTable("stock_recalls", {
   status: text("status").$type<"pending" | "completed">().notNull().default("pending"),
   requested_by: uuid("requested_by").references(() => users.id, { onDelete: "set null" }),
   completed_by: uuid("completed_by").references(() => users.id, { onDelete: "set null" }),
+  mitra_ready_at: timestamp("mitra_ready_at", { withTimezone: true }),
+  mitra_ready_note: text("mitra_ready_note"),
+  mitra_ready_photo_url: text("mitra_ready_photo_url"),
+  pickup_photo_url: text("pickup_photo_url"),
+  pickup_note: text("pickup_note"),
   created_at: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   completed_at: timestamp("completed_at", { withTimezone: true }),
 });

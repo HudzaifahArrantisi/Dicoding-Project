@@ -292,7 +292,7 @@ export function isGroundedLlmReply(reply: string, context: MitraContext, model: 
   const quantity = (value: string) => Number(value.replace(/\.(?=\d{3}(?:\D|$))/g, "").replace(",", "."));
   const genericBranch = /(?:sisa(?:\s+stok)?|stok\s+(?:toko|cabang|fisik|saya))\D{0,35}?(\d[\d.,]*)\s*pcs/gi;
   if ([...withoutOrders.matchAll(genericBranch)].some((match) => !context.stocks.some((stock) => stock.current_qty === quantity(match[1])))) return false;
-  const asksOwnStock = /\b(?:gudang|stok|toko|cabang)\s+(?:saya|kami|ku)\b/i.test(question) && !/\b(?:gudang|stok)\s+pusat\b/i.test(question);
+  const asksOwnStock = /\b(?:gudang|stok|stock|toko|cabang)\s+(?:saya|kami|ku)\b/i.test(question) && !/\b(?:gudang|stok)\s+pusat\b/i.test(question);
   for (const sentence of reply.split(/(?:[.!?](?=\s|$)|\n)+/)) {
     for (const order of context.orders) {
       if (!sentence.toUpperCase().includes(order.order_no.toUpperCase())) continue;

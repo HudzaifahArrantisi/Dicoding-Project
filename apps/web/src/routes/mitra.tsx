@@ -59,6 +59,7 @@ import {
 import {
   getStocks,
   getStockRecalls,
+  markStockRecallReady,
   getOrders,
   getProducts,
   getStockLogs,
@@ -83,6 +84,12 @@ import {
   type MitraOrderStatusFilter,
   type OrderTrackingRedirect,
 } from '@/lib/mitra-order-tracking'
+import {
+  formatRecallDateTimeLabel,
+  formatRecallScheduleLabel,
+  selectFullWarehouseRecallAlert,
+} from '@/lib/recall-helpers'
+import { compressPhotoToJpegDataUrl } from '@/lib/image-compress'
 
 export const Route = createFileRoute('/mitra')({
   validateSearch: (search: Record<string, unknown>) => ({ chat: typeof search.chat === 'string' && /^[0-9a-f-]{36}$/i.test(search.chat) ? search.chat : undefined }),
@@ -288,6 +295,95 @@ function MitraPortal() {
     () => (recallsQuery.data ?? []).filter((recall) => recall.status === 'pending'),
     [recallsQuery.data],
   )
+  const [dismissedFullRecallKey, setDismissedFullRecallKey] = useState<string | null>(null)
+  const [manualRecallModalOpen, setManualRecallModalOpen] = useState(false)
+  const fullRecallAlert = useMemo(
+    () => selectFullWarehouseRecallAlert(recallsQuery.data ?? [], stocksQuery.data ?? []),
+    [recallsQuery.data, stocksQuery.data],
+  )
+  const isFullRecallAutoOpen =
+    Boolean(fullRecallAlert) && dismissedFullRecallKey !== fullRecallAlert?.key
+
+  const pendingRecallSummary = useMemo(() => {
+    const mergedMap = new Map<string, { product_id: string; product_name: string; quantity: number }>()
+    for (const recall of pendingRecalls) {
+      for (const item of recall.items) {
+        if (item.quantity <= 0) continue
+        const existing = mergedMap.get(item.product_id)
+        if (!existing) mergedMap.set(item.product_id, { ...item })
+        else existing.quantity += item.quantity
+      }
+    }
+    const items = Array.from(mergedMap.values())
+    const totalQty = items.reduce((sum, item) => sum + item.quantity, 0)
+    const reasons = Array.from(
+      new Set(pendingRecalls.map((recall) => recall.reason.trim()).filter(Boolean)),
+    )
+    const allReady =
+      pendingRecalls.length > 0 && pendingRecalls.every((recall) => Boolean(recall.mitra_ready_at))
+    const totalProductCount = stocksQuery.data?.length ?? 4
+    const isFullScope = items.length >= totalProductCount && totalProductCount > 0
+    return {
+      items,
+      totalQty,
+      reasons,
+      allReady,
+      isFullScope,
+      latestDateIso: pendingRecalls[0]?.created_at ?? '',
+    }
+  }, [pendingRecalls, stocksQuery.data?.length])
+
+  const recallModalData = useMemo(() => {
+    if (isFullRecallAutoOpen && fullRecallAlert) {
+      return {
+        ...fullRecallAlert,
+        isFullScope: true,
+      }
+    }
+    if (manualRecallModalOpen && pendingRecalls.length > 0) {
+      return {
+        key: `manual:${pendingRecalls.map((r) => r.id).join(',')}`,
+        status: 'pending' as const,
+        totalQty: pendingRecallSummary.totalQty,
+        latestDateIso: pendingRecallSummary.latestDateIso,
+        reasons: pendingRecallSummary.reasons,
+        items: pendingRecallSummary.items,
+        isFullScope: pendingRecallSummary.isFullScope,
+      }
+    }
+    return null
+  }, [
+    fullRecallAlert,
+    isFullRecallAutoOpen,
+    manualRecallModalOpen,
+    pendingRecallSummary,
+    pendingRecalls,
+  ])
+
+  const isRecallModalOpen = Boolean(recallModalData)
+
+  const markRecallReadyMutation = useMutation({
+    mutationFn: ({
+      recallId,
+      note,
+      photo_data_url,
+    }: {
+      recallId: string
+      note?: string
+      photo_data_url?: string
+    }) => markStockRecallReady(recallId, { note, photo_data_url }),
+    onSuccess: () => {
+      toast.success('Konfirmasi barang siap dijemput dikirim ke Admin Pusat')
+      void queryClient.invalidateQueries({ queryKey: ['mitra-stock-recalls'] })
+    },
+    onError: (err) => {
+      toast.error(
+        err instanceof Error
+          ? err.message
+          : 'Gagal mengirim konfirmasi siap dijemput.',
+      )
+    },
+  })
 
 
   const previousOrderStatusesRef = useRef<Map<string, OrderStatus> | null>(null)
@@ -601,81 +697,53 @@ function MitraPortal() {
           <section
             role="alert"
             aria-labelledby="mitra-recall-alert-title"
-            className={`${activeTab === 'stocks' && financeQuery.data ? 'relative z-20 -mt-7 mb-10' : 'mb-5'} rounded-xl border border-crit/35 bg-crit-bg/95 p-4 text-ink-900 shadow-xs sm:p-5`}
+            className={`${activeTab === 'stocks' && financeQuery.data ? 'relative z-20 -mt-7 mb-6' : 'mb-4'} overflow-hidden rounded-[22px] border border-[var(--mitra-line)] bg-[var(--mitra-surface)] px-3.5 py-3 shadow-[var(--mitra-shadow-card)] sm:px-4 sm:py-3.5`}
           >
-            <div className="flex items-start gap-3">
-              <span className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-lg bg-crit text-white">
-                <AlertTriangle className="size-5" aria-hidden="true" />
-              </span>
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h2
-                    id="mitra-recall-alert-title"
-                    className="font-display text-base font-semibold text-crit-fg sm:text-lg"
-                  >
-                    Peringatan Penarikan Stok oleh Admin Pusat
-                  </h2>
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-surface px-2.5 py-1 text-xs font-semibold text-crit-fg ring-1 ring-crit/25">
-                    <Truck className="size-3.5" aria-hidden="true" />
-                    Menunggu penjemputan tim Daisuki
-                  </span>
-                </div>
-                <p className="mt-1 text-sm leading-relaxed text-ink-800">
-                  Stok kategori berikut telah ditarik menjadi <strong>0 pcs</strong> oleh Admin Daisuki Pusat. Mohon siapkan barang fisik di gudang cabang karena pihak Daisuki akan datang langsung untuk mengambil stok fisiknya.
-                </p>
-
-                <div className="mt-3 space-y-2.5">
-                  {pendingRecalls.map((recall) => {
-                    const activeItems = recall.items.filter((item) => item.quantity > 0)
-                    const totalQty = activeItems.reduce((sum, item) => sum + item.quantity, 0)
-                    const totalProductCount = stocksQuery.data?.length ?? 4
-                    const scopeLabel =
-                      activeItems.length >= totalProductCount && totalProductCount > 0
-                        ? `Seluruh stok (${activeItems.length} kategori)`
-                        : `${activeItems.length} kategori dipilih`
-
-                    return (
-                      <div
-                        key={recall.id}
-                        className="rounded-lg border border-crit/20 bg-surface/95 p-3"
-                      >
-                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
-                          <span className="font-semibold text-ink-900">
-                            {scopeLabel} · Total{' '}
-                            <strong className="tabular-nums text-crit-fg">
-                              {totalQty.toLocaleString('id-ID')} pcs
-                            </strong>{' '}
-                            ditarik ke 0 pcs
-                          </span>
-                          <span className="tabular-nums">
-                            {new Date(recall.created_at).toLocaleDateString('id-ID', {
-                              day: 'numeric',
-                              month: 'short',
-                              year: 'numeric',
-                            })}
-                          </span>
-                        </div>
-                        <p className="mt-1 text-xs text-ink-700">
-                          <span className="font-semibold text-ink-900">Alasan:</span> {recall.reason}
-                        </p>
-                        <ul className="mt-2 flex flex-wrap gap-1.5">
-                          {activeItems.map((item) => (
-                            <li
-                              key={item.product_id}
-                              className="inline-flex items-center gap-1.5 rounded-md border border-line bg-paper px-2.5 py-1 text-xs font-medium text-ink-900"
-                            >
-                              <span>{item.product_name}</span>
-                              <span className="tabular-nums font-bold text-crit-fg">
-                                {item.quantity.toLocaleString('id-ID')} pcs ➔ 0
-                              </span>
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    )
-                  })}
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex min-w-0 items-center gap-3">
+                <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-[var(--mitra-status-crit-bg)] text-[var(--mitra-status-crit-fg)]">
+                  <AlertTriangle className="size-5" aria-hidden="true" />
+                </span>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                    <h2
+                      id="mitra-recall-alert-title"
+                      className="truncate font-[family-name:var(--font-display)] text-sm font-bold tracking-tight text-[var(--mitra-ink)] sm:text-base"
+                    >
+                      Stok Ditarik Admin
+                    </h2>
+                    <span
+                      className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                        pendingRecallSummary.allReady
+                          ? 'bg-[var(--mitra-status-ok-bg)] text-[var(--mitra-status-ok-fg)]'
+                          : 'bg-[var(--mitra-status-warn-bg)] text-[var(--mitra-status-warn-fg)]'
+                      }`}
+                    >
+                      {pendingRecallSummary.allReady ? (
+                        <CheckCircle2 className="size-3" aria-hidden="true" />
+                      ) : (
+                        <Truck className="size-3" aria-hidden="true" />
+                      )}
+                      {pendingRecallSummary.allReady ? 'Siap dijemput' : 'Menunggu jemput'}
+                    </span>
+                  </div>
+                  <p className="mt-0.5 truncate text-xs text-[var(--mitra-ink-muted)]">
+                    <strong className="num font-semibold text-[var(--mitra-status-crit-fg)]">
+                      {pendingRecallSummary.totalQty.toLocaleString('id-ID')} pcs
+                    </strong>{' '}
+                    · {pendingRecallSummary.items.length} produk dinolkan ke 0
+                  </p>
                 </div>
               </div>
+
+              <button
+                type="button"
+                onClick={() => setManualRecallModalOpen(true)}
+                className="inline-flex min-h-10 shrink-0 items-center gap-1 rounded-full bg-[var(--mitra-ink)] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-[var(--mitra-ink)]/90 cursor-pointer"
+              >
+                <span>Detail</span>
+                <ChevronRight className="size-3.5" aria-hidden="true" />
+              </button>
             </div>
           </section>
         ) : null}
@@ -821,6 +889,171 @@ function MitraPortal() {
           onDeliveryStepChange={setDeliveryTourStep}
         />
       ) : null}
+
+      <Dialog.Root
+        open={isRecallModalOpen}
+        onOpenChange={(open) => {
+          if (!open) {
+            setManualRecallModalOpen(false)
+            if (isFullRecallAutoOpen && fullRecallAlert) {
+              setDismissedFullRecallKey(fullRecallAlert.key)
+            }
+          }
+        }}
+      >
+        <Dialog.Portal>
+          <Dialog.Overlay className="fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px]" />
+          <Dialog.Content className="fixed left-1/2 top-1/2 z-50 flex max-h-[88dvh] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-[28px] border border-[var(--mitra-line)] bg-[var(--mitra-surface)] shadow-2xl focus:outline-none">
+            {recallModalData ? (
+              <>
+                <div className="px-5 pt-5 pb-3.5 sm:px-6 sm:pt-6 sm:pb-4">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-[var(--mitra-status-crit-bg)] text-[var(--mitra-status-crit-fg)]">
+                      <AlertTriangle className="size-5" aria-hidden="true" />
+                    </div>
+                    <span
+                      className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${
+                        recallModalData.status === 'pending'
+                          ? pendingRecallSummary.allReady
+                            ? 'bg-[var(--mitra-status-ok-bg)] text-[var(--mitra-status-ok-fg)]'
+                            : 'bg-[var(--mitra-status-warn-bg)] text-[var(--mitra-status-warn-fg)]'
+                          : 'bg-[var(--mitra-status-crit-bg)] text-[var(--mitra-status-crit-fg)]'
+                      }`}
+                    >
+                      {recallModalData.status === 'pending' && pendingRecallSummary.allReady ? (
+                        <CheckCircle2 className="size-3.5" aria-hidden="true" />
+                      ) : (
+                        <Truck className="size-3.5" aria-hidden="true" />
+                      )}
+                      {recallModalData.status === 'pending'
+                        ? pendingRecallSummary.allReady
+                          ? 'Barang siap dijemput'
+                          : 'Menunggu penjemputan'
+                        : 'Sudah dijemput'}
+                    </span>
+                  </div>
+
+                  <Dialog.Title className="mt-3.5 font-[family-name:var(--font-display)] text-lg font-bold tracking-tight text-[var(--mitra-ink)] sm:text-xl">
+                    {recallModalData.status === 'pending'
+                      ? recallModalData.isFullScope
+                        ? 'Seluruh Stok Gudang Sedang Ditarik'
+                        : 'Detail Penarikan Stok Cabang'
+                      : 'Seluruh Stok Gudang Telah Ditarik'}
+                  </Dialog.Title>
+                  <Dialog.Description className="mt-1 text-xs leading-relaxed text-[var(--mitra-ink-muted)] sm:text-sm">
+                    {recallModalData.status === 'pending'
+                      ? 'Stok produk berikut telah dinolkan oleh Admin Pusat. Siapkan barang fisik untuk dijemput tim Daisuki.'
+                      : `Seluruh stok gudang cabang Anda telah selesai ditarik pada ${formatRecallScheduleLabel(recallModalData.latestDateIso)}.`}
+                  </Dialog.Description>
+                </div>
+
+                <div className="flex-1 space-y-3 overflow-y-auto px-5 pb-2 sm:px-6">
+                  <div className="grid grid-cols-2 gap-2.5 rounded-2xl bg-[var(--mitra-surface-2)] p-3.5">
+                    <div>
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--mitra-ink-muted)]">
+                        Total Ditarik
+                      </p>
+                      <p className="num mt-0.5 text-sm font-bold text-[var(--mitra-status-crit-fg)]">
+                        {recallModalData.totalQty.toLocaleString('id-ID')} pcs ➔ 0
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--mitra-ink-muted)]">
+                        Tanggal
+                      </p>
+                      <p className="num mt-0.5 text-sm font-semibold text-[var(--mitra-ink)]">
+                        {formatRecallScheduleLabel(recallModalData.latestDateIso)}
+                      </p>
+                    </div>
+                  </div>
+
+                  {recallModalData.reasons.length > 0 ? (
+                    <div className="rounded-2xl border border-[var(--mitra-line)] bg-[var(--mitra-surface)] px-3.5 py-2.5">
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--mitra-ink-muted)]">
+                        Alasan Penarikan
+                      </p>
+                      <p className="mt-0.5 text-xs leading-relaxed text-[var(--mitra-ink)]">
+                        {recallModalData.reasons.join(' · ')}
+                      </p>
+                    </div>
+                  ) : null}
+
+                  <div>
+                    <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--mitra-ink-muted)]">
+                      Rincian Produk ({recallModalData.items.length})
+                    </p>
+                    <div className="divide-y divide-[var(--mitra-line)] rounded-2xl border border-[var(--mitra-line)] bg-[var(--mitra-surface)]">
+                      {recallModalData.items.map((item) => (
+                        <div
+                          key={item.product_id}
+                          className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-xs"
+                        >
+                          <span className="truncate font-medium text-[var(--mitra-ink)]">
+                            {item.product_name}
+                          </span>
+                          <span className="num shrink-0 rounded-full bg-[var(--mitra-status-crit-bg)] px-2.5 py-0.5 font-semibold text-[var(--mitra-status-crit-fg)]">
+                            {item.quantity.toLocaleString('id-ID')} pcs ➔ 0
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {recallModalData.status === 'pending' && pendingRecalls.length > 0 ? (
+                    <div className="space-y-2 pt-0.5">
+                      {pendingRecalls.map((recall) => (
+                        <MitraRecallReadySection
+                          key={recall.id}
+                          recall={recall}
+                          isSubmitting={markRecallReadyMutation.isPending}
+                          onSubmit={async (payload) => {
+                            await markRecallReadyMutation.mutateAsync({
+                              recallId: recall.id,
+                              ...payload,
+                            })
+                          }}
+                        />
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
+
+                <div className="flex flex-col-reverse gap-2 px-5 pt-3.5 pb-5 sm:flex-row sm:justify-end sm:px-6 sm:pb-6">
+                  {recallModalData.status === 'completed' ? (
+                    <MitraButton
+                      type="button"
+                      variant="secondary"
+                      className="min-h-11 w-full sm:w-auto"
+                      onClick={() => {
+                        setManualRecallModalOpen(false)
+                        if (isFullRecallAutoOpen && fullRecallAlert) {
+                          setDismissedFullRecallKey(fullRecallAlert.key)
+                        }
+                        openTab('order')
+                      }}
+                    >
+                      Ajukan Restock
+                    </MitraButton>
+                  ) : null}
+                  <MitraButton
+                    type="button"
+                    variant="primary"
+                    className="min-h-11 w-full sm:w-auto"
+                    onClick={() => {
+                      setManualRecallModalOpen(false)
+                      if (isFullRecallAutoOpen && fullRecallAlert) {
+                        setDismissedFullRecallKey(fullRecallAlert.key)
+                      }
+                    }}
+                  >
+                    Saya Mengerti
+                  </MitraButton>
+                </div>
+              </>
+            ) : null}
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
 
       <div className="fixed inset-x-0 bottom-0 z-30 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2 lg:pointer-events-none lg:inset-x-auto lg:right-4 lg:bottom-auto lg:top-1/2 lg:-translate-y-1/2 lg:p-0">
         <div className="mx-auto flex max-w-[1080px] items-center justify-center gap-2 sm:px-3 lg:mx-0 lg:max-w-none lg:flex-col lg:gap-2.5 lg:p-0">
@@ -4898,5 +5131,227 @@ function MitraLogsPanel({ query, partnerName }: MitraLogsPanelProps) {
         </div>
       )}
     </section>
+  )
+}
+
+function MitraRecallReadySection({
+  recall,
+  isSubmitting,
+  onSubmit,
+}: {
+  recall: StockRecall
+  isSubmitting: boolean
+  onSubmit: (payload: { note?: string; photo_data_url?: string }) => Promise<void>
+}) {
+  const [expanded, setExpanded] = useState(false)
+  const [note, setNote] = useState(recall.mitra_ready_note ?? '')
+  const [photoDataUrl, setPhotoDataUrl] = useState<string | null>(null)
+  const [photoError, setPhotoError] = useState<string | null>(null)
+  const [compressing, setCompressing] = useState(false)
+  const fileInputRef = useRef<HTMLInputElement | null>(null)
+
+  const isReady = Boolean(recall.mitra_ready_at)
+
+  const handleFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+    setPhotoError(null)
+    setCompressing(true)
+    try {
+      const compressed = await compressPhotoToJpegDataUrl(file)
+      setPhotoDataUrl(compressed)
+    } catch (err) {
+      setPhotoError(
+        err instanceof Error ? err.message : 'Gagal memproses foto.',
+      )
+    } finally {
+      setCompressing(false)
+    }
+  }
+
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault()
+    await onSubmit({
+      note: note.trim() || undefined,
+      photo_data_url: photoDataUrl ?? undefined,
+    })
+    setPhotoDataUrl(null)
+    setExpanded(false)
+  }
+
+  if (isReady && !expanded) {
+    return (
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-[var(--mitra-line)] bg-[var(--mitra-surface)] px-3.5 py-2.5">
+        <div className="min-w-0 flex-1 space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1 rounded-full bg-[var(--mitra-status-ok-bg)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--mitra-status-ok-fg)]">
+              <CheckCircle2 className="size-3" aria-hidden="true" />
+              Barang siap dijemput
+            </span>
+            {recall.mitra_ready_at ? (
+              <span className="text-[11px] text-[var(--mitra-ink-muted)]">
+                {formatRecallDateTimeLabel(recall.mitra_ready_at)}
+              </span>
+            ) : null}
+          </div>
+          {recall.mitra_ready_note ? (
+            <p className="text-xs text-[var(--mitra-ink-muted)]">
+              <span className="font-medium text-[var(--mitra-ink)]">Catatan:</span>{' '}
+              {recall.mitra_ready_note}
+            </p>
+          ) : null}
+        </div>
+        <div className="flex items-center gap-2">
+          {recall.mitra_ready_photo_url ? (
+            <a
+              href={resolveImageUrl(recall.mitra_ready_photo_url) ?? '#'}
+              target="_blank"
+              rel="noreferrer"
+              className="block size-10 shrink-0 overflow-hidden rounded-lg border border-[var(--mitra-line)]"
+              title="Lihat foto barang siap dijemput"
+            >
+              <img
+                src={resolveImageUrl(recall.mitra_ready_photo_url) ?? ''}
+                alt="Foto barang siap dijemput"
+                className="size-full object-cover"
+              />
+            </a>
+          ) : null}
+          <button
+            type="button"
+            onClick={() => {
+              setNote(recall.mitra_ready_note ?? '')
+              setExpanded(true)
+            }}
+            className="min-h-9 rounded-full border border-[var(--mitra-line)] bg-[var(--mitra-surface)] px-3 text-xs font-semibold text-[var(--mitra-ink)] hover:bg-[var(--mitra-surface-2)] cursor-pointer"
+          >
+            Perbarui
+          </button>
+        </div>
+      </div>
+    )
+  }
+
+  if (!expanded) {
+    return (
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 pt-1">
+        <p className="text-xs text-[var(--mitra-ink-muted)]">
+          Sudah dikemas? Beri tahu Admin agar kurir dapat segera menjemput.
+        </p>
+        <MitraButton
+          type="button"
+          variant="primary"
+          className="min-h-11 px-4 text-xs"
+          onClick={() => setExpanded(true)}
+        >
+          <CheckCircle2 className="size-4" aria-hidden="true" />
+          Barang Siap Dijemput
+        </MitraButton>
+      </div>
+    )
+  }
+
+  return (
+    <form
+      onSubmit={handleSubmit}
+      className="mt-3 space-y-3 rounded-xl border border-[var(--mitra-line)] bg-[var(--mitra-surface)] p-3.5"
+    >
+      <div>
+        <label
+          htmlFor={`recall-ready-note-${recall.id}`}
+          className="block text-xs font-semibold text-[var(--mitra-ink)]"
+        >
+          Catatan untuk kurir (opsional)
+        </label>
+        <input
+          id={`recall-ready-note-${recall.id}`}
+          type="text"
+          maxLength={300}
+          value={note}
+          onChange={(event) => setNote(event.target.value)}
+          placeholder="Contoh: Barang sudah dikemas di gudang belakang, hubungi PIC Budi"
+          className="mt-1.5 min-h-11 w-full rounded-xl border border-[var(--mitra-line)] bg-[var(--mitra-bg-app)] px-3 text-xs text-[var(--mitra-ink)] placeholder:text-[var(--mitra-ink-muted)] focus:border-[var(--mitra-ink)] focus:outline-none"
+        />
+      </div>
+
+      <div className="space-y-1.5">
+        <span className="block text-xs font-semibold text-[var(--mitra-ink)]">
+          Foto barang siap dijemput (opsional)
+        </span>
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="image/jpeg,image/png,image/webp"
+          onChange={handleFileChange}
+          className="hidden"
+        />
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            disabled={compressing || isSubmitting}
+            onClick={() => fileInputRef.current?.click()}
+            className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-dashed border-[var(--mitra-line)] bg-[var(--mitra-surface-2)] px-3.5 text-xs font-semibold text-[var(--mitra-ink)] hover:border-[var(--mitra-ink)] disabled:opacity-50 cursor-pointer"
+          >
+            {compressing ? (
+              <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+            ) : (
+              <ImagePlus className="size-4" aria-hidden="true" />
+            )}
+            {photoDataUrl ? 'Ganti foto' : 'Unggah foto'}
+          </button>
+
+          {photoDataUrl ? (
+            <div className="relative inline-flex items-center gap-2 rounded-xl border border-[var(--mitra-line)] bg-[var(--mitra-surface-2)] p-1.5 pr-2.5">
+              <img
+                src={photoDataUrl}
+                alt="Pratinjau foto barang siap dijemput"
+                className="size-10 rounded-lg object-cover"
+              />
+              <span className="text-[11px] font-medium text-[var(--mitra-ink)]">
+                Foto siap diunggah
+              </span>
+              <button
+                type="button"
+                aria-label="Hapus foto"
+                onClick={() => setPhotoDataUrl(null)}
+                className="grid size-6 place-items-center rounded-full bg-[var(--mitra-surface)] text-[var(--mitra-ink-muted)] hover:text-[var(--mitra-ink)] cursor-pointer"
+              >
+                <X className="size-3.5" aria-hidden="true" />
+              </button>
+            </div>
+          ) : null}
+        </div>
+        {photoError ? (
+          <p className="text-xs font-medium text-[var(--mitra-status-crit-fg)]">
+            {photoError}
+          </p>
+        ) : null}
+      </div>
+
+      <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+        <MitraButton
+          type="button"
+          variant="secondary"
+          className="min-h-11 px-4 text-xs"
+          disabled={isSubmitting}
+          onClick={() => {
+            setExpanded(false)
+            setPhotoDataUrl(null)
+            setPhotoError(null)
+          }}
+        >
+          Batal
+        </MitraButton>
+        <MitraButton
+          type="submit"
+          variant="primary"
+          className="min-h-11 px-4 text-xs"
+          disabled={isSubmitting || compressing}
+        >
+          {isSubmitting ? 'Mengirim...' : 'Kirim Konfirmasi'}
+        </MitraButton>
+      </div>
+    </form>
   )
 }

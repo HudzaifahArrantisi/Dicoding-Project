@@ -32,6 +32,11 @@ export interface StockRecall {
   reason: string
   items: Array<{ product_id: string; product_name: string; quantity: number }>
   status: 'pending' | 'completed'
+  mitra_ready_at: string | null
+  mitra_ready_note: string | null
+  mitra_ready_photo_url: string | null
+  pickup_photo_url: string | null
+  pickup_note: string | null
   created_at: string
   completed_at: string | null
 }
@@ -61,8 +66,24 @@ export async function createStockRecall(
   return response.data
 }
 
-export async function completeStockRecall(id: string): Promise<void> {
-  await apiRequest(`/stocks/recalls/${id}/complete`, { method: 'PATCH' })
+export async function markStockRecallReady(
+  id: string,
+  payload?: { note?: string; photo_data_url?: string },
+): Promise<void> {
+  await apiRequest(`/stocks/recalls/${id}/ready`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload ?? {}),
+  })
+}
+
+export async function completeStockRecall(
+  id: string,
+  payload?: { pickup_note?: string; pickup_photo_data_url?: string },
+): Promise<void> {
+  await apiRequest(`/stocks/recalls/${id}/complete`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload ?? {}),
+  })
 }
 
 /**
