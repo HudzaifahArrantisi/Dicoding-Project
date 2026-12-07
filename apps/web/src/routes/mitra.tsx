@@ -823,7 +823,7 @@ function MitraPortal() {
       ) : null}
 
       <div className="fixed inset-x-0 bottom-0 z-30 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2 lg:pointer-events-none lg:inset-x-auto lg:right-4 lg:bottom-auto lg:top-1/2 lg:-translate-y-1/2 lg:p-0">
-        <div className="mx-auto flex max-w-[1080px] justify-center sm:px-3 lg:mx-0 lg:max-w-none lg:p-0">
+        <div className="mx-auto flex max-w-[1080px] items-center justify-center gap-2 sm:px-3 lg:mx-0 lg:max-w-none lg:flex-col lg:gap-2.5 lg:p-0">
           <nav
             onMouseLeave={() => setHoveredIndex(null)}
             style={
@@ -832,7 +832,7 @@ function MitraPortal() {
                 '--hover-index': hoveredIndex ?? activeIndex,
               } as React.CSSProperties
             }
-            className="pointer-events-auto relative mx-auto grid w-full max-w-[490px] grid-cols-7 items-center rounded-[var(--mitra-radius-pill)] border border-[var(--mitra-line)] bg-[var(--mitra-surface)]/88 p-1.5 shadow-[var(--mitra-shadow-float)] backdrop-blur-2xl backdrop-saturate-150 sm:max-w-[540px] lg:mx-0 lg:flex lg:max-h-[calc(100dvh-2rem)] lg:w-[86px] lg:flex-col lg:gap-2 lg:overflow-visible lg:rounded-[var(--mitra-radius-panel)] lg:p-2"
+            className="pointer-events-auto relative grid min-w-0 flex-1 max-w-[440px] grid-cols-6 items-center rounded-[var(--mitra-radius-pill)] border border-[var(--mitra-line)] bg-[var(--mitra-surface)]/88 p-1.5 shadow-[var(--mitra-shadow-float)] backdrop-blur-2xl backdrop-saturate-150 sm:max-w-[480px] lg:flex lg:max-h-[calc(100dvh-6.5rem)] lg:w-[86px] lg:flex-none lg:flex-col lg:gap-2 lg:overflow-visible lg:rounded-[var(--mitra-radius-panel)] lg:p-2"
             aria-label="Menu mitra"
           >
             {/* Track Kliping Internal untuk Kapsul Geser (agar tooltip desktop tidak terpotong) */}
@@ -843,7 +843,7 @@ function MitraPortal() {
               {/* Kapsul Hover Geser (Tint Brand-Soft) */}
               <div
                 className={`liquid-pill-hover-mitra pointer-events-none absolute z-0 rounded-[var(--mitra-radius-pill)] lg:rounded-[20px] bg-[var(--mitra-brand-soft)]/85
-                  top-1.5 bottom-1.5 left-1.5 w-[calc((100%-12px)/7)]
+                  top-1.5 bottom-1.5 left-1.5 w-[calc((100%-12px)/6)]
                   lg:top-2 lg:bottom-auto lg:left-2 lg:h-[62px] lg:w-[calc(100%-16px)]
                   ${
                     hoveredIndex !== null && hoveredIndex !== activeIndex
@@ -855,7 +855,7 @@ function MitraPortal() {
               {/* Kapsul Aktif Geser (Merah Brand Solid tanpa gradasi/glow) */}
               <div
                 className="liquid-pill-active-mitra pointer-events-none absolute z-0 rounded-[var(--mitra-radius-pill)] lg:rounded-[20px] bg-[var(--mitra-brand)]
-                  top-1.5 bottom-1.5 left-1.5 w-[calc((100%-12px)/7)]
+                  top-1.5 bottom-1.5 left-1.5 w-[calc((100%-12px)/6)]
                   lg:top-2 lg:bottom-auto lg:left-2 lg:h-[62px] lg:w-[calc(100%-16px)]"
               />
             </div>
@@ -913,36 +913,30 @@ function MitraPortal() {
                 </button>
               )
             })}
-
-            {/* Pembatas Tipis sebelum Keluar di Desktop */}
-            <div
-              aria-hidden="true"
-              className="hidden w-10 border-t border-[var(--mitra-line)] lg:block"
-            />
-
-            <button
-              type="button"
-              onMouseEnter={() => setHoveredIndex(null)}
-              onClick={handleLogout}
-              aria-label="Keluar dari akun"
-              title="Keluar"
-              className="mitra-press group relative z-10 flex min-h-[52px] w-full flex-col items-center justify-center gap-1 rounded-[var(--mitra-radius-pill)] px-1 py-1 text-[10px] font-semibold text-[var(--mitra-ink-muted)] hover:bg-[var(--mitra-brand-soft)] hover:text-[var(--mitra-brand)] cursor-pointer lg:h-[58px] lg:rounded-[20px]"
-            >
-              <LogOut
-                className="size-4.5 shrink-0 transition-transform duration-200 ease-[var(--mitra-ease)] group-hover:-translate-y-0.5 sm:size-5"
-                aria-hidden="true"
-              />
-              <span className="hidden max-w-full truncate leading-none tracking-tight sm:block">
-                Keluar
-              </span>
-              <span
-                role="tooltip"
-                className="pointer-events-none absolute right-[calc(100%+12px)] top-1/2 hidden -translate-y-1/2 translate-x-1 whitespace-nowrap rounded-[var(--mitra-radius-pill)] bg-[var(--mitra-brand-deep)] px-3 py-1.5 text-xs font-semibold text-white opacity-0 shadow-[var(--mitra-shadow-brand)] transition-all duration-200 ease-[var(--mitra-ease)] lg:block lg:group-hover:translate-x-0 lg:group-hover:opacity-100"
-              >
-                Keluar
-              </span>
-            </button>
           </nav>
+
+          {/* Tombol Keluar terpisah namun tetap dalam satu kesatuan floating nav (mobile & desktop) */}
+          <button
+            type="button"
+            onClick={handleLogout}
+            aria-label="Keluar dari akun"
+            title="Keluar"
+            className="mitra-press pointer-events-auto group relative flex size-[64px] shrink-0 flex-col items-center justify-center gap-1 rounded-[var(--mitra-radius-pill)] border border-[var(--mitra-line)] bg-[var(--mitra-surface)]/88 p-1.5 text-[10px] font-semibold text-[var(--mitra-ink-muted)] shadow-[var(--mitra-shadow-float)] backdrop-blur-2xl backdrop-saturate-150 transition-colors hover:border-[var(--mitra-brand-soft)] hover:bg-[var(--mitra-brand-soft)]/80 hover:text-[var(--mitra-brand)] cursor-pointer sm:w-[70px] lg:h-[74px] lg:w-[86px] lg:rounded-[var(--mitra-radius-panel)] lg:p-2"
+          >
+            <LogOut
+              className="size-4.5 shrink-0 transition-transform duration-200 ease-[var(--mitra-ease)] group-hover:-translate-y-0.5 sm:size-5"
+              aria-hidden="true"
+            />
+            <span className="hidden max-w-full truncate leading-none tracking-tight sm:block">
+              Keluar
+            </span>
+            <span
+              role="tooltip"
+              className="pointer-events-none absolute right-[calc(100%+12px)] top-1/2 hidden -translate-y-1/2 translate-x-1 whitespace-nowrap rounded-[var(--mitra-radius-pill)] bg-[var(--mitra-brand-deep)] px-3 py-1.5 text-xs font-semibold text-white opacity-0 shadow-[var(--mitra-shadow-brand)] transition-all duration-200 ease-[var(--mitra-ease)] lg:block lg:group-hover:translate-x-0 lg:group-hover:opacity-100"
+            >
+              Keluar
+            </span>
+          </button>
         </div>
       </div>
     </div>
@@ -2588,7 +2582,7 @@ function OrderHistory({
                 }
                 role="button"
                 tabIndex={0}
-                aria-label={`Lihat Detail Pesanan Saya ${order.order_no}`}
+                aria-label={`Lihat detail pesanan ${formatOrderDate(order.created_at)}`}
                 onClick={() => {
                   setSelectedOrderId(order.id)
                   setReceiptPhoto(null)
@@ -2604,11 +2598,11 @@ function OrderHistory({
                 }}
                 className={`mitra-fade-up ${staggerClass} mitra-lift group relative flex cursor-pointer flex-col gap-3 rounded-[var(--mitra-radius-card)] border border-[var(--mitra-line)] bg-[var(--mitra-surface)] p-4 shadow-[var(--mitra-shadow-card)] hover:border-[var(--mitra-brand-soft)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--mitra-brand)] sm:p-5`}
               >
-                {/* Baris 1: Nomor PO + Chip Status (kiri), Total pcs ink (kanan) */}
+                {/* Baris 1: Hari & Tanggal + Chip Status (kiri), Total pcs ink (kanan) */}
                 <div className="flex items-start justify-between gap-3 sm:items-center">
                   <div className="flex min-w-0 flex-wrap items-center gap-2">
                     <h2 className="truncate font-[var(--mitra-font-display)] text-base font-bold tabular-nums tracking-tight text-[var(--mitra-ink)] sm:text-lg">
-                      {order.order_no}
+                      {formatOrderDate(order.created_at)}
                     </h2>
                     <MitraStatusChip
                       tone={orderStatusToMitraTone(order.status)}
@@ -2655,10 +2649,14 @@ function OrderHistory({
                     <span className="font-medium text-[var(--mitra-ink-muted)]">
                       {order.items.length} produk
                     </span>
-                    <span aria-hidden="true">·</span>
-                    <span className="tabular-nums">
-                      {formatOrderDate(order.created_at)}
-                    </span>
+                    {formatOrderTime(order.created_at) ? (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span className="tabular-nums">
+                          {formatOrderTime(order.created_at)} WIB
+                        </span>
+                      </>
+                    ) : null}
                     {order.admin_note ? (
                       <>
                         <span aria-hidden="true">·</span>
@@ -3845,6 +3843,18 @@ function formatOrderDate(dateInput: string | Date | null | undefined): string {
   }).format(date)
 
   return formatted.charAt(0).toUpperCase() + formatted.slice(1)
+}
+
+function formatOrderTime(dateInput: string | Date | null | undefined): string {
+  if (!dateInput) return ''
+  const date = typeof dateInput === 'string' ? new Date(dateInput) : dateInput
+  if (Number.isNaN(date.getTime())) return ''
+
+  return new Intl.DateTimeFormat('id-ID', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(date)
 }
 
 function formatDetailedDateTime(
