@@ -3412,7 +3412,6 @@ function AdminDashboard() {
         tab={tab}
         onSelectTab={setTab}
         orderStatusBadges={orderStatusBadges}
-        userName={user.full_name}
         unreadNotifications={unread}
         notificationModalOpen={notificationModalOpen}
         onOpenNotifications={() => {
@@ -4128,7 +4127,6 @@ function AdminSidebar({
   tab,
   onSelectTab,
   orderStatusBadges = [],
-  userName,
   unreadNotifications = 0,
   notificationModalOpen = false,
   onOpenNotifications,
@@ -4137,7 +4135,6 @@ function AdminSidebar({
   tab: AdminTab
   onSelectTab: (tab: AdminTab) => void
   orderStatusBadges?: ReadonlyArray<AdminOrderStatusBadge>
-  userName: string
   unreadNotifications?: number
   notificationModalOpen?: boolean
   onOpenNotifications: () => void
@@ -4423,18 +4420,12 @@ function AdminSidebar({
           </button>
         </div>
 
-        <div className="mt-2 border-t border-line/60 pt-3">
-          {!collapsed ? (
-            <>
-              <p className="truncate px-3 text-sm font-semibold text-ink-900">{userName}</p>
-              <p className="px-3 text-xs text-muted">Admin Pusat</p>
-            </>
-          ) : null}
+        <div className="mt-2 border-t border-line/60 pt-2">
           <button
             type="button"
             onClick={onLogout}
             className={`flex min-h-11 w-full items-center rounded-xl border border-transparent text-sm font-medium text-slate-600 transition-all duration-200 hover:border-white/90 hover:bg-gradient-to-b hover:from-white/85 hover:to-white/50 hover:text-crit-fg hover:shadow-[0_6px_18px_rgba(15,23,42,0.07),inset_0_1px_1px_rgba(255,255,255,0.95)] hover:backdrop-blur-lg active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-crit cursor-pointer ${
-              collapsed ? 'justify-center px-0' : 'mt-2 gap-2 px-3'
+              collapsed ? 'justify-center px-0' : 'gap-2 px-3'
             }`}
             aria-label="Keluar"
             title="Keluar"

@@ -167,6 +167,7 @@ daisuki-inventory/
 ## Catatan Perubahan Harian (Daily Changelog)
 
 ### 2026-12-07
+- **Penghapusan Duplikasi Nama Admin di Bawah `AdminSidebar` (`apps/web/src/routes/admin.tsx`)**: Menghapus blok teks `Admin Daisuki Pusat / Admin Pusat` di bagian bawah `AdminSidebar` di atas tombol **Keluar** agar tidak duplikat dengan header atas sidebar.
 - **Pemisahan Tombol Keluar dari Pill Nav Utama Mitra (`apps/web/src/routes/mitra.tsx`)**: Memisahkan tombol **Keluar** menjadi tombol kapsul *glassmorphism* tersendiri di samping (mobile, berdampingan dengan `grid-cols-6`) dan di bawah (desktop, `86×74px`) pill navigasi utama dalam satu kesatuan kontainer floating nav.
 - **Tampilan Hari, Tanggal, Bulan & Jam pada Kartu Status Pesanan Mitra (`apps/web/src/routes/mitra.tsx`)**: Mengganti judul kartu di tab **Status pesanan (Lacak)** dari kode PO menjadi hari, tanggal, dan bulan (`formatOrderDate`) serta menampilkan jam pesanan (`formatOrderTime`, `HH.mm WIB`) pada baris metadata kartu.
 - **Latar Putih Bersih Semua Tab & Chat AI Monokrom Clean (`mitra-tokens.css`, `mitra-chat-room.tsx`, `design_system.md`)**: Mengganti `--mitra-bg-app` ke putih murni (`#FFFFFF`) dan `--mitra-surface-2` ke netral (`#F7F7F9`) untuk seluruh tab Portal Mitra, serta menyederhanakan halaman Chat AI menjadi monokrom bersih tanpa warna berlebih dan tanpa ikon berwarna pada 4 kartu saran di tengah.

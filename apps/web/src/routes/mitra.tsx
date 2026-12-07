@@ -832,7 +832,7 @@ function MitraPortal() {
                 '--hover-index': hoveredIndex ?? activeIndex,
               } as React.CSSProperties
             }
-            className="pointer-events-auto relative grid min-w-0 flex-1 max-w-[440px] grid-cols-6 items-center rounded-[var(--mitra-radius-pill)] border border-[var(--mitra-line)] bg-[var(--mitra-surface)]/88 p-1.5 shadow-[var(--mitra-shadow-float)] backdrop-blur-2xl backdrop-saturate-150 sm:max-w-[480px] lg:flex lg:max-h-[calc(100dvh-6.5rem)] lg:w-[86px] lg:flex-none lg:flex-col lg:gap-2 lg:overflow-visible lg:rounded-[var(--mitra-radius-panel)] lg:p-2"
+            className="pointer-events-auto relative grid min-w-0 flex-1 max-w-[460px] grid-cols-7 items-center rounded-[var(--mitra-radius-pill)] border border-[var(--mitra-line)] bg-[var(--mitra-surface)]/88 p-1.5 shadow-[var(--mitra-shadow-float)] backdrop-blur-2xl backdrop-saturate-150 sm:max-w-[520px] lg:flex lg:max-h-[calc(100dvh-6.5rem)] lg:w-[86px] lg:flex-none lg:flex-col lg:gap-2 lg:overflow-visible lg:rounded-[var(--mitra-radius-panel)] lg:p-2"
             aria-label="Menu mitra"
           >
             {/* Track Kliping Internal untuk Kapsul Geser (agar tooltip desktop tidak terpotong) */}
@@ -843,7 +843,7 @@ function MitraPortal() {
               {/* Kapsul Hover Geser (Tint Brand-Soft) */}
               <div
                 className={`liquid-pill-hover-mitra pointer-events-none absolute z-0 rounded-[var(--mitra-radius-pill)] lg:rounded-[20px] bg-[var(--mitra-brand-soft)]/85
-                  top-1.5 bottom-1.5 left-1.5 w-[calc((100%-12px)/6)]
+                  top-1.5 bottom-1.5 left-1.5 w-[calc((100%-12px)/7)]
                   lg:top-2 lg:bottom-auto lg:left-2 lg:h-[62px] lg:w-[calc(100%-16px)]
                   ${
                     hoveredIndex !== null && hoveredIndex !== activeIndex
@@ -855,7 +855,7 @@ function MitraPortal() {
               {/* Kapsul Aktif Geser (Merah Brand Solid tanpa gradasi/glow) */}
               <div
                 className="liquid-pill-active-mitra pointer-events-none absolute z-0 rounded-[var(--mitra-radius-pill)] lg:rounded-[20px] bg-[var(--mitra-brand)]
-                  top-1.5 bottom-1.5 left-1.5 w-[calc((100%-12px)/6)]
+                  top-1.5 bottom-1.5 left-1.5 w-[calc((100%-12px)/7)]
                   lg:top-2 lg:bottom-auto lg:left-2 lg:h-[62px] lg:w-[calc(100%-16px)]"
               />
             </div>
@@ -913,15 +913,33 @@ function MitraPortal() {
                 </button>
               )
             })}
+
+            {/* Tombol Keluar menyatu di dalam pill nav saat mode mobile (< lg) */}
+            <button
+              type="button"
+              onMouseEnter={() => setHoveredIndex(null)}
+              onClick={handleLogout}
+              aria-label="Keluar dari akun"
+              title="Keluar"
+              className="mitra-press group relative z-10 flex min-h-[52px] w-full flex-col items-center justify-center gap-1 rounded-[var(--mitra-radius-pill)] px-1 py-1 text-[10px] font-semibold text-[var(--mitra-ink-muted)] transition-colors hover:bg-[var(--mitra-brand-soft)]/80 hover:text-[var(--mitra-brand)] cursor-pointer lg:hidden"
+            >
+              <LogOut
+                className="size-4.5 shrink-0 transition-transform duration-200 ease-[var(--mitra-ease)] group-hover:-translate-y-0.5 sm:size-5"
+                aria-hidden="true"
+              />
+              <span className="hidden max-w-full truncate leading-none tracking-tight sm:block">
+                Keluar
+              </span>
+            </button>
           </nav>
 
-          {/* Tombol Keluar terpisah namun tetap dalam satu kesatuan floating nav (mobile & desktop) */}
+          {/* Tombol Keluar terpisah di bawah pill nav hanya pada mode desktop (>= lg) */}
           <button
             type="button"
             onClick={handleLogout}
             aria-label="Keluar dari akun"
             title="Keluar"
-            className="mitra-press pointer-events-auto group relative flex size-[64px] shrink-0 flex-col items-center justify-center gap-1 rounded-[var(--mitra-radius-pill)] border border-[var(--mitra-line)] bg-[var(--mitra-surface)]/88 p-1.5 text-[10px] font-semibold text-[var(--mitra-ink-muted)] shadow-[var(--mitra-shadow-float)] backdrop-blur-2xl backdrop-saturate-150 transition-colors hover:border-[var(--mitra-brand-soft)] hover:bg-[var(--mitra-brand-soft)]/80 hover:text-[var(--mitra-brand)] cursor-pointer sm:w-[70px] lg:h-[74px] lg:w-[86px] lg:rounded-[var(--mitra-radius-panel)] lg:p-2"
+            className="mitra-press pointer-events-auto group relative hidden shrink-0 flex-col items-center justify-center gap-1 border border-[var(--mitra-line)] bg-[var(--mitra-surface)]/88 text-[10px] font-semibold text-[var(--mitra-ink-muted)] shadow-[var(--mitra-shadow-float)] backdrop-blur-2xl backdrop-saturate-150 transition-colors hover:border-[var(--mitra-brand-soft)] hover:bg-[var(--mitra-brand-soft)]/80 hover:text-[var(--mitra-brand)] cursor-pointer lg:flex lg:h-[74px] lg:w-[86px] lg:rounded-[var(--mitra-radius-panel)] lg:p-2"
           >
             <LogOut
               className="size-4.5 shrink-0 transition-transform duration-200 ease-[var(--mitra-ease)] group-hover:-translate-y-0.5 sm:size-5"
