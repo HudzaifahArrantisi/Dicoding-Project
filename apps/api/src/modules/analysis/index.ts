@@ -1,14 +1,13 @@
 import { Elysia, t } from "elysia";
 import { readFile } from "node:fs/promises";
-import { resolve } from "node:path";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { db } from "../../db/client";
 import { analysisRuns, auditLogs, users } from "../../db/schema";
 import { getAuthUser } from "../../plugins/auth";
 import { hashPassword } from "../../lib/password";
-import { dataScienceRunDir, workspaceRoot } from "../../lib/analysis-artifacts";
+import { dataScienceRunDir } from "../../lib/analysis-artifacts";
 import { approveAnalysisRun, createAnalysisDraft, listAnalysisRuns, processAnalysisRun, rollbackAnalysisRun } from "../../lib/analysis-runs";
-import { deleteAdminRawReference, getActiveRunId, listRawReferences, loadArtifact, saveRawReference } from "../../lib/analysis-storage";
+import { deleteAdminRawReference, getActiveRunId, listRawReferences, loadArtifact, readActiveDataScienceArtifact, saveRawReference } from "../../lib/analysis-storage";
 
 function validPeriod(start: string, end: string): boolean {
   const pattern = /^\d{4}-\d{2}-\d{2}$/;
@@ -68,33 +67,25 @@ export const analysisModule = new Elysia({ prefix: "/analysis" })
     const user = await getAuthUser(headers);
     if (!user) { set.status = 401; return { error: "Unauthorized" }; }
     if (user.role === "mitra") { set.status = 403; return { error: "Forbidden" }; }
-    try {
-      const filePath = resolve(workspaceRoot, "data-science/data/weekly_absorption_matrix.json");
-      const content = await readFile(filePath, "utf8");
-      return JSON.parse(content);
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-        set.status = 404;
-        return { error: "Matriks penyerapan produk mingguan belum tersedia" };
-      }
-      throw error;
-    }
+    const content = await readActiveDataScienceArtifact("weekly_absorption_matrix.json");
+    if (!content) { set.status = 404; return { error: "Matriks penyerapan produk mingguan belum tersedia" }; }
+    return JSON.parse(content);
   })
   .get("/operational-insight", async ({ headers, set }) => {
     const user = await getAuthUser(headers);
     if (!user) { set.status = 401; return { error: "Unauthorized" }; }
     if (user.role === "mitra") { set.status = 403; return { error: "Forbidden" }; }
-    try {
-      const filePath = resolve(workspaceRoot, "data-science/data/operational_insight.json");
-      const content = await readFile(filePath, "utf8");
-      return JSON.parse(content);
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-        set.status = 404;
-        return { error: "Ringkasan operational insight belum tersedia" };
-      }
-      throw error;
-    }
+    const content = await readActiveDataScienceArtifact("operational_insight.json");
+    if (!content) { set.status = 404; return { error: "Ringkasan operational insight belum tersedia" }; }
+    return JSON.parse(content);
+  })
+  .get("/partner-clustering-evaluation", async ({ headers, set }) => {
+    const user = await getAuthUser(headers);
+    if (!user) { set.status = 401; return { error: "Unauthorized" }; }
+    if (user.role === "mitra") { set.status = 403; return { error: "Forbidden" }; }
+    const content = await readActiveDataScienceArtifact("partner_clustering_evaluation.json");
+    if (!content) { set.status = 404; return { error: "Evaluasi clustering mitra belum tersedia" }; }
+    return JSON.parse(content);
   })
   .get("/runs", async ({ headers, set }) => {
     const user = await getAuthUser(headers);

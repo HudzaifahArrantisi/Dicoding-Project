@@ -22,6 +22,7 @@ Fungsi Utama:
 
 from __future__ import annotations
 
+import argparse
 import csv
 import json
 import os
@@ -41,6 +42,15 @@ from sklearn.preprocessing import StandardScaler
 SRC_DIR = Path(__file__).resolve().parent
 if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
+
+from run_data import (  # noqa: E402
+    load_cleaned,
+    load_summary,
+    partner_daily_cv,
+    partner_day_shares,
+    partner_hours_since_last_report,
+    reference_datetime,
+)
 
 ROOT = SRC_DIR.parent
 DATA_DIR = ROOT / "data"
@@ -116,6 +126,57 @@ def load_partner_data() -> pd.DataFrame:
     partner_df = df.drop_duplicates(subset=["partner_id"]).copy()
     partner_df = partner_df.reset_index(drop=True)
     return partner_df
+
+
+def _build_partner_features_from_run_dir(run_dir: Path | str) -> pd.DataFrame:
+    """Membangun DataFrame fitur per mitra dari direktori run tanpa koneksi database."""
+    summary = load_summary(run_dir)
+    cleaned = load_cleaned(run_dir)
+    ref_dt = reference_datetime(summary)
+
+    partners_report = {p["partner_id"]: p for p in summary.get("partners", [])}
+    all_data_by_id = {p.get("id_mitra"): p for p in summary.get("all_data", [])}
+
+    cleaned = cleaned.copy()
+    cleaned["partner_id"] = cleaned["partner_id"].astype(str)
+    for col in ("current_qty", "par_level", "weekly_consumption"):
+        cleaned[col] = pd.to_numeric(cleaned[col], errors="coerce").fillna(0.0)
+
+    rows: list[dict[str, Any]] = []
+    for pid, sub in cleaned.groupby("partner_id"):
+        total_consumption = float(sub["weekly_consumption"].sum())
+        total_stock = float(sub["current_qty"].sum())
+        total_par = float(sub["par_level"].sum())
+        utilization = round(total_stock / total_par, 4) if total_par > 0 else 0.0
+
+        report_row = partners_report.get(pid, {})
+        all_data_row = all_data_by_id.get(pid, {})
+        weekend_share, midweek_share, weekday_base_share, _ = partner_day_shares(all_data_row)
+        daily_cv = partner_daily_cv(all_data_row)
+        hours_since = partner_hours_since_last_report(report_row, ref_dt)
+
+        name = report_row.get("partner_name") or ""
+        if not name and "partner_name" in sub.columns:
+            name = str(sub["partner_name"].iloc[0] or "")
+
+        is_active = total_consumption > 0 or (weekend_share + midweek_share + weekday_base_share) > 0
+
+        rows.append({
+            "partner_id": pid,
+            "partner_name": str(name),
+            "partner_weekend_share": weekend_share,
+            "partner_midweek_share": midweek_share,
+            "partner_weekday_base_share": weekday_base_share,
+            "partner_daily_cv": daily_cv,
+            "partner_stock_utilization_ratio": utilization,
+            "partner_total_weekly_consumption": round(total_consumption, 2),
+            "partner_hours_since_last_report": hours_since,
+            "is_active_partner": is_active,
+            "data_source": "weekly_analytics_summary",
+            "is_synthetic": False,
+        })
+
+    return pd.DataFrame(rows)
 
 
 def separate_active_inactive(partner_df: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -307,13 +368,35 @@ def map_active_clusters(active_df: pd.DataFrame, cluster_labels: np.ndarray) -> 
     return df_act, cluster_mapping
 
 
-def run_partner_clustering() -> tuple[pd.DataFrame, dict[str, Any]]:
+def run_partner_clustering(
+    run_dir: Path | str | None = None,
+    output_dir: Path | str | None = None,
+) -> tuple[pd.DataFrame, dict[str, Any]]:
     """Alur lengkap pemuatan data, clustering, evaluasi, pelabelan bisnis, dan penyimpanan artefak."""
-    MODELS_DIR.mkdir(parents=True, exist_ok=True)
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
-    REPORTS_DIR.mkdir(parents=True, exist_ok=True)
+    if output_dir:
+        out = Path(output_dir)
+    elif run_dir is not None:
+        out = Path(run_dir)
+    else:
+        out = None
 
-    partner_df = load_partner_data()
+    if out is not None:
+        out.mkdir(parents=True, exist_ok=True)
+        csv_path = out / "partner_clusters.csv"
+        model_path = out / "partner_clustering.joblib"
+        report_path = out / "partner_clustering_evaluation.json"
+    else:
+        MODELS_DIR.mkdir(parents=True, exist_ok=True)
+        DATA_DIR.mkdir(parents=True, exist_ok=True)
+        REPORTS_DIR.mkdir(parents=True, exist_ok=True)
+        csv_path = PARTNER_CLUSTERS_CSV_PATH
+        model_path = MODEL_JOB_PATH
+        report_path = EVALUATION_REPORT_PATH
+
+    if run_dir is not None:
+        partner_df = _build_partner_features_from_run_dir(run_dir)
+    else:
+        partner_df = load_partner_data()
     total_partners = len(partner_df)
 
     active_df, inactive_df = separate_active_inactive(partner_df)
@@ -399,8 +482,8 @@ def run_partner_clustering() -> tuple[pd.DataFrame, dict[str, Any]]:
     ]
     # Filter kolom yang ada
     valid_cols = [c for c in output_cols if c in all_clustered.columns]
-    all_clustered[valid_cols].to_csv(PARTNER_CLUSTERS_CSV_PATH, index=False)
-    print(f"[OK] File segmentasi cabang disimpan ke: {PARTNER_CLUSTERS_CSV_PATH}")
+    all_clustered[valid_cols].to_csv(csv_path, index=False)
+    print(f"[OK] File segmentasi cabang disimpan ke: {csv_path}")
 
     # Simpan artefak model ke joblib
     pipeline_artifact = {
@@ -413,8 +496,8 @@ def run_partner_clustering() -> tuple[pd.DataFrame, dict[str, Any]]:
         "n_active_partners": n_active,
         "n_total_partners": total_partners,
     }
-    joblib.dump(pipeline_artifact, MODEL_JOB_PATH)
-    print(f"[OK] Model clustering disimpan ke: {MODEL_JOB_PATH}")
+    joblib.dump(pipeline_artifact, model_path)
+    print(f"[OK] Model clustering disimpan ke: {model_path}")
 
     # Hitung profil agregat per segmen
     segment_summary = {}
@@ -492,9 +575,9 @@ def run_partner_clustering() -> tuple[pd.DataFrame, dict[str, Any]]:
         "segment_summary": segment_summary,
     }
 
-    with EVALUATION_REPORT_PATH.open("w", encoding="utf-8") as f:
+    with report_path.open("w", encoding="utf-8") as f:
         json.dump(evaluation_report, f, indent=2)
-    print(f"[OK] Laporan evaluasi disimpan ke: {EVALUATION_REPORT_PATH}")
+    print(f"[OK] Laporan evaluasi disimpan ke: {report_path}")
 
     return all_clustered, evaluation_report
 
@@ -539,8 +622,18 @@ def predict_partner_cluster(partner_records: list[dict[str, Any]]) -> list[dict[
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Segmentasi Profil Mitra & Clustering Tipe A/B/C")
+    parser.add_argument("--run-dir", type=str, default=None,
+                        help="Direktori run (weekly_analytics_summary.json + cleaned_inventory_summary.csv).")
+    parser.add_argument("--output-dir", type=str, default=None,
+                        help="Direktori keluaran (default mengikuti --run-dir atau data-science).")
+    args = parser.parse_args()
+
     print("=== SEGMENTASI PROFIL MITRA & CLUSTERING TIPE A/B/C DAISUKI ===")
-    clustered_df, report = run_partner_clustering()
+    clustered_df, report = run_partner_clustering(
+        run_dir=Path(args.run_dir) if args.run_dir else None,
+        output_dir=Path(args.output_dir) if args.output_dir else None,
+    )
     print("\n--- RINGKASAN DISTRIBUSI SEGMEN CABANG MITRA ---")
     for code, info in report["segment_summary"].items():
         print(f"[{code}] {info['segment_name']}")

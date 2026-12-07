@@ -97,7 +97,10 @@ export interface PartnerAbsorptionRanking {
   recommended_schedule: string
   actionable_strategy: string
   is_active_partner: boolean
-  performance_tier: 'top_performer' | 'steady' | 'slow_moving' | 'inactive'
+  is_new_partner: boolean
+  adaptation_label: string
+  partner_age_days: number | null
+  performance_tier: 'top_performer' | 'steady' | 'slow_moving' | 'inactive' | 'new_partner'
   tier_label: string
   tier_score: number
   avg_absorption_rate: number

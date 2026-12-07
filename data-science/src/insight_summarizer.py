@@ -15,6 +15,7 @@ Output:
 
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import sys
@@ -30,36 +31,50 @@ MODELS_DIR = DS_ROOT / "models"
 REPORTS_DIR = DS_ROOT / "reports"
 REPO_ROOT = DS_ROOT.parent
 
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
+
+from run_data import (  # noqa: E402
+    NEW_PARTNER_LABEL,
+    is_new_partner,
+    load_summary,
+    reference_date,
+)
+
 WEB_DATA_DIR = REPO_ROOT / "apps" / "web" / "src" / "data"
 OUTPUT_JSON_PATH = DATA_DIR / "operational_insight.json"
 WEB_FALLBACK_JSON_PATH = WEB_DATA_DIR / "operational_insight.json"
 WEB_FALLBACK_TS_PATH = WEB_DATA_DIR / "operational-insight-fallback.ts"
 
 
-def load_matrix_data() -> Dict[str, Any]:
+def load_matrix_data(
+    run_dir: Optional[str] = None,
+    output_dir: Optional[str] = None,
+) -> Dict[str, Any]:
     """Memuat data matriks mingguan dari file atau mengenerate on-the-fly jika belum ada."""
-    matrix_file = DATA_DIR / "weekly_absorption_matrix.json"
-    if matrix_file.exists():
-        try:
-            with matrix_file.open("r", encoding="utf-8") as f:
-                return json.load(f)
-        except Exception as e:
-            print(f"[WARN] Gagal membaca {matrix_file}: {e}")
+    candidates: List[Path] = []
+    if output_dir:
+        candidates.append(Path(output_dir) / "weekly_absorption_matrix.json")
+    if run_dir:
+        candidates.append(Path(run_dir) / "weekly_absorption_matrix.json")
+    candidates.append(DATA_DIR / "weekly_absorption_matrix.json")
+    candidates.append(WEB_DATA_DIR / "weekly_absorption_matrix.json")
 
-    # Fallback: coba dari apps/web/src/data
-    web_matrix_file = WEB_DATA_DIR / "weekly_absorption_matrix.json"
-    if web_matrix_file.exists():
-        try:
-            with web_matrix_file.open("r", encoding="utf-8") as f:
-                return json.load(f)
-        except Exception as e:
-            print(f"[WARN] Gagal membaca {web_matrix_file}: {e}")
+    for matrix_file in candidates:
+        if matrix_file.exists():
+            try:
+                with matrix_file.open("r", encoding="utf-8") as f:
+                    return json.load(f)
+            except Exception as e:
+                print(f"[WARN] Gagal membaca {matrix_file}: {e}")
 
     # Jika file belum ada sama sekali, jalankan generator weekly_absorption_matrix
     print("[INFO] Matriks mingguan belum ada. Menjalankan generator weekly_absorption_matrix...")
-    sys.path.insert(0, str(SCRIPT_DIR))
     from weekly_absorption_matrix import generate_weekly_absorption_matrix
-    return generate_weekly_absorption_matrix()
+    return generate_weekly_absorption_matrix(
+        run_dir=Path(run_dir) if run_dir else None,
+        output_path=(Path(output_dir) / "weekly_absorption_matrix.json") if output_dir else None,
+    )
 
 
 def generate_period_executive_summary(
@@ -67,22 +82,34 @@ def generate_period_executive_summary(
     period_label: str,
     rankings: List[Dict[str, Any]],
     summary_meta: Dict[str, Any],
+    new_partner_ids: Optional[set] = None,
 ) -> Dict[str, Any]:
     """
     Menyusun ringkasan eksekutif 2-3 kalimat berbahasa Indonesia untuk periode tertentu,
     dilengkapi prioritas tindakan armada logistik pabrik dan breakdown kota.
     """
+    new_partner_ids = new_partner_ids or set()
+
+    def _is_new_partner(p: Dict[str, Any]) -> bool:
+        return bool(p.get("is_new_partner")) or p.get("partner_id") in new_partner_ids
+
     active_partners = [p for p in rankings if p.get("is_active_partner", False)]
     critical_partners = [
         p for p in active_partners
         if p.get("has_lead_time_breach", False) or p.get("dominant_risk_level") == "Kritis"
     ]
     top_partners = [p for p in active_partners if p.get("performance_tier") == "top_performer"]
-    slow_partners = [p for p in rankings if p.get("performance_tier") == "slow_moving"]
+    new_partners = [p for p in rankings if _is_new_partner(p)]
+    # Mitra baru (Masa Adaptasi) dikecualikan dari klasifikasi Slow-Moving / deadstock
+    slow_partners = [
+        p for p in rankings
+        if p.get("performance_tier") == "slow_moving" and not _is_new_partner(p)
+    ]
 
     net_avg_pct = round(summary_meta.get("network_avg_absorption_rate", 0.881) * 100, 1)
     crit_count = len(critical_partners)
     slow_count = len(slow_partners)
+    new_count = len(new_partners)
 
     # Hitung estimasi sisa hari terkritis dan rata-rata kritis
     if critical_partners:
@@ -128,6 +155,18 @@ def generate_period_executive_summary(
 
     executive_summary = f"{s1} {s2} {s3}"
 
+    # Kalimat 4: Rangkuman Mitra Baru (Masa Adaptasi) dengan nada konstruktif
+    new_names = [p["partner_name"] for p in new_partners[:3]]
+    if new_count > 0:
+        new_sentence = (
+            f"Sebanyak {new_count} mitra sedang dalam {NEW_PARTNER_LABEL} (< 14 hari) dan "
+            f"diprioritaskan untuk pendampingan onboarding serta edukasi pelaporan stok harian; "
+            f"kinerja penyerapannya tidak dinilai sebagai Slow-Moving atau deadstock selama masa adaptasi."
+        )
+        executive_summary = f"{executive_summary} {new_sentence}"
+    else:
+        new_sentence = ""
+
     headline = (
         f"{crit_count} Cabang Kritis Menjelang Batas Lead Time Pabrik: Prioritaskan Pengiriman ke {crit_names_str}"
         if crit_count > 0 else
@@ -157,6 +196,14 @@ def generate_period_executive_summary(
             "target": f"{slow_count} Cabang Mitra Lambat / Inaktif",
             "action": "Lakukan program display ulang, pendampingan pelaporan stok fisik, atau penarikan stok jika mandek > 30 hari.",
             "risk_level": "Perhatian",
+        })
+
+    if new_count > 0:
+        priority_actions.append({
+            "priority": "P4 - Pendampingan Onboarding Mitra Baru",
+            "target": f"{new_count} Mitra Baru (Masa Adaptasi)",
+            "action": "Berikan edukasi pelaporan stok harian dan tawarkan paket restock perdana sebelum menilai kinerja penyerapan.",
+            "risk_level": "Adaptasi",
         })
 
     # Analisis per Kota
@@ -220,6 +267,9 @@ def generate_period_executive_summary(
         "network_avg_absorption_rate": summary_meta.get("network_avg_absorption_rate", 0.881),
         "total_critical_branches": crit_count,
         "total_slow_moving_branches": slow_count,
+        "total_new_partner_branches": new_count,
+        "new_partner_names": new_names,
+        "new_partner_summary": new_sentence,
         "min_safe_stock_days": min_crit_days,
         "avg_critical_safe_days": avg_crit_days,
         "priority_actions": priority_actions,
@@ -227,16 +277,37 @@ def generate_period_executive_summary(
     }
 
 
-def generate_operational_insights(output_path: Optional[str] = None) -> Dict[str, Any]:
+def generate_operational_insights(
+    output_path: Optional[str] = None,
+    run_dir: Optional[str] = None,
+    output_dir: Optional[str] = None,
+) -> Dict[str, Any]:
     """Menghasilkan payload lengkap AI Operational Insights dan menyimpannya ke JSON & TS."""
     print("=== GENERATOR AI OPERATIONAL INSIGHT SUMMARIZER (TIKET #8) ===")
-    matrix = load_matrix_data()
+    matrix = load_matrix_data(run_dir=run_dir, output_dir=output_dir)
     metadata = matrix.get("metadata", {})
     summary_meta = matrix.get("summary", {})
     available_periods = matrix.get("available_periods", [])
     period_data = matrix.get("period_data", {})
 
     current_period_id = metadata.get("current_period_id", "2026-W46")
+
+    # Deteksi langsung Mitra Baru dari direktori run (fallback bila matriks lama)
+    new_partner_ids: set = set()
+    if run_dir is not None:
+        try:
+            summary = load_summary(run_dir)
+            ref_date = reference_date(summary)
+            for p in summary.get("all_data", []):
+                pid = p.get("id_mitra")
+                if pid and is_new_partner(p, ref_date):
+                    new_partner_ids.add(pid)
+            for p in summary.get("partners", []):
+                pid = p.get("partner_id")
+                if pid and is_new_partner(p, ref_date):
+                    new_partner_ids.add(pid)
+        except Exception as e:
+            print(f"[WARN] Gagal membaca direktori run untuk deteksi Mitra Baru: {e}")
 
     period_insights: Dict[str, Any] = {}
     for p_info in available_periods:
@@ -248,6 +319,7 @@ def generate_operational_insights(output_path: Optional[str] = None) -> Dict[str
             period_label=plabel,
             rankings=p_rankings,
             summary_meta=summary_meta,
+            new_partner_ids=new_partner_ids,
         )
 
     # Default insight untuk periode aktif
@@ -273,6 +345,9 @@ def generate_operational_insights(output_path: Optional[str] = None) -> Dict[str
             "network_avg_absorption_rate": active_insight["network_avg_absorption_rate"],
             "total_critical_branches": active_insight["total_critical_branches"],
             "total_slow_moving_branches": active_insight["total_slow_moving_branches"],
+            "total_new_partner_branches": active_insight["total_new_partner_branches"],
+            "new_partner_names": active_insight["new_partner_names"],
+            "new_partner_summary": active_insight["new_partner_summary"],
             "min_safe_stock_days": active_insight["min_safe_stock_days"],
             "avg_critical_safe_days": active_insight["avg_critical_safe_days"],
             "priority_actions": active_insight["priority_actions"],
@@ -281,22 +356,30 @@ def generate_operational_insights(output_path: Optional[str] = None) -> Dict[str
         "city_insights": active_insight["city_insights"],
     }
 
-    # 1. Simpan ke data-science/data/operational_insight.json
-    target_path = Path(output_path) if output_path else OUTPUT_JSON_PATH
+    # 1. Simpan hasil ke output (default mengikuti run_dir, atau data-science/data)
+    if output_path:
+        target_path = Path(output_path)
+    elif output_dir:
+        target_path = Path(output_dir) / "operational_insight.json"
+    elif run_dir is not None:
+        target_path = Path(run_dir) / "operational_insight.json"
+    else:
+        target_path = OUTPUT_JSON_PATH
     target_path.parent.mkdir(parents=True, exist_ok=True)
     with target_path.open("w", encoding="utf-8") as f:
         json.dump(payload, f, indent=2, ensure_ascii=False)
     print(f"[OK] Operational Insight JSON disimpan ke: {target_path}")
 
-    # 2. Salin fallback ke apps/web
-    try:
-        WEB_DATA_DIR.mkdir(parents=True, exist_ok=True)
-        with WEB_FALLBACK_JSON_PATH.open("w", encoding="utf-8") as f:
-            json.dump(payload, f, indent=2, ensure_ascii=False)
-        print(f"[OK] Salinan JSON fallback frontend disimpan ke: {WEB_FALLBACK_JSON_PATH}")
+    # 2. Salin fallback ke apps/web (hanya mode mandiri)
+    if run_dir is None and output_dir is None:
+        try:
+            WEB_DATA_DIR.mkdir(parents=True, exist_ok=True)
+            with WEB_FALLBACK_JSON_PATH.open("w", encoding="utf-8") as f:
+                json.dump(payload, f, indent=2, ensure_ascii=False)
+            print(f"[OK] Salinan JSON fallback frontend disimpan ke: {WEB_FALLBACK_JSON_PATH}")
 
-        # Tulis TypeScript Fallback
-        ts_code = f"""// Auto-generated Fallback Data untuk AI Operational Insight
+            # Tulis TypeScript Fallback
+            ts_code = f"""// Auto-generated Fallback Data untuk AI Operational Insight
 // Generated: {payload['metadata']['generated_at']}
 
 export interface PriorityActionItem {{
@@ -327,6 +410,9 @@ export interface PeriodInsightItem {{
   network_avg_absorption_rate: number
   total_critical_branches: number
   total_slow_moving_branches: number
+  total_new_partner_branches: number
+  new_partner_names: string[]
+  new_partner_summary: string
   min_safe_stock_days: number
   avg_critical_safe_days: number
   priority_actions: PriorityActionItem[]
@@ -348,6 +434,9 @@ export interface OperationalInsightResponse {{
     network_avg_absorption_rate: number
     total_critical_branches: number
     total_slow_moving_branches: number
+    total_new_partner_branches: number
+    new_partner_names: string[]
+    new_partner_summary: string
     min_safe_stock_days: number
     avg_critical_safe_days: number
     priority_actions: PriorityActionItem[]
@@ -358,18 +447,29 @@ export interface OperationalInsightResponse {{
 
 export const FALLBACK_OPERATIONAL_INSIGHT: OperationalInsightResponse = {json.dumps(payload, ensure_ascii=False, indent=2)} as const;
 """
-        with WEB_FALLBACK_TS_PATH.open("w", encoding="utf-8") as f:
-            f.write(ts_code)
-        print(f"[OK] Fallback TypeScript disimpan ke: {WEB_FALLBACK_TS_PATH}")
+            with WEB_FALLBACK_TS_PATH.open("w", encoding="utf-8") as f:
+                f.write(ts_code)
+            print(f"[OK] Fallback TypeScript disimpan ke: {WEB_FALLBACK_TS_PATH}")
 
-    except Exception as e:
-        print(f"[WARN] Tidak dapat menyalin langsung ke apps/web: {e}")
+        except Exception as e:
+            print(f"[WARN] Tidak dapat menyalin langsung ke apps/web: {e}")
 
     return payload
 
 
 if __name__ == "__main__":
-    res = generate_operational_insights()
+    parser = argparse.ArgumentParser(description="AI Operational Insight Summarizer")
+    parser.add_argument("--run-dir", type=str, default=None,
+                        help="Direktori run (weekly_analytics_summary.json + cleaned_inventory_summary.csv).")
+    parser.add_argument("--output-dir", type=str, default=None,
+                        help="Direktori keluaran (default mengikuti --run-dir atau data-science/data).")
+    args = parser.parse_args()
+
+    res = generate_operational_insights(
+        output_path=(Path(args.output_dir) / "operational_insight.json") if args.output_dir else None,
+        run_dir=args.run_dir,
+        output_dir=args.output_dir,
+    )
     print(f"\n[RINGKASAN EKSEKUTIF OPERASIONAL]")
     print(f"Headline : {res['network_overview']['headline']}")
     print(f"Summary  : {res['network_overview']['executive_summary']}")

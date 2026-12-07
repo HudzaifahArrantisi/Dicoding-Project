@@ -21,6 +21,7 @@ Fungsi Utama:
 
 from __future__ import annotations
 
+import argparse
 import json
 import math
 import os
@@ -38,6 +39,17 @@ from dotenv import load_dotenv
 SRC_DIR = Path(__file__).resolve().parent
 if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
+
+from run_data import (  # noqa: E402
+    NEW_PARTNER_LABEL,
+    is_new_partner,
+    load_cleaned,
+    load_summary,
+    partner_age_days,
+    partner_day_shares,
+    reference_date,
+    segment_profile,
+)
 
 ROOT = SRC_DIR.parent
 DATA_DIR = ROOT / "data"
@@ -177,56 +189,171 @@ def load_all_prerequisite_data() -> tuple[pd.DataFrame, pd.DataFrame, dict[str, 
     return df_metrics, df_stockout, profiles_data
 
 
-def generate_weekly_absorption_matrix(output_path: Path | str | None = None) -> dict[str, Any]:
+def _to_float(value: Any, default: float = 0.0) -> float:
+    try:
+        if value is None:
+            return default
+        f = float(value)
+        return f if math.isfinite(f) else default
+    except (TypeError, ValueError):
+        return default
+
+
+def _as_bool(value: Any) -> bool:
+    if value is None:
+        return False
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)):
+        return bool(value)
+    return str(value).strip().lower() in ("true", "1", "yes", "ya")
+
+
+def _risk_level(cover: float, is_critical: bool, critical_events: float, zero_stock_events: float) -> str:
+    if is_critical or critical_events > 0 or zero_stock_events > 0 or cover < 2:
+        return "Kritis"
+    if cover < 7:
+        return "Waspada"
+    return "Aman"
+
+
+def _apply_risk_columns(merged: pd.DataFrame) -> pd.DataFrame:
+    covers = merged["days_of_cover"].apply(_to_float, default=30.0)
+    covers = covers.apply(lambda c: 30.0 if c >= 999 else c)
+    is_crit = merged["is_critical"].apply(_as_bool)
+    crit_events = merged["critical_events"].apply(_to_float)
+    zero_events = merged["zero_stock_events"].apply(_to_float)
+
+    levels = [
+        _risk_level(float(covers.iloc[i]), bool(is_crit.iloc[i]),
+                    float(crit_events.iloc[i]), float(zero_events.iloc[i]))
+        for i in range(len(merged))
+    ]
+    merged = merged.copy()
+    merged["predicted_risk_level"] = levels
+    merged["predicted_days_to_stockout"] = covers.tolist()
+    merged["urgency_lead_time_breached"] = (covers < 7).tolist()
+    merged["risk_confidence"] = 0.95
+    return merged
+
+
+def _build_run_dir_inputs(
+    run_dir: Path | str,
+) -> tuple[pd.DataFrame, dict[str, dict[str, Any]], dict[str, dict[str, str]]]:
+    """Membangun DataFrame merged, profil mitra, dan lokasi dari direktori run."""
+    summary = load_summary(run_dir)
+    cleaned = load_cleaned(run_dir)
+    reference = reference_date(summary)
+
+    partners_report = {p["partner_id"]: p for p in summary.get("partners", [])}
+    all_data_by_id = {p.get("id_mitra"): p for p in summary.get("all_data", [])}
+
+    merged = cleaned.copy()
+    merged["partner_id"] = merged["partner_id"].astype(str)
+    merged["product_id"] = merged["product_id"].astype(str)
+    merged["partner_name"] = merged["partner_name"].astype(str)
+    merged["product_name"] = merged["product_name"].astype(str)
+    for col in ("current_qty", "par_level", "weekly_consumption"):
+        merged[col] = pd.to_numeric(merged[col], errors="coerce").fillna(0.0)
+    merged["absorption_rate"] = merged.apply(
+        lambda r: round(float(r["weekly_consumption"]) / float(r["par_level"]), 4)
+        if float(r["par_level"]) > 0 else 0.0,
+        axis=1,
+    )
+    merged = _apply_risk_columns(merged)
+
+    db_locations: dict[str, dict[str, str]] = {}
+    profiles_map: dict[str, dict[str, Any]] = {}
+
+    for pid in merged["partner_id"].unique():
+        sub = merged[merged["partner_id"] == pid]
+        report_row = partners_report.get(pid, {})
+        all_data_row = all_data_by_id.get(pid, {})
+
+        regency = report_row.get("regency_name") or ""
+        province = report_row.get("province_name") or ""
+        if not regency and "regency_name" in sub.columns:
+            regency = str(sub["regency_name"].iloc[0] or "")
+        if not province and "province_name" in sub.columns:
+            province = str(sub["province_name"].iloc[0] or "")
+        db_locations[pid] = {"regency": regency, "province": province}
+
+        total_consumption = float(sub["weekly_consumption"].sum())
+        is_active = total_consumption > 0
+        weekend_share, midweek_share, _, _ = partner_day_shares(all_data_row)
+        seg = segment_profile(weekend_share, midweek_share, is_active)
+
+        age_profile = report_row or all_data_row
+        age_days = partner_age_days(age_profile, reference)
+        profiles_map[pid] = {
+            "cluster_code": seg["cluster_code"],
+            "segment_name": seg["segment_name"],
+            "recommended_schedule": seg["recommended_schedule"],
+            "actionable_strategy": seg["actionable_strategy"],
+            "is_active_partner": is_active,
+            "is_new_partner": is_new_partner(age_profile, reference),
+            "partner_age_days": age_days,
+        }
+
+    return merged, profiles_map, db_locations
+
+
+def generate_weekly_absorption_matrix(
+    output_path: Path | str | None = None,
+    run_dir: Path | str | None = None,
+) -> dict[str, Any]:
     """Menggabungkan metrik absorption, risiko stockout, dan profil mitra
     ke dalam matriks penyerapan produk mingguan multi-dimensi.
     """
-    df_metrics, df_stockout, profiles_data = load_all_prerequisite_data()
-
-    profiles_map = {p["partner_id"]: p for p in profiles_data["profiles"]}
-
-    # Cek lokasi dari DB jika tersedia
-    db_locations: dict[str, dict[str, str]] = {}
-    db_url = get_db_url()
-    if db_url:
-        try:
-            import psycopg
-            with psycopg.connect(db_url, connect_timeout=3) as conn:
-                conn.read_only = True
-                with conn.cursor() as cur:
-                    try:
-                        cur.execute("SET ROLE ds_readonly;")
-                    except Exception:
-                        pass
-                    cur.execute("SELECT id::text, name, regency_name, province_name FROM partners;")
-                    for r in cur.fetchall():
-                        db_locations[r[0]] = {"regency": r[2] or "", "province": r[3] or ""}
-        except Exception:
-            pass
-
-    # Merge df_metrics dengan df_stockout
-    if not df_stockout.empty and "predicted_risk_level" in df_stockout.columns:
-        stockout_cols = [
-            "partner_id",
-            "product_id",
-            "predicted_risk_level",
-            "predicted_days_to_stockout",
-            "urgency_lead_time_breached",
-            "risk_confidence",
-        ]
-        valid_s_cols = [c for c in stockout_cols if c in df_stockout.columns]
-        merged = df_metrics.merge(df_stockout[valid_s_cols], on=["partner_id", "product_id"], how="left")
+    if run_dir is not None:
+        merged, profiles_map, db_locations = _build_run_dir_inputs(run_dir)
     else:
-        merged = df_metrics.copy()
-        merged["predicted_risk_level"] = "Aman"
-        merged["predicted_days_to_stockout"] = 30.0
-        merged["urgency_lead_time_breached"] = False
-        merged["risk_confidence"] = 0.95
+        df_metrics, df_stockout, profiles_data = load_all_prerequisite_data()
 
-    # Isi default jika ada NaN
-    merged["predicted_risk_level"] = merged["predicted_risk_level"].fillna("Aman")
-    merged["predicted_days_to_stockout"] = merged["predicted_days_to_stockout"].fillna(30.0)
-    merged["urgency_lead_time_breached"] = merged["urgency_lead_time_breached"].fillna(False)
+        profiles_map = {p["partner_id"]: p for p in profiles_data["profiles"]}
+
+        # Cek lokasi dari DB jika tersedia
+        db_locations: dict[str, dict[str, str]] = {}
+        db_url = get_db_url()
+        if db_url:
+            try:
+                import psycopg
+                with psycopg.connect(db_url, connect_timeout=3) as conn:
+                    conn.read_only = True
+                    with conn.cursor() as cur:
+                        try:
+                            cur.execute("SET ROLE ds_readonly;")
+                        except Exception:
+                            pass
+                        cur.execute("SELECT id::text, name, regency_name, province_name FROM partners;")
+                        for r in cur.fetchall():
+                            db_locations[r[0]] = {"regency": r[2] or "", "province": r[3] or ""}
+            except Exception:
+                pass
+
+        # Merge df_metrics dengan df_stockout
+        if not df_stockout.empty and "predicted_risk_level" in df_stockout.columns:
+            stockout_cols = [
+                "partner_id",
+                "product_id",
+                "predicted_risk_level",
+                "predicted_days_to_stockout",
+                "urgency_lead_time_breached",
+                "risk_confidence",
+            ]
+            valid_s_cols = [c for c in stockout_cols if c in df_stockout.columns]
+            merged = df_metrics.merge(df_stockout[valid_s_cols], on=["partner_id", "product_id"], how="left")
+        else:
+            merged = df_metrics.copy()
+            merged["predicted_risk_level"] = "Aman"
+            merged["predicted_days_to_stockout"] = 30.0
+            merged["urgency_lead_time_breached"] = False
+            merged["risk_confidence"] = 0.95
+
+        # Isi default jika ada NaN
+        merged["predicted_risk_level"] = merged["predicted_risk_level"].fillna("Aman")
+        merged["predicted_days_to_stockout"] = merged["predicted_days_to_stockout"].fillna(30.0)
+        merged["urgency_lead_time_breached"] = merged["urgency_lead_time_breached"].fillna(False)
 
     # Agregasi per partner
     partner_rows = []
@@ -242,6 +369,8 @@ def generate_weekly_absorption_matrix(output_path: Path | str | None = None) -> 
         recommended_schedule = p_profile.get("recommended_schedule", "Sesuai Pesanan Perdana (On-Demand)")
         actionable_strategy = p_profile.get("actionable_strategy", "")
         is_active_partner = bool(p_profile.get("is_active_partner", False))
+        is_new_partner_flag = bool(p_profile.get("is_new_partner", False))
+        partner_age_days_value = p_profile.get("partner_age_days")
 
         # Ekstrak kota & provinsi
         loc_db = db_locations.get(pid, {})
@@ -272,7 +401,11 @@ def generate_weekly_absorption_matrix(output_path: Path | str | None = None) -> 
         has_lead_time_breach = bool(p_sub["urgency_lead_time_breached"].any())
 
         # Klasifikasi Kategori Performa Penyerapan (Tiers)
-        if not is_active_partner or tot_weekly_consumption == 0:
+        if is_new_partner_flag:
+            performance_tier = "new_partner"
+            tier_label = NEW_PARTNER_LABEL
+            tier_score = 1.5
+        elif not is_active_partner or tot_weekly_consumption == 0:
             if tot_current_stock > 0:
                 performance_tier = "slow_moving"
                 tier_label = "Slow-Moving (Stok Menumpuk di Rak)"
@@ -325,6 +458,9 @@ def generate_weekly_absorption_matrix(output_path: Path | str | None = None) -> 
             "recommended_schedule": recommended_schedule,
             "actionable_strategy": actionable_strategy,
             "is_active_partner": is_active_partner,
+            "is_new_partner": is_new_partner_flag,
+            "adaptation_label": NEW_PARTNER_LABEL if is_new_partner_flag else "",
+            "partner_age_days": partner_age_days_value,
             "performance_tier": performance_tier,
             "tier_label": tier_label,
             "tier_score": tier_score,
@@ -428,7 +564,7 @@ def generate_weekly_absorption_matrix(output_path: Path | str | None = None) -> 
     period_data["2026-W44"] = {"period_id": "2026-W44", "rankings": w44_rows}
 
     # Hitung metrik ringkasan jaringan
-    tier_counts = {"top_performer": 0, "steady": 0, "slow_moving": 0, "inactive": 0}
+    tier_counts = {"top_performer": 0, "steady": 0, "slow_moving": 0, "inactive": 0, "new_partner": 0}
     for r in partner_rows:
         tier_counts[r["performance_tier"]] += 1
 
@@ -463,6 +599,7 @@ def generate_weekly_absorption_matrix(output_path: Path | str | None = None) -> 
             "steady_count": tier_counts["steady"],
             "slow_moving_count": tier_counts["slow_moving"],
             "inactive_count": tier_counts["inactive"],
+            "new_partner_count": tier_counts["new_partner"],
             "critical_risk_count": crit_count,
             "warning_risk_count": warn_count,
             "lead_time_breached_count": breach_count,
@@ -470,42 +607,58 @@ def generate_weekly_absorption_matrix(output_path: Path | str | None = None) -> 
         "period_data": period_data,
     }
 
-    # 1. Simpan ke data-science/data/weekly_absorption_matrix.json
-    target_path = Path(output_path) if output_path else OUTPUT_JSON_PATH
+    # 1. Simpan hasil ke output (default mengikuti run_dir, atau data-science/data)
+    if output_path:
+        target_path = Path(output_path)
+    elif run_dir is not None:
+        target_path = Path(run_dir) / "weekly_absorption_matrix.json"
+    else:
+        target_path = OUTPUT_JSON_PATH
     target_path.parent.mkdir(parents=True, exist_ok=True)
     with target_path.open("w", encoding="utf-8") as f:
         json.dump(payload, f, indent=2, ensure_ascii=False)
     print(f"[OK] Matriks Penyerapan Produk Mingguan disimpan ke: {target_path}")
 
-    # 2. Salin data fallback ke frontend apps/web
-    try:
-        WEB_DATA_DIR.mkdir(parents=True, exist_ok=True)
-        with WEB_FALLBACK_JSON_PATH.open("w", encoding="utf-8") as f:
-            json.dump(payload, f, indent=2, ensure_ascii=False)
-        print(f"[OK] Salinan JSON fallback frontend disimpan ke: {WEB_FALLBACK_JSON_PATH}")
+    # 2. Salin data fallback ke frontend apps/web (hanya mode mandiri)
+    if run_dir is None:
+        try:
+            WEB_DATA_DIR.mkdir(parents=True, exist_ok=True)
+            with WEB_FALLBACK_JSON_PATH.open("w", encoding="utf-8") as f:
+                json.dump(payload, f, indent=2, ensure_ascii=False)
+            print(f"[OK] Salinan JSON fallback frontend disimpan ke: {WEB_FALLBACK_JSON_PATH}")
 
-        # Tulis modul TypeScript fallback
-        ts_content = f"""// Auto-generated Fallback Data untuk Matriks Penyerapan Produk Mingguan
+            # Tulis modul TypeScript fallback
+            ts_content = f"""// Auto-generated Fallback Data untuk Matriks Penyerapan Produk Mingguan
 // Generated: {payload['metadata']['generated_at']}
 export const FALLBACK_WEEKLY_ABSORPTION_MATRIX = {json.dumps(payload, ensure_ascii=False, indent=2)} as const;
 """
-        with WEB_FALLBACK_TS_PATH.open("w", encoding="utf-8") as f:
-            f.write(ts_content)
-        print(f"[OK] Fallback TypeScript disimpan ke: {WEB_FALLBACK_TS_PATH}")
+            with WEB_FALLBACK_TS_PATH.open("w", encoding="utf-8") as f:
+                f.write(ts_content)
+            print(f"[OK] Fallback TypeScript disimpan ke: {WEB_FALLBACK_TS_PATH}")
 
-        if WEB_PUBLIC_JSON_PATH.parent.exists():
-            with WEB_PUBLIC_JSON_PATH.open("w", encoding="utf-8") as f:
-                json.dump(payload, f, indent=2, ensure_ascii=False)
-            print(f"[OK] Salinan Public JSON disimpan ke: {WEB_PUBLIC_JSON_PATH}")
-    except Exception as e:
-        print(f"[WARN] Tidak dapat menyalin langsung ke apps/web: {e}")
+            if WEB_PUBLIC_JSON_PATH.parent.exists():
+                with WEB_PUBLIC_JSON_PATH.open("w", encoding="utf-8") as f:
+                    json.dump(payload, f, indent=2, ensure_ascii=False)
+                print(f"[OK] Salinan Public JSON disimpan ke: {WEB_PUBLIC_JSON_PATH}")
+        except Exception as e:
+            print(f"[WARN] Tidak dapat menyalin langsung ke apps/web: {e}")
 
     return payload
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Generator Matriks Penyerapan Produk Mingguan")
+    parser.add_argument("--run-dir", type=str, default=None,
+                        help="Direktori run (weekly_analytics_summary.json + cleaned_inventory_summary.csv).")
+    parser.add_argument("--output-dir", type=str, default=None,
+                        help="Direktori keluaran (default mengikuti --run-dir atau data-science/data).")
+    args = parser.parse_args()
+
+    output_path = Path(args.output_dir) / "weekly_absorption_matrix.json" if args.output_dir else None
+    run_dir = Path(args.run_dir) if args.run_dir else None
+
     print("=== GENERATOR MATRIKS PERINGKAT KECEPATAN PENYERAPAN PRODUK MINGGUAN (TIKET #6) ===")
-    res = generate_weekly_absorption_matrix()
+    res = generate_weekly_absorption_matrix(output_path=output_path, run_dir=run_dir)
     meta = res["metadata"]
     summ = res["summary"]
     active_rankings = res["period_data"]["2026-W46"]["rankings"]
@@ -514,6 +667,7 @@ if __name__ == "__main__":
     print(f"Rata-rata Laju Penyerapan Jaringan: {summ['network_avg_absorption_rate']}")
     print(f"Top Performers (Fast-Moving)      : {summ['top_performer_count']} cabang")
     print(f"Steady Performers                  : {summ['steady_count']} cabang")
+    print(f"Mitra Baru (Masa Adaptasi)         : {summ['new_partner_count']} cabang")
     print(f"Slow-Moving (Stok Menumpuk di Rak) : {summ['slow_moving_count']} cabang")
     print(f"Pelanggaran Lead Time Pabrik (<7h) : {summ['lead_time_breached_count']} cabang")
 

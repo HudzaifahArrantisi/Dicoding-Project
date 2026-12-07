@@ -77,6 +77,7 @@ def fetch_rows(start: datetime, end: datetime, as_of: datetime | None = None) ->
                 coalesce(nullif(p.regency_name, ''), 'Tidak diketahui') AS regency_name,
                 coalesce(nullif(p.district_name, ''), '') AS district_name,
                 coalesce(nullif(p.village_name, ''), '') AS village_name,
+                p.created_at AS joined_at,
                 pr.id::text AS product_id, pr.name AS product_name, pr.sku AS product_sku,
                 coalesce(next_change.qty_before, ps.current_qty, 0) AS current_qty,
                 coalesce(ps.par_level, 0) AS par_level, ps.updated_at
@@ -117,6 +118,15 @@ def percent(value: float, total: float) -> float:
     return round(100 * value / total, 1) if total else 0.0
 
 
+def _iso(value: Any) -> str | None:
+    """Normalisasi datetime menjadi string ISO UTC (atau None)."""
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        return value.astimezone(timezone.utc).isoformat()
+    return str(value)
+
+
 def analyze(start: datetime, end: datetime, products: list[dict], stocks: list[dict],
             logs: list[dict], orders: list[dict]) -> tuple[dict, list[dict]]:
     with CATALOG.open(encoding="utf-8") as source:
@@ -141,6 +151,7 @@ def analyze(start: datetime, end: datetime, products: list[dict], stocks: list[d
             "regency_name": str(s.get("regency_name") or ""),
             "district_name": str(s.get("district_name") or ""),
             "village_name": str(s.get("village_name") or ""),
+            "joined_at": _iso(s.get("joined_at")),
         }
         for s in stocks
     }
@@ -268,6 +279,7 @@ def analyze(start: datetime, end: datetime, products: list[dict], stocks: list[d
                                    "province_name": stock["province_name"], "regency_name": stock["regency_name"],
                                    "district_name": str(stock.get("district_name") or ""),
                                    "village_name": str(stock.get("village_name") or ""),
+                                   "joined_at": _iso(stock.get("joined_at")),
                                    "weekly_units": 0, "weekly_omzet_rp": 0, "log_count": 0, "minus_log_count": 0, "active_days": set(), "critical_frequency": 0,
                                    "stockout_events": 0, "restock_requests": 0,
                                    "current_stock_total": 0, "buffer_total": 0, "last_report_at": None}
@@ -417,6 +429,7 @@ def analyze(start: datetime, end: datetime, products: list[dict], stocks: list[d
             "alamat": profile.get("address", ""),
             "nama_pic": profile.get("pic_name", ""),
             "no_hp_pic": profile.get("pic_phone", ""),
+            "joined_at": profile.get("joined_at"),
             "daerah": {
                 "provinsi": profile.get("province_name", ""),
                 "kabupaten_kota": profile.get("regency_name", ""),
