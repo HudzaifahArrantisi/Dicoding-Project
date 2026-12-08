@@ -117,10 +117,7 @@ import {
   type PartnerActivityItem,
 } from '@/components/inventory/ai-insights-modals'
 import { AdminChatRoom } from '@/components/inventory/admin-chat-room'
-import {
-  OrderStatusBadge,
-  StockStatusBadge,
-} from '@/components/inventory/status-badge'
+import { OrderStatusBadge } from '@/components/inventory/status-badge'
 import { buildAdminOrderStatusBadges } from '@/lib/admin-order-badges'
 import {
   getAdminMetrics,
@@ -6848,76 +6845,49 @@ function OrderPanel({
     label: string
     count: number
     Icon: LucideIcon
-    activeButton: string
-    activeIcon: string
-    activeBadge: string
-    idleBadge: string
   }> = [
     {
       id: 'menunggu',
       label: 'Menunggu Persetujuan',
       count: pendingCount,
       Icon: Clock,
-      activeButton: 'border border-amber-300/90 bg-amber-50/95 text-amber-950 shadow-xs',
-      activeIcon: 'text-amber-600',
-      activeBadge: 'bg-amber-500 text-white shadow-2xs',
-      idleBadge: 'bg-warn-bg text-warn border border-warn/30',
     },
     {
       id: 'disetujui',
       label: 'Disetujui',
       count: approvedCount,
       Icon: Package,
-      activeButton: 'border border-order-disetujui/40 bg-order-disetujui-bg text-order-disetujui shadow-xs',
-      activeIcon: 'text-order-disetujui',
-      activeBadge: 'bg-order-disetujui text-white shadow-2xs',
-      idleBadge: 'bg-order-disetujui-bg text-order-disetujui border border-order-disetujui/30',
     },
     {
       id: 'dalam_pengiriman',
       label: 'Dalam Pengiriman',
       count: shippingCount,
       Icon: Truck,
-      activeButton: 'border border-blue-300/90 bg-blue-50/95 text-blue-950 shadow-xs',
-      activeIcon: 'text-blue-600',
-      activeBadge: 'bg-blue-600 text-white shadow-2xs',
-      idleBadge: 'bg-order-pengiriman-bg text-order-pengiriman border border-order-pengiriman/30',
     },
     {
       id: 'selesai',
       label: 'Selesai',
       count: completedCount,
       Icon: CheckCircle2,
-      activeButton: 'border border-emerald-300/90 bg-emerald-50/95 text-emerald-950 shadow-xs',
-      activeIcon: 'text-emerald-600',
-      activeBadge: 'bg-emerald-600 text-white shadow-2xs',
-      idleBadge: 'bg-ok-bg text-ok border border-ok/30',
     },
     {
       id: 'ditolak',
       label: 'Ditolak',
       count: rejectedCount,
       Icon: XCircle,
-      activeButton: 'border border-rose-300/90 bg-rose-50/95 text-rose-950 shadow-xs',
-      activeIcon: 'text-rose-600',
-      activeBadge: 'bg-rose-600 text-white shadow-2xs',
-      idleBadge: 'bg-crit-bg text-crit border border-crit/30',
     },
   ]
 
   return (
-    <section aria-labelledby="orders-title" className="dashboard-panel-enter space-y-5">
-      <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <p className="dashboard-eyebrow">Pesanan mitra</p>
-          <h1 id="orders-title" className="mt-1 text-2xl font-semibold text-ink-900 sm:text-3xl">
-            Approval dan pengiriman
-          </h1>
-        </div>
-      </div>
+    <section aria-labelledby="orders-title" className="space-y-5">
+      <MitraSectionHeader
+        eyebrow="PESANAN MITRA"
+        title="Approval dan pengiriman"
+        titleId="orders-title"
+      />
 
       <nav
-        className="flex max-w-full flex-wrap items-center gap-2 border-b border-line pb-2.5"
+        className="mitra-no-scrollbar -mx-1 flex max-w-full flex-nowrap items-center gap-2 overflow-x-auto px-1 pb-1 sm:flex-wrap"
         aria-label="Kategori status pesanan"
       >
         {categoryTabs.map((item) => {
@@ -6928,18 +6898,23 @@ function OrderPanel({
               key={item.id}
               type="button"
               onClick={() => setActiveCategory(item.id)}
-              className={`inline-flex min-h-10 shrink-0 items-center gap-2 rounded-lg px-3.5 py-1.5 text-xs sm:text-sm font-semibold transition-all duration-200 cursor-pointer ${
+              className={`mitra-press inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold transition-colors cursor-pointer sm:text-sm ${
                 isActive
-                  ? item.activeButton
-                  : 'border border-line/60 bg-surface text-muted hover:border-line hover:bg-paper hover:text-ink-900'
+                  ? 'bg-[var(--mitra-ink)] text-white'
+                  : 'border border-[var(--mitra-line)] bg-[var(--mitra-surface)] text-[var(--mitra-ink-muted)] hover:border-[var(--mitra-brand-soft)] hover:text-[var(--mitra-ink)]'
               }`}
             >
-              <TabIcon className={`size-4 ${isActive ? item.activeIcon : 'text-muted'}`} aria-hidden="true" />
-              <span>{item.label}</span>
+              <TabIcon
+                className={`size-4 shrink-0 ${isActive ? 'text-white' : 'text-[var(--mitra-ink-muted)]'}`}
+                aria-hidden="true"
+              />
+              <span className="whitespace-nowrap">{item.label}</span>
               {item.count > 0 ? (
                 <span
-                  className={`rounded-full px-2 py-0.5 text-xs font-bold tabular-nums ${
-                    isActive ? item.activeBadge : item.idleBadge
+                  className={`grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-[11px] font-bold leading-none tabular-nums ${
+                    isActive
+                      ? 'bg-white/20 text-white'
+                      : 'bg-[var(--mitra-surface-2)] text-[var(--mitra-ink-muted)]'
                   }`}
                 >
                   {item.count}
@@ -7014,12 +6989,6 @@ function OrderPanel({
             order.status === 'dalam_pengiriman' ||
             order.status === 'selesai'
           const orderQty = usesApprovedQty ? totalApproved : totalRequested
-          const orderQtyClass =
-            order.status === 'ditolak'
-              ? 'text-crit'
-              : usesApprovedQty
-                ? 'text-ok-fg'
-                : 'text-ink-900'
 
           const statusCue =
             order.status === 'selesai'
@@ -7032,11 +7001,11 @@ function OrderPanel({
                     tone: 'warn' as const,
                   }
               : order.status === 'dipacking'
-                ? { label: 'Siap kirim', tone: 'ship' as const }
+                ? { label: 'Siap kirim', tone: 'info' as const }
                 : order.status === 'disetujui'
-                  ? { label: 'Perlu packing', tone: 'approved' as const }
+                  ? { label: 'Perlu packing', tone: 'info' as const }
                   : order.status === 'dalam_pengiriman'
-                    ? { label: 'Dikirim', tone: 'ship' as const }
+                    ? { label: 'Dikirim', tone: 'warn' as const }
                     : order.status === 'ditunda'
                       ? { label: 'Menunggu stok', tone: 'warn' as const }
                       : order.status === 'ditolak'
@@ -7053,35 +7022,33 @@ function OrderPanel({
               }}
               type="button"
               onClick={() => setSelectedOrderId(order.id)}
-              className="group flex w-full flex-col gap-1.5 rounded-xl border border-line bg-surface px-3.5 py-3 shadow-2xs transition-all hover:border-ink-400 hover:shadow-xs cursor-pointer text-left sm:px-4 sm:py-3.5 focus-visible:outline-2 focus-visible:outline-ink-700"
+              className="mitra-lift group flex w-full flex-col gap-2 rounded-[20px] border border-[var(--mitra-line)] bg-[var(--mitra-surface)] px-4 py-3.5 text-left shadow-[var(--mitra-shadow-card)] hover:border-[var(--mitra-brand-soft)] cursor-pointer sm:px-5 sm:py-4"
             >
-              {/* Baris 1: Nama Mitra + Total Kuantitas & Panah Detail */}
+              {/* Baris 1: Nama Mitra + Chip Tipe + Total Kuantitas & Panah Detail */}
               <div className="flex w-full items-center justify-between gap-3">
-                <div className="flex min-w-0 items-baseline gap-2">
-                  <h3 className="min-w-0 truncate font-display text-sm font-bold text-ink-900 group-hover:text-ink-700 sm:text-base">
+                <div className="flex min-w-0 items-center gap-2">
+                  <h3 className="min-w-0 truncate font-display text-sm font-semibold text-[var(--mitra-ink)] sm:text-base">
                     {order.partner_name}
                   </h3>
                   {partnerTypeLabel ? (
-                    <span className="hidden shrink-0 text-xs font-medium text-muted sm:inline">
-                      · {partnerTypeLabel}
+                    <span className="shrink-0 rounded-full bg-[var(--mitra-surface-2)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--mitra-ink-muted)]">
+                      {partnerTypeLabel}
                     </span>
                   ) : null}
                 </div>
-                <span
-                  className={`inline-flex shrink-0 items-center gap-1 font-display text-sm font-bold tabular-nums sm:text-base ${orderQtyClass}`}
-                >
+                <span className="inline-flex shrink-0 items-center gap-1.5 font-display text-sm font-bold tabular-nums text-[var(--mitra-ink)] sm:text-base">
                   <span>{orderQty} pcs</span>
                   <ChevronRight
-                    className="size-4 text-muted transition-transform group-hover:translate-x-0.5 group-hover:text-ink-900"
+                    className="size-4 text-[var(--mitra-ink-muted)] transition-transform group-hover:translate-x-0.5 group-hover:text-[var(--mitra-ink)]"
                     aria-hidden="true"
                   />
                 </span>
               </div>
 
-              {/* Baris 2: No PO, Ringkasan Produk, Tanggal (Desktop) & Status Ringkas */}
-              <div className="flex w-full items-center justify-between gap-3 text-[11px] sm:text-xs">
-                <span className="min-w-0 truncate text-muted tabular-nums">
-                  <span className="font-mono">{order.order_no}</span>
+              {/* Baris 2: No PO (mono 12px), Ringkasan Produk, Tanggal & Status Ringkas */}
+              <div className="flex w-full flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="min-w-0 truncate text-[var(--mitra-ink-muted)] tabular-nums">
+                  <span className="font-mono text-xs">{order.order_no}</span>
                   <span> · {order.items.length} produk</span>
                   {usesApprovedQty && totalApproved !== totalRequested ? (
                     <span> · diminta {totalRequested}</span>
@@ -7092,35 +7059,38 @@ function OrderPanel({
                 </span>
 
                 {statusCue.tone === 'ok' ? (
-                  <span className="inline-flex shrink-0 items-center gap-1 font-medium text-emerald-700">
-                    <CheckCircle2 className="size-3.5 text-emerald-600" aria-hidden="true" />
+                  <span className="inline-flex shrink-0 items-center gap-1.5 text-xs font-medium text-[var(--mitra-ink-muted)]">
+                    <CheckCircle2
+                      className="size-3.5 shrink-0 text-[var(--mitra-status-ok-fg)]"
+                      aria-hidden="true"
+                    />
                     <span>{statusCue.label}</span>
                   </span>
+                ) : statusCue.label === 'Tanpa foto' || statusCue.label === 'Bukti diminta' ? (
+                  <MitraStatusChip
+                    tone="menipis"
+                    icon={<AlertTriangle className="size-3" />}
+                    className="shrink-0"
+                  >
+                    {statusCue.label}
+                  </MitraStatusChip>
                 ) : (
                   <span
-                    className={`inline-flex shrink-0 items-center gap-1.5 font-medium ${
+                    className={`inline-flex shrink-0 items-center gap-1.5 text-xs font-semibold ${
                       statusCue.tone === 'warn'
-                        ? 'text-warn-fg'
+                        ? 'text-[var(--mitra-status-warn-fg)]'
                         : statusCue.tone === 'crit'
-                          ? 'text-crit'
-                          : statusCue.tone === 'ship'
-                            ? 'text-order-pengiriman'
-                            : statusCue.tone === 'approved'
-                              ? 'text-order-disetujui'
-                              : 'text-ink-700'
+                          ? 'text-[var(--mitra-brand-deep)]'
+                          : 'text-[var(--mitra-ink-muted)]'
                     }`}
                   >
                     <span
                       className={`size-1.5 rounded-full ${
                         statusCue.tone === 'warn'
-                          ? 'bg-warn-fg'
+                          ? 'bg-[var(--mitra-status-warn-dot)]'
                           : statusCue.tone === 'crit'
-                            ? 'bg-crit'
-                            : statusCue.tone === 'ship'
-                              ? 'bg-order-pengiriman'
-                              : statusCue.tone === 'approved'
-                                ? 'bg-order-disetujui'
-                                : 'bg-muted'
+                            ? 'bg-[var(--mitra-brand)]'
+                            : 'bg-[var(--mitra-ink-muted)]'
                       }`}
                       aria-hidden="true"
                     />
@@ -7132,13 +7102,14 @@ function OrderPanel({
           )
         })}
         {filteredOrders.length > visibleOrders ? (
-          <button
-            type="button"
+          <MitraButton
+            variant="secondary"
+            size="md"
             onClick={() => setVisibleOrders((current) => current + 30)}
-            className="min-h-11 w-full rounded-lg border border-line bg-surface shadow-xs px-4 text-sm font-semibold text-ink-700 hover:bg-ink-50 shadow-2xs"
+            className="w-full"
           >
             Tampilkan  pesanan lainnya
-          </button>
+          </MitraButton>
         ) : null}
       </div>
 
@@ -7351,24 +7322,24 @@ function ApprovalDialog({
     <>
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-ink-900/45 backdrop-blur-xs" />
-        <Dialog.Content className="fixed left-1/2 top-1/2 z-50 flex max-h-[90dvh] w-[calc(100%-1rem)] max-w-4xl xl:max-w-5xl -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-2xl focus:outline-none sm:w-[calc(100%-2rem)]">
-          {/* Header Dialog */}
-          <div className="shrink-0 border-b border-line bg-surface px-4 py-3.5 sm:px-6 sm:py-4">
+        <Dialog.Overlay className="fixed inset-0 z-50 bg-[var(--mitra-ink)]/40 backdrop-blur-xs" />
+        <Dialog.Content className="admin-modal fixed inset-x-0 bottom-0 z-50 flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-[28px] border border-[var(--mitra-line)] bg-[var(--mitra-surface)] shadow-[var(--mitra-shadow-float)] focus:outline-none sm:inset-auto sm:left-1/2 sm:top-1/2 sm:max-h-[90dvh] sm:w-[calc(100%-2rem)] sm:max-w-4xl sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-[var(--mitra-radius-modal)] xl:max-w-5xl">
+          {/* Sticky Header Dialog */}
+          <div className="shrink-0 border-b border-[var(--mitra-line)] bg-[var(--mitra-surface)] px-4 py-4 sm:px-6 sm:py-5">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2">
-                  <Dialog.Title className="truncate font-display text-base font-bold text-ink-900 sm:text-2xl">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Dialog.Title className="truncate font-display text-lg font-bold text-[var(--mitra-ink)] sm:text-2xl">
                     {order.partner_name}
                   </Dialog.Title>
                   {partnerTypeLabel ? (
-                    <span className="hidden shrink-0 items-center rounded-full bg-ink-50 px-2.5 py-0.5 text-xs font-bold uppercase tracking-wider text-ink-700 sm:inline-flex">
+                    <span className="inline-flex shrink-0 items-center rounded-full bg-[var(--mitra-surface-2)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--mitra-ink-muted)]">
                       {partnerTypeLabel}
                     </span>
                   ) : null}
                 </div>
-                <Dialog.Description className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-muted sm:mt-1 sm:text-sm">
-                  <span className="font-mono font-semibold text-ink-700">{order.order_no}</span>
+                <Dialog.Description className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[var(--mitra-ink-muted)]">
+                  <span className="font-mono font-semibold text-[var(--mitra-ink)]">{order.order_no}</span>
                   <span>·</span>
                   <span>
                     {new Date(order.created_at).toLocaleString('id-ID', {
@@ -7376,11 +7347,8 @@ function ApprovalDialog({
                       timeStyle: 'short',
                     })}
                   </span>
-                  {partnerTypeLabel ? (
-                    <span className="sm:hidden">· {partnerTypeLabel}</span>
-                  ) : null}
                   <span className="hidden sm:inline">·</span>
-                  <span className="hidden font-medium text-ink-800 sm:inline">
+                  <span className="hidden font-medium text-[var(--mitra-ink)] sm:inline">
                     {order.items.length} Jenis Produk
                   </span>
                 </Dialog.Description>
@@ -7390,42 +7358,42 @@ function ApprovalDialog({
                 <button
                   type="button"
                   aria-label="Tutup detail permintaan"
-                  className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg border border-line text-muted transition-colors hover:bg-ink-50 hover:text-ink-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-700 sm:size-10"
+                  className="mitra-press inline-flex size-11 shrink-0 items-center justify-center rounded-full border border-[var(--mitra-line)] bg-[var(--mitra-surface)] text-[var(--mitra-ink-muted)] transition-colors hover:bg-[var(--mitra-surface-2)] hover:text-[var(--mitra-ink)] cursor-pointer"
                 >
-                  <X className="size-4.5 sm:size-5" aria-hidden="true" />
+                  <X className="size-4.5" aria-hidden="true" />
                 </button>
               </Dialog.Close>
             </div>
 
-            {/* Sub-bar Status & Ringkasan Alokasi */}
-            <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-line/60 pt-2.5 sm:mt-3 sm:pt-3">
+            {/* Sub-bar Status & Ringkasan Alokasi (Satu baris rapi) */}
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--mitra-line)] pt-3">
               <div className="flex flex-wrap items-center gap-2">
                 <OrderStatusBadge status={order.status} />
                 {order.status === 'dalam_pengiriman' ? (
-                  <span className="hidden text-xs font-semibold text-order-pengiriman sm:inline">
+                  <span className="hidden text-xs font-medium text-[var(--mitra-ink-muted)] sm:inline">
                     Barang sedang dalam perjalanan ekspedisi ke cabang
                   </span>
                 ) : null}
                 {order.status === 'selesai' ? (
-                  <span className="hidden text-xs font-semibold text-ok-fg sm:inline">
+                  <span className="hidden text-xs font-medium text-[var(--mitra-ink-muted)] sm:inline">
                     Pesanan selesai · Barang telah diterima mitra & stok cabang bertambah
                   </span>
                 ) : null}
               </div>
 
               <div className="flex items-center gap-2.5 text-xs sm:gap-3 sm:text-sm">
-                <span className="text-muted">
+                <span className="text-[var(--mitra-ink-muted)]">
                   Diminta{' '}
-                  <strong className="font-bold tabular-nums text-ink-900">
+                  <strong className="font-display font-bold tabular-nums text-[var(--mitra-ink)]">
                     {totalRequested} pcs
                   </strong>
                 </span>
                 {editable || order.status === 'selesai' || order.status === 'dalam_pengiriman' || order.status === 'dipacking' ? (
-                  <span className="text-muted">
+                  <span className="text-[var(--mitra-ink-muted)]">
                     · Disetujui{' '}
                     <strong
-                      className={`font-bold tabular-nums ${
-                        totalApproved > 0 ? 'text-ok-fg' : 'text-crit'
+                      className={`font-display font-bold tabular-nums ${
+                        totalApproved > 0 ? 'text-[var(--mitra-ink)]' : 'text-[var(--mitra-brand-deep)]'
                       }`}
                     >
                       {totalApproved} pcs
@@ -7436,46 +7404,76 @@ function ApprovalDialog({
             </div>
           </div>
 
-          <div className="flex-1 space-y-4 overflow-y-auto overscroll-contain p-4 sm:space-y-5 sm:p-6">
+          <div className="mitra-scroll-thin flex-1 space-y-4 overflow-y-auto overscroll-contain p-4 sm:space-y-5 sm:p-6">
             {order.status === 'ditunda' ? (
-              <div className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
-                <p className="font-semibold">Menunggu pasokan pabrik</p>
-                <p className="mt-1">Pesanan diproses otomatis sesuai urutan pengajuan ketika stok pusat ditambah. Estimasi pre-order hingga dua minggu perlu dikonfirmasi ke pabrik.</p>
-                {order.items.map((item) => <p key={item.id} className="mt-2 tabular-nums">{item.product_name}: {item.qty_reserved} dari {item.qty_requested} pcs sudah direservasi</p>)}
+              <div className="rounded-[20px] border border-dashed border-[var(--mitra-line)] bg-[var(--mitra-surface)] p-4 text-sm text-[var(--mitra-ink)]">
+                <div className="flex items-center gap-2">
+                  <Clock className="size-4 shrink-0 text-[var(--mitra-status-warn-fg)]" aria-hidden="true" />
+                  <p className="font-semibold">Menunggu pasokan pabrik</p>
+                </div>
+                <p className="mt-1 text-xs leading-relaxed text-[var(--mitra-ink-muted)]">
+                  Pesanan diproses otomatis sesuai urutan pengajuan ketika stok pusat ditambah. Estimasi pre-order hingga dua minggu perlu dikonfirmasi ke pabrik.
+                </p>
+                {order.items.map((item) => (
+                  <p key={item.id} className="mt-1.5 text-xs font-medium tabular-nums text-[var(--mitra-ink)]">
+                    {item.product_name}: {item.qty_reserved} dari {item.qty_requested} pcs sudah direservasi
+                  </p>
+                ))}
               </div>
             ) : null}
             {/* Banner Status Persetujuan & Informasi Kesiapan Pengiriman */}
             {order.status === 'disetujui' ? (
-              <div className="rounded-lg border border-order-disetujui/30 bg-order-disetujui-bg/50 p-3.5 text-sm text-ink-900 sm:p-4">
-                <div className="flex items-center gap-2 font-bold text-order-disetujui">
+              <div className="rounded-[20px] border border-[var(--mitra-line)] bg-[var(--mitra-surface-2)]/70 p-4 text-sm text-[var(--mitra-ink)]">
+                <div className="flex items-center gap-2 font-semibold text-[var(--mitra-status-ok-fg)]">
                   <CheckCircle2 className="size-4 shrink-0" />
                   <span>Permintaan Restock Telah Disetujui</span>
                 </div>
-                <p className="mt-1 text-xs text-ink-800 leading-relaxed">
-                  Stok pusat sudah direservasi saat pengajuan. Klik <strong>Mulai packing</strong> saat gudang menyiapkan barang, lalu kirim ke mitra setelah packing selesai.
+                <p className="mt-1 text-xs leading-relaxed text-[var(--mitra-ink-muted)]">
+                  Stok pusat sudah direservasi saat pengajuan. Klik <strong className="text-[var(--mitra-ink)]">Mulai packing</strong> saat gudang menyiapkan barang, lalu kirim ke mitra setelah packing selesai.
                 </p>
               </div>
             ) : null}
 
             {/* Banner Informasi Pengiriman */}
             {order.status === 'dalam_pengiriman' ? (
-              <div className="rounded-lg border border-order-pengiriman-bg bg-order-pengiriman-bg/40 p-3.5 text-sm text-ink-900">
-                <p className="font-semibold text-order-pengiriman">
-                  <Truck className="mr-1.5 inline size-4" aria-hidden="true" /> Dalam Pengiriman
+              <div className="rounded-[20px] border border-[var(--mitra-line)] bg-[var(--mitra-surface-2)]/70 p-4 text-sm text-[var(--mitra-ink)]">
+                <p className="flex items-center gap-2 font-semibold text-[var(--mitra-ink)]">
+                  <Truck className="size-4 text-[var(--mitra-status-warn-fg)]" aria-hidden="true" />
+                  <span>Dalam Pengiriman</span>
                 </p>
-                <p className="mt-0.5 text-xs text-muted">
+                <p className="mt-1 text-xs text-[var(--mitra-ink-muted)]">
                   Barang kiriman sedang dalam perjalanan. Menunggu konfirmasi penerimaan fisik dari PIC cabang mitra.
                 </p>
               </div>
             ) : null}
 
             {order.status === 'selesai' ? (
-              <section className={`rounded-lg border p-4 ${order.receipt_photo_present ? 'border-line bg-paper/40' : 'border-warn bg-warn-bg/30'}`} aria-label="Bukti penerimaan barang">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-semibold text-ink-900">Bukti penerimaan barang</h3>
+              <section
+                className={`rounded-[20px] border p-4 ${
+                  order.receipt_photo_present
+                    ? 'border-[var(--mitra-line)] bg-[var(--mitra-surface-2)]/50'
+                    : 'border-dashed border-[var(--mitra-line)] bg-[var(--mitra-surface)]'
+                }`}
+                aria-label="Bukti penerimaan barang"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    {!order.receipt_photo_present ? (
+                      <AlertTriangle
+                        className="size-4 shrink-0 text-[var(--mitra-status-warn-fg)]"
+                        aria-hidden="true"
+                      />
+                    ) : null}
+                    <h3 className="font-display text-sm font-bold text-[var(--mitra-ink)]">
+                      Bukti penerimaan barang
+                    </h3>
+                  </div>
                   {order.receipt_photo_present ? (
-                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700">
-                      <CheckCircle2 className="size-3.5 text-emerald-600" aria-hidden="true" />
+                    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--mitra-ink-muted)]">
+                      <CheckCircle2
+                        className="size-3.5 text-[var(--mitra-status-ok-fg)]"
+                        aria-hidden="true"
+                      />
                       <span>Foto Terlampir</span>
                     </span>
                   ) : null}
@@ -7492,21 +7490,21 @@ function ApprovalDialog({
                       const resolved = resolveImageUrl(proofUrl) ?? ''
                       return (
                         <div className="space-y-2">
-                          <div className="relative group overflow-hidden rounded-lg border border-line bg-ink-950/5 p-1 flex justify-center items-center">
+                          <div className="relative group flex items-center justify-center overflow-hidden rounded-[16px] border border-[var(--mitra-line)] bg-[var(--mitra-surface)] p-1.5">
                             <img
                               src={resolved}
                               alt={`Foto bukti penerimaan pesanan ${order.order_no}`}
-                              className="max-h-[380px] w-auto max-w-full rounded-md object-contain bg-surface shadow-xs"
+                              className="max-h-[380px] w-auto max-w-full rounded-xl bg-[var(--mitra-surface)] object-contain"
                               loading="lazy"
                             />
                           </div>
-                          <div className="flex items-center justify-between text-xs text-muted">
-                            <span className="text-[11px] text-ink-600">Disimpan aman di server</span>
+                          <div className="flex items-center justify-between text-xs text-[var(--mitra-ink-muted)]">
+                            <span className="text-[11px]">Disimpan aman di server</span>
                             <a
                               href={resolved}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1 text-xs font-semibold text-ume hover:underline"
+                              className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--mitra-brand)] hover:underline"
                             >
                               <ExternalLink className="size-3" aria-hidden="true" />
                               <span>Lihat foto penuh</span>
@@ -7518,18 +7516,23 @@ function ApprovalDialog({
                   </div>
                 ) : (
                   <div className="mt-2">
-                    <p className="text-sm text-warn-fg">Barang ditandai diterima, tetapi Mitra belum mengunggah foto bukti.</p>
+                    <p className="text-xs leading-relaxed text-[var(--mitra-ink-muted)] sm:text-sm">
+                      Barang ditandai diterima, tetapi Mitra belum mengunggah foto bukti.
+                    </p>
                     {order.receipt_proof_requested_at ? (
-                      <p className="mt-2 text-xs font-semibold text-warn-fg">Permintaan foto bukti sudah dikirim ke Mitra.</p>
+                      <p className="mt-2 text-xs font-semibold text-[var(--mitra-status-warn-fg)]">
+                        Permintaan foto bukti sudah dikirim ke Mitra.
+                      </p>
                     ) : (
-                      <button
-                        type="button"
+                      <MitraButton
+                        variant="secondary"
+                        size="md"
                         onClick={() => requestReceiptProof.mutate(order.id)}
                         disabled={requestReceiptProof.isPending}
-                        className="mt-3 inline-flex min-h-11 items-center rounded-md bg-ink-900 px-4 text-sm font-semibold text-white disabled:opacity-50"
+                        className="mt-3"
                       >
                         {requestReceiptProof.isPending ? 'Mengirim permintaan...' : 'Minta foto bukti ke Mitra'}
-                      </button>
+                      </MitraButton>
                     )}
                   </div>
                 )}
@@ -7538,11 +7541,11 @@ function ApprovalDialog({
 
             {/* Catatan dari Mitra */}
             {order.note ? (
-              <div className="flex items-start gap-2.5 rounded-lg border border-line bg-paper/60 px-3.5 py-2.5 text-xs text-ink-900">
-                <MessageSquare className="size-4 shrink-0 text-muted mt-0.5" aria-hidden="true" />
+              <div className="flex items-start gap-2.5 rounded-[16px] border border-[var(--mitra-line)] bg-[var(--mitra-surface-2)]/60 px-3.5 py-2.5 text-xs text-[var(--mitra-ink)]">
+                <MessageSquare className="mt-0.5 size-4 shrink-0 text-[var(--mitra-ink-muted)]" aria-hidden="true" />
                 <div>
-                  <span className="font-semibold text-ink-900">Catatan dari Mitra:</span>{' '}
-                  <span className="italic text-ink-700">"{order.note}"</span>
+                  <span className="font-semibold text-[var(--mitra-ink)]">Catatan dari Mitra:</span>{' '}
+                  <span className="italic text-[var(--mitra-ink-muted)]">"{order.note}"</span>
                 </div>
               </div>
             ) : null}
@@ -7550,12 +7553,12 @@ function ApprovalDialog({
             {/* Daftar Produk Permintaan Restock */}
             <div className="space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="font-display text-sm font-bold text-ink-900 sm:text-base">
+                <h3 className="font-display text-sm font-bold text-[var(--mitra-ink)] sm:text-base">
                   Rincian Produk ({order.items.length})
                 </h3>
               </div>
 
-              <div className="divide-y divide-line/70 overflow-hidden rounded-xl border border-line bg-surface">
+              <div className="divide-y divide-[var(--mitra-line)] overflow-hidden rounded-[20px] border border-[var(--mitra-line)] bg-[var(--mitra-surface-2)]/60">
                 {values.map(
                   (
                     {
@@ -7576,65 +7579,75 @@ function ApprovalDialog({
                     const isZero = qty === 0
 
                     return (
-                      <div
-                        key={item.id}
-                        className="p-3.5 sm:p-4"
-                      >
+                      <div key={item.id} className="p-4">
                         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
                           {/* Info Produk & Kondisi Stok */}
                           <div className="min-w-0 flex-1">
                             <div className="flex items-start justify-between gap-2 sm:items-center sm:justify-start">
-                              <div className="flex min-w-0 items-center gap-2">
-                                <span className="hidden size-6 shrink-0 items-center justify-center rounded bg-ink-100 font-display text-xs font-bold tabular-nums text-ink-700 sm:flex">
+                              <div className="flex min-w-0 items-center gap-2.5">
+                                <span className="grid size-7 shrink-0 place-items-center rounded-full border border-[var(--mitra-line)] bg-[var(--mitra-surface)] font-display text-xs font-bold tabular-nums text-[var(--mitra-ink)]">
                                   {index + 1}
                                 </span>
-                                <h4 className="font-display text-sm font-bold leading-snug text-ink-900 sm:truncate sm:text-base">
+                                <h4 className="font-display text-sm font-bold leading-snug text-[var(--mitra-ink)] sm:truncate sm:text-base">
                                   {item.product_name}
                                 </h4>
                               </div>
                               {stockStatus ? (
-                                <span className="shrink-0">
-                                  <StockStatusBadge status={stockStatus} />
-                                </span>
+                                <MitraStatusChip
+                                  tone={
+                                    stockStatus === 'aman'
+                                      ? 'aman'
+                                      : stockStatus === 'waspada'
+                                        ? 'menipis'
+                                        : 'habis'
+                                  }
+                                  className="shrink-0"
+                                >
+                                  {stockStatus === 'aman'
+                                    ? 'Aman'
+                                    : stockStatus === 'waspada'
+                                      ? 'Waspada'
+                                      : 'Kritis'}
+                                </MitraStatusChip>
                               ) : null}
                             </div>
 
                             {/* Ringkasan Fakta Stok */}
-                            <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted sm:text-xs">
+                            <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--mitra-ink-muted)] sm:pl-9">
                               <span>
                                 Cabang:{' '}
-                                <strong className="font-semibold tabular-nums text-ink-800">
+                                <strong className="font-semibold tabular-nums text-[var(--mitra-ink)]">
                                   {currentQty} {item.product_unit}
                                 </strong>
                               </span>
                               <span>
                                 Pusat:{' '}
-                                <strong className="font-semibold tabular-nums text-ink-800">
+                                <strong className="font-semibold tabular-nums text-[var(--mitra-ink)]">
                                   {item.central_stock.toLocaleString('id-ID')} {item.product_unit}
                                 </strong>
                                 {availableForOrder >= item.qty_requested ? (
-                                  <span className="ml-1 font-semibold text-ok-fg">
+                                  <span className="ml-1 font-semibold text-[var(--mitra-status-ok-fg)]">
                                     (Cukup)
                                   </span>
                                 ) : (
-                                  <span className="ml-1 font-semibold text-crit">
+                                  <span className="ml-1 font-semibold text-[var(--mitra-brand-deep)]">
                                     (Sisa {availableForOrder})
                                   </span>
                                 )}
                               </span>
                               <span>
                                 Estimasi tiba:{' '}
-                                <strong className="font-semibold tabular-nums text-ink-800">
+                                <strong className="font-semibold tabular-nums text-[var(--mitra-ink)]">
                                   {projectedQty} {item.product_unit}
                                 </strong>
                                 {projectedStatus ? (
                                   <span
                                     className={`ml-1 font-semibold ${
                                       projectedStatus === 'kritis'
-                                        ? 'text-crit'
+                                        ? 'text-[var(--mitra-brand-deep)]'
                                         : projectedStatus === 'waspada'
-                                          ? 'text-warn-fg'
-                                          : 'text-ok-fg'
+                                          ? 'text-[var(--mitra-status-warn-fg)]'
+                                          : 'text-[var(--mitra-status-ok-fg)]'
                                     }`}
                                   >
                                     ({projectedStatus === 'aman'
@@ -7650,23 +7663,23 @@ function ApprovalDialog({
 
                           {/* Area Keputusan: Diminta Mitra & Kontrol Persetujuan Admin */}
                           {editable ? (
-                            <div className="flex flex-col gap-2 border-t border-line/50 pt-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4 lg:border-t-0 lg:pt-0 shrink-0">
+                            <div className="flex flex-col gap-2 border-t border-[var(--mitra-line)] pt-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4 lg:border-t-0 lg:pt-0 shrink-0">
                               <div className="flex items-center justify-between gap-2 sm:block sm:text-right">
-                                <span className="text-xs text-muted sm:block sm:text-[11px] sm:font-semibold sm:uppercase sm:tracking-wider">
+                                <span className="mitra-eyebrow !text-[10px] sm:block">
                                   Diminta
                                 </span>
-                                <span className="font-display text-sm font-bold tabular-nums text-ink-900 sm:text-lg">
+                                <span className="font-display text-sm font-bold tabular-nums text-[var(--mitra-ink)] sm:text-lg">
                                   +{item.qty_requested}{' '}
-                                  <span className="text-xs font-normal text-muted">
+                                  <span className="text-xs font-normal text-[var(--mitra-ink-muted)]">
                                     {item.product_unit}
                                   </span>
                                 </span>
                               </div>
 
-                              <div className="hidden text-muted/40 sm:block text-sm font-bold">→</div>
+                              <div className="hidden text-sm font-bold text-[var(--mitra-ink-muted)]/50 sm:block">→</div>
 
                               <div className="flex items-center justify-between gap-2">
-                                <div className="inline-flex items-center rounded-lg border border-line bg-surface">
+                                <div className="inline-flex items-center rounded-full border border-[var(--mitra-line)] bg-[var(--mitra-surface)] p-0.5">
                                   <button
                                     type="button"
                                     aria-label="Kurangi kuantitas"
@@ -7678,7 +7691,7 @@ function ApprovalDialog({
                                         Math.max(0, qty - 1),
                                       )
                                     }
-                                    className="inline-flex size-9 shrink-0 items-center justify-center rounded-l-lg text-ink-700 hover:bg-ink-100 disabled:opacity-30 cursor-pointer sm:size-8"
+                                    className="mitra-press inline-flex size-9 shrink-0 items-center justify-center rounded-full text-[var(--mitra-ink)] hover:bg-[var(--mitra-surface-2)] disabled:opacity-30 cursor-pointer sm:size-8"
                                   >
                                     <Minus className="size-3.5" />
                                   </button>
@@ -7697,7 +7710,7 @@ function ApprovalDialog({
                                         Number.parseInt(event.target.value, 10) || 0,
                                       )
                                     }
-                                    className="h-9 w-14 shrink-0 border-x border-line bg-surface px-1 text-center font-display text-sm font-bold tabular-nums text-ink-900 focus:outline-none sm:h-8"
+                                    className="h-9 w-14 shrink-0 bg-transparent px-1 text-center font-display text-sm font-bold tabular-nums text-[var(--mitra-ink)] focus:outline-none sm:h-8"
                                   />
                                   <button
                                     type="button"
@@ -7710,7 +7723,7 @@ function ApprovalDialog({
                                         Math.min(max, qty + 1),
                                       )
                                     }
-                                    className="inline-flex size-9 shrink-0 items-center justify-center rounded-r-lg text-ink-700 hover:bg-ink-100 disabled:opacity-30 cursor-pointer sm:size-8"
+                                    className="mitra-press inline-flex size-9 shrink-0 items-center justify-center rounded-full text-[var(--mitra-ink)] hover:bg-[var(--mitra-surface-2)] disabled:opacity-30 cursor-pointer sm:size-8"
                                   >
                                     <Plus className="size-3.5" />
                                   </button>
@@ -7724,10 +7737,10 @@ function ApprovalDialog({
                                       onApprovedChange(order.id, item.product_id, max)
                                     }
                                     title={`Setujui penuh (${max} ${item.product_unit})`}
-                                    className={`min-h-9 rounded-lg px-3 text-xs font-semibold transition-colors cursor-pointer sm:min-h-8 sm:px-2.5 ${
+                                    className={`mitra-press min-h-9 rounded-full px-3 text-xs font-semibold transition-colors cursor-pointer sm:min-h-8 sm:px-2.5 ${
                                       isFull
-                                        ? 'bg-ink-900 text-white'
-                                        : 'border border-line bg-paper text-ink-700 hover:bg-ink-100'
+                                        ? 'bg-[var(--mitra-ink)] text-white'
+                                        : 'border border-[var(--mitra-line)] bg-[var(--mitra-surface)] text-[var(--mitra-ink)] hover:bg-[var(--mitra-surface-2)]'
                                     }`}
                                   >
                                     Penuh
@@ -7738,10 +7751,10 @@ function ApprovalDialog({
                                       onApprovedChange(order.id, item.product_id, 0)
                                     }
                                     title="Tolak item ini (0)"
-                                    className={`min-h-9 min-w-9 rounded-lg px-2.5 text-xs font-semibold transition-colors cursor-pointer sm:min-h-8 sm:min-w-8 sm:px-2 ${
+                                    className={`mitra-press min-h-9 min-w-9 rounded-full px-2.5 text-xs font-semibold transition-colors cursor-pointer sm:min-h-8 sm:min-w-8 sm:px-2 ${
                                       isZero
-                                        ? 'bg-crit text-white'
-                                        : 'border border-line bg-paper text-crit hover:bg-crit-bg/20'
+                                        ? 'bg-[var(--mitra-brand)] text-white'
+                                        : 'border border-[var(--mitra-brand)]/25 bg-[var(--mitra-brand-soft)] text-[var(--mitra-brand-deep)] hover:bg-[var(--mitra-brand)]/15'
                                     }`}
                                   >
                                     0
@@ -7750,25 +7763,25 @@ function ApprovalDialog({
                               </div>
                             </div>
                           ) : (
-                            <div className="flex items-center justify-between gap-4 rounded-lg bg-paper/70 px-3 py-2 text-xs sm:bg-transparent sm:p-0 sm:gap-5 shrink-0">
+                            <div className="flex items-center justify-between gap-5 rounded-[14px] bg-[var(--mitra-surface)] px-3.5 py-2 text-xs lg:bg-transparent lg:p-0 shrink-0">
                               <div className="flex items-baseline gap-1.5 sm:block sm:text-right">
-                                <span className="text-muted sm:block sm:text-[11px] sm:font-semibold sm:uppercase sm:tracking-wider">
+                                <span className="mitra-eyebrow !text-[10px] sm:block">
                                   Diminta
                                 </span>
-                                <span className="font-display text-sm font-bold tabular-nums text-ink-900 sm:text-lg">
+                                <span className="font-display text-sm font-bold tabular-nums text-[var(--mitra-ink)] sm:text-lg">
                                   {item.qty_requested}{' '}
-                                  <span className="text-xs font-normal text-muted">
+                                  <span className="text-xs font-normal text-[var(--mitra-ink-muted)]">
                                     {item.product_unit}
                                   </span>
                                 </span>
                               </div>
                               <div className="flex items-baseline gap-1.5 sm:block sm:text-right">
-                                <span className="text-muted sm:block sm:text-[11px] sm:font-semibold sm:uppercase sm:tracking-wider">
+                                <span className="mitra-eyebrow !text-[10px] sm:block">
                                   Disetujui
                                 </span>
-                                <span className="font-display text-sm font-bold tabular-nums text-ok-fg sm:text-lg">
+                                <span className="font-display text-sm font-bold tabular-nums text-[var(--mitra-ink)] sm:text-lg">
                                   {item.qty_approved ?? 0}{' '}
-                                  <span className="text-xs font-normal text-muted">
+                                  <span className="text-xs font-normal text-[var(--mitra-ink-muted)]">
                                     {item.product_unit}
                                   </span>
                                 </span>
@@ -7779,7 +7792,7 @@ function ApprovalDialog({
 
                         {/* Peringatan jika kuantitas di luar batas */}
                         {invalid ? (
-                          <p className="mt-2 text-xs font-bold text-crit" role="alert">
+                          <p className="mt-2 text-xs font-semibold text-[var(--mitra-brand-deep)]" role="alert">
                             Kuantitas harus antara 0 sampai {max} {item.product_unit} (stok pusat tersedia).
                           </p>
                         ) : null}
@@ -8008,105 +8021,101 @@ function ApprovalDialog({
             ) : null}
           </div>
 
-          <div className="shrink-0 flex flex-col gap-2 border-t border-line bg-surface px-4 py-3 sm:flex-row sm:justify-end sm:px-6 sm:py-4">
+          <div className="shrink-0 flex flex-col gap-2 border-t border-[var(--mitra-line)] bg-[var(--mitra-surface)] px-4 py-3.5 sm:flex-row sm:justify-end sm:px-6 sm:py-4">
             {order.status === 'dalam_pengiriman' && order.delivery_code && order.delivery_qr_token ? (
-              <button type="button" onClick={() => setPrintOpen(true)} className="min-h-11 rounded-md border border-ume bg-surface px-4 text-sm font-semibold text-ume focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ume">Cetak Resi / Surat Jalan</button>
+              <MitraButton variant="secondary" size="md" onClick={() => setPrintOpen(true)}>
+                Cetak Resi / Surat Jalan
+              </MitraButton>
             ) : null}
             {order.status === 'diproses' && rejectionMode ? (
               <>
-                <button
-                  type="button"
-                  onClick={() => setRejectionMode(false)}
-                  className="min-h-11 rounded-md border border-line bg-surface px-4 text-sm font-semibold text-ink-700 hover:bg-paper cursor-pointer"
-                >
+                <MitraButton variant="secondary" size="md" onClick={() => setRejectionMode(false)}>
                   Batal Penolakan
-                </button>
-                <button
-                  type="button"
+                </MitraButton>
+                <MitraButton
+                  variant="primary"
+                  size="md"
                   disabled={pending || !rejectionReason.trim()}
                   onClick={() =>
                     void runAction(() =>
                       onReject(order.id, rejectionReason.trim()),
                     )
                   }
-                  className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-crit px-5 text-sm font-semibold text-white hover:bg-crit/90 shadow-2xs disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
                 >
                   {pending ? <Loader2 className="size-4 animate-spin" /> : <XCircle className="size-4" />}
                   <span>Konfirmasi Tolak Permintaan</span>
-                </button>
+                </MitraButton>
               </>
             ) : null}
             {order.status === 'diproses' && !rejectionMode ? (
-              <button
-                type="button"
+              <AdminDangerButton
+                size="md"
                 disabled={pending}
                 onClick={() => setRejectionMode(true)}
-                className="min-h-11 rounded-md border border-crit/50 px-4 text-sm font-semibold text-crit disabled:opacity-50 cursor-pointer"
               >
                 Tolak permintaan
-              </button>
+              </AdminDangerButton>
             ) : null}
             {order.status === 'diproses' && !rejectionMode ? (
-              <button
-                type="button"
+              <MitraButton
+                variant="primary"
+                size="md"
                 disabled={approvalDisabled}
                 onClick={() => void runAction(() => onApprove(order), false)}
-                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-ink-700 px-5 text-sm font-semibold text-white hover:bg-ink-900 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer shadow-2xs"
               >
                 {pending ? <Loader2 className="size-4 animate-spin" /> : <CheckCircle2 className="size-4" />}
                 <span>Setujui Permintaan</span>
-              </button>
+              </MitraButton>
             ) : null}
             {order.status === 'disetujui' ? (
               <>
                 {hasChanges ? (
-                  <button
-                    type="button"
+                  <MitraButton
+                    variant="secondary"
+                    size="md"
                     disabled={approvalDisabled}
                     onClick={() =>
                       void runAction(() => onApprove(order), false)
                     }
-                    className="min-h-11 rounded-md bg-ink-700 px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
                   >
                     Simpan revisi
-                  </button>
+                  </MitraButton>
                 ) : null}
                 {!shippingConfirmMode ? (
                   <>
                     <Dialog.Close asChild>
-                      <button
-                        type="button"
-                        className="min-h-11 rounded-md border border-line bg-surface px-4 text-sm font-semibold text-ink-700 hover:bg-paper hover:text-ink-900 cursor-pointer"
-                      >
+                      <MitraButton variant="secondary" size="md">
                         Siapkan nanti
-                      </button>
+                      </MitraButton>
                     </Dialog.Close>
-                    <button
-                      type="button"
+                    <MitraButton
+                      variant="primary"
+                      size="md"
                       disabled={pending || hasChanges}
                       onClick={() => void runAction(() => onPack(order.id), false)}
-                      className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-order-pengiriman px-5 text-sm font-bold text-white hover:bg-order-pengiriman/90 shadow-xs disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
                     >
                       <Truck className="size-4" aria-hidden="true" />
                       <span>Mulai packing</span>
-                    </button>
+                    </MitraButton>
                   </>
                 ) : null}
               </>
             ) : null}
             {order.status === 'dipacking' && !shippingConfirmMode ? (
-              <button type="button" disabled={pending} onClick={() => setShippingConfirmMode(true)} className="inline-flex min-h-11 items-center justify-center rounded-md bg-order-pengiriman px-5 text-sm font-bold text-white disabled:opacity-50">
+              <MitraButton
+                variant="primary"
+                size="md"
+                disabled={pending}
+                onClick={() => setShippingConfirmMode(true)}
+              >
                 Kirim sekarang ke mitra
-              </button>
+              </MitraButton>
             ) : null}
             {!editable ? (
               <Dialog.Close asChild>
-                <button
-                  type="button"
-                  className="min-h-11 rounded-md border border-line px-4 text-sm font-semibold text-ink-900 hover:bg-paper cursor-pointer"
-                >
+                <MitraButton variant="secondary" size="md">
                   Tutup
-                </button>
+                </MitraButton>
               </Dialog.Close>
             ) : null}
           </div>
