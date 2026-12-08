@@ -52,6 +52,40 @@
   animation: mitra-shimmer-keyframes 1.4s ease-in-out infinite;
 }
 
+/* Clean EmptyState & ErrorState overrides scoped strictly to Admin */
+.admin-shell .border-dashed.bg-ink-50,
+.admin-modal .border-dashed.bg-ink-50 {
+  border-radius: var(--mitra-radius-card);
+  border-color: var(--mitra-line);
+  background-color: var(--mitra-surface);
+  color: var(--mitra-ink-muted);
+}
+
+.admin-shell .border-dashed.bg-ink-50 > svg,
+.admin-modal .border-dashed.bg-ink-50 > svg {
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0.625rem;
+  border-radius: 9999px;
+  background-color: var(--mitra-surface-2);
+  color: var(--mitra-ink-muted);
+}
+
+.admin-shell [role='alert'].bg-crit-bg,
+.admin-modal [role='alert'].bg-crit-bg {
+  border-radius: var(--mitra-radius-card);
+  border-color: var(--mitra-line);
+  background-color: var(--mitra-surface);
+  box-shadow: var(--mitra-shadow-card);
+}
+
+.admin-shell [role='alert'].bg-crit-bg button,
+.admin-modal [role='alert'].bg-crit-bg button {
+  border-radius: var(--mitra-radius-pill);
+  border-color: var(--mitra-line);
+  color: var(--mitra-ink);
+}
+
 /* Admin sidebar smooth width transition on desktop */
 .admin-nav-sidebar {
   background-color: var(--mitra-surface-2);

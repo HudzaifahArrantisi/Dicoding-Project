@@ -4,12 +4,34 @@ Dokumen ini menjadi rujukan token desain dan konvensi visual pada aplikasi web D
 
 ---
 
-## 1. Core & Portal Admin (`apps/web/src/styles.css`)
+## 1. Portal Admin (`.admin-shell` & `--mitra-*`)
 
-- **Latar & Permukaan**: `--color-paper` (`#f6f7f9`), `--color-surface` (`#ffffff`), `--color-line` (`#dde1e8`)
-- **Tinta & Primer**: `--color-ink-950` (`#0a0e24`), `--color-ink-900` (`#141b3d`), `--color-ink-700` (`#26336b`), `--color-ink-500` (`#4a5ba8`), `--color-muted` (`#5b6272`)
-- **Status Stok**: `--color-ok` (`#1e8e4e`), `--color-warn` (`#f5b700`), `--color-crit` (`#c62828`), `--color-stale` (`#8a91a3`)
-- **Tipografi**: `--font-display` (`Bricolage Grotesque Variable`), `--font-sans` (`Figtree Variable`), angka wajib `tabular-nums`.
+Sumber kebenaran token: `apps/web/src/styles/mitra-tokens.css` & `apps/web/src/styles/admin-tokens.css`
+Komponen util reusable: `apps/web/src/components/mitra/ui.tsx` & `apps/web/src/components/admin/` (`navigation.tsx`, `ui.tsx`)
+
+### Arah Visual (SaaS Profesional 60-30-10)
+Selaras dengan Portal Mitra (rasa Linear, Stripe Dashboard, Vercel) tanpa navy, tanpa gradasi, dan tanpa glow:
+- **60% Latar & Permukaan**: `--mitra-bg-app: #FFF8F3` solid (scoped di `.admin-shell` & `.admin-modal`), `--mitra-surface: #FFFFFF` (kartu, modal, input), `--mitra-line: #F1E7DE`.
+- **30% Permukaan Sekunder**: `--mitra-surface-2: #FBF3EC` (sidebar desktop, header tabel, chip kategori, panel rincian).
+- **10% Aksen Brand**: `--mitra-brand: #D62828` (tombol aksi primer pill, indikator bar aktif `3px` di sidebar, nilai kritis/kerugian, bubble user Chat AI), `--mitra-brand-soft: #FDECEC` & `--mitra-brand-deep: #9B1C1C` (tombol aksi berbahaya seperti *Tarik stok mitra* & *Nonaktifkan*, bukan merah solid).
+- **Hierarki Tombol**: Primary = `MitraButton variant="primary"` (merah pill, maks. 1 per area); Secondary = `MitraButton variant="secondary"` (putih + border line); Danger = `AdminDangerButton` (`brand-soft` + `brand-deep` + border halus).
+- **Status Semantik**: Hanya melalui chip kecil (`MitraStatusChip`), titik, dan teks kecil — tidak ada banner/blok besar berwarna status dan tidak ada baris tabel zebra biru.
+- **Tipografi & Angka**: Display & nominal Rp/statistik menggunakan `Bricolage Grotesque Variable` + `tabular-nums` (dengan `AdminCountUp` pada metrik dashboard yang menghormati `prefers-reduced-motion`).
+
+### Shell & Navigasi Portal Admin
+- **Desktop (`>=1024px`)**: Sidebar kiri `248px` (`76px` saat collapsed), latar `surface-2` solid, border kanan `line` tanpa shadow. Item aktif putih + border `line` + indikator bar brand `3px` di kiri. Konten utama `max-w-[1180px]` dengan transisi `.mitra-fade-up`.
+- **Mobile (`<1024px`)**: Top app bar `56px` putih (tombol Drawer kiri, judul halaman tengah, Notifikasi kanan), Drawer slide-over kiri ber-overlay blur (akses seluruh 9 menu), serta Floating Bottom Nav melayang (pill putih, 4 menu utama + tombol `Menu`).
+- **Loading & Empty/Error State**: Cream-shimmer (`.admin-shimmer`) dan kartu putih bersih berikon bulat `surface-2` yang di-scope di `.admin-shell` tanpa mengubah Portal Mitra.
+
+### Cakupan Halaman Portal Admin (Langkah 1–10)
+1. **Stok cabang**: 2 kartu penjualan display `36–40px` + count-up + strip pill 30 hari, 3 kartu kondisi operasional terpisah, 4 kartu stok gudang pusat seragam dengan stepper bulat `40px`, dan daftar cabang `20px` dengan toolbar sticky + 1 chip status + teks muted `Belum update`.
+2. **Penarikan**: Header + tombol danger, 4 kartu stat terpisah, tabel *Ringkasan per Periode* bersih (kartu label-nilai di mobile), segmented control `Semua/Menunggu/Dijemput`, select pill, dan kartu riwayat + modal detail `28px`.
+3. **Persetujuan & Modal**: Filter status chip pill aktif monokrom `ink` (scroll horizontal mobile), kartu pesanan `20px` (total pcs `ink`, chip `Tanpa foto`, teks muted `Bukti ada`), serta modal bottom-sheet mobile / `28px` desktop dengan header & footer sticky, panel bukti penerimaan border dashed, dan panel `surface-2` rincian produk.
+4. **Log pengiriman**: Header + chip jumlah kiriman + tombol `Segarkan` secondary, grid kartu 2/1 kolom dengan 2 tombol aksi secondary `44px`.
+5. **Log & Data**: Header + tombol primer `Perbarui analisis`, 6 kartu menu seragam dengan ikon bulat `brand-soft` dan `line-clamp-2` tinggi seragam.
+6. **AI Insights**: Meta chip muted + tombol primer `Training model`, 4 kartu insight dengan bar komposisi 1 warna (`ink-muted`) + segmen terbesar `brand`, serta tabel *Analisis seluruh mitra* tanpa scroll vertikal bersarang/zebra biru (berubah menjadi kartu metrik 2×3 di `<768px`).
+7. **Chat AI & Notifikasi**: Chat AI Admin selaras dengan Mitra (sapaan maskot, kartu saran putih seragam, bubble user merah solid, input kapsul putih); Modal Notifikasi `28px` dengan ikon bulat `brand-soft`, proteksi `break-words` untuk UUID panjang, dan tombol aksi secondary `44px` full-width di mobile.
+8. **Manajemen Mitra**: Header + tombol primer `Tambah mitra`, toolbar search + select pill, bar `Pilih Semua` tipis `surface-2`, kartu mitra `20px` ber-checkbox kustom brand, dan bar aksi massal sticky bawah.
 
 ---
 
