@@ -653,23 +653,37 @@ function DataSciencePanel({
   }
 
   return (
-    <section className="dashboard-panel-enter space-y-4" aria-labelledby="data-science-title">
-      <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
-        <div className="min-w-0">
-          <h1 id="data-science-title" className="font-display text-2xl font-semibold text-ink-900 sm:text-3xl">Log & Data</h1>        </div>
-        <button type="button" onClick={() => setPeriodModalOpen(true)} disabled={startingAi}
-          className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-md bg-ink-900 px-4 text-sm font-semibold text-white hover:bg-ink-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900 disabled:cursor-not-allowed disabled:opacity-50">
-          {startingAi ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <RefreshCw className="size-4" aria-hidden="true" />}
-          {startingAi ? 'Memproses...' : 'Perbarui analisis'}
-        </button>
-      </header>
+    <section className="space-y-5" aria-labelledby="data-science-title">
+      <MitraSectionHeader
+        title="Log & Data"
+        titleId="data-science-title"
+        action={
+          <MitraButton
+            variant="primary"
+            size="md"
+            onClick={() => setPeriodModalOpen(true)}
+            disabled={startingAi}
+          >
+            {startingAi ? (
+              <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+            ) : (
+              <RefreshCw className="size-4" aria-hidden="true" />
+            )}
+            <span>{startingAi ? 'Memproses...' : 'Perbarui analisis'}</span>
+          </MitraButton>
+        }
+      />
+
       {analysisRun ? (
-        <output className="block text-xs text-ok-fg">
+        <output className="block rounded-[16px] border border-[var(--mitra-line)] bg-[var(--mitra-surface)] px-4 py-2.5 text-xs font-medium text-[var(--mitra-status-ok-fg)]">
           Laporan periode {lastCreatedRange ? `${lastCreatedRange.start} s/d ${lastCreatedRange.end}` : 'terpilih'} tersimpan. Tinjau dan jalankan Training model di AI Insights.
         </output>
       ) : null}
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" aria-label="Kategori Log & Data">
+      <div
+        className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-3"
+        aria-label="Kategori Log & Data"
+      >
         {([
           { id: 'reference', title: 'Referensi & analisis(Upload data untuk training model)', metric: rawReferences.isLoading ? 'Memuat...' : `${adminReferenceCount} file Admin`, Icon: Database },
           { id: 'weekly', title: 'Analisis Perubahan Stok Mingguan per Mitra', metric: summaryLoading ? 'Memuat...' : `${summary?.total_logs_this_week ?? 0} log minggu ini`, Icon: BarChart3 },
@@ -678,16 +692,34 @@ function DataSciencePanel({
           { id: 'branches', title: 'Cabang', metric: `${totalPartners} cabang`, Icon: Store },
           { id: 'logs', title: 'Log perkembangan per mitra', metric: logPartnersLoading ? 'Memuat...' : `${logPartners.length} mitra`, Icon: History },
         ] as const).map(({ id, title, metric, Icon }) => (
-          <button key={id} type="button" onClick={() => setActiveSection(id)}
-            className="group flex min-h-36 min-w-0 flex-col justify-between rounded-xl border border-line bg-surface shadow-xs p-4 text-left transition-colors hover:border-ink-500/50 hover:bg-ink-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900 sm:p-5"
-            aria-label={`Buka ${title}`}>
-            <span className="flex w-full items-start justify-between gap-3">
-              <span className="font-display text-base font-semibold leading-snug text-ink-900 sm:text-lg">{title}</span>
-              <Icon className="size-5 shrink-0 text-ink-700" aria-hidden="true" />
+          <button
+            key={id}
+            type="button"
+            onClick={() => setActiveSection(id)}
+            className="mitra-lift mitra-press group flex h-full min-h-[144px] min-w-0 flex-col justify-between rounded-[var(--mitra-radius-card)] border border-[var(--mitra-line)] bg-[var(--mitra-surface)] p-5 text-left shadow-[var(--mitra-shadow-card)] hover:border-[var(--mitra-brand-soft)] cursor-pointer"
+            aria-label={`Buka ${title}`}
+          >
+            <span className="flex w-full items-start gap-3.5">
+              <span
+                className="grid size-11 shrink-0 place-items-center rounded-full bg-[var(--mitra-brand-soft)] text-[var(--mitra-brand)]"
+                aria-hidden="true"
+              >
+                <Icon className="size-5" />
+              </span>
+              <span className="min-w-0 flex-1 pt-0.5">
+                <span className="line-clamp-2 font-display text-base font-semibold leading-snug text-[var(--mitra-ink)]">
+                  {title}
+                </span>
+              </span>
             </span>
-            <span className="flex w-full items-end justify-between gap-2 border-t border-line pt-3 text-sm">
-              <span className="tabular-nums text-ink-700">{metric}</span>
-              <ChevronRight className="size-4 shrink-0 text-ink-700 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+            <span className="mt-4 flex w-full items-center justify-between gap-2 border-t border-[var(--mitra-line)] pt-3 text-xs">
+              <span className="truncate font-medium tabular-nums text-[var(--mitra-ink-muted)]">
+                {metric}
+              </span>
+              <ChevronRight
+                className="size-4 shrink-0 text-[var(--mitra-ink-muted)] transition-transform group-hover:translate-x-0.5 group-hover:text-[var(--mitra-ink)]"
+                aria-hidden="true"
+              />
             </span>
           </button>
         ))}
