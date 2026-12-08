@@ -1,4 +1,11 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
+import '@/styles/admin-tokens.css'
+import {
+  AdminDesktopSidebar,
+  AdminMobileBottomNav,
+  AdminMobileDrawer,
+  AdminMobileTopBar,
+} from '@/components/admin/navigation'
 import {
   useCallback,
   useDeferredValue,
@@ -33,7 +40,6 @@ import {
   BarChart3,
   Bell,
   Boxes,
-  BrainCircuit,
   Building2,
   Calendar,
   Check,
@@ -49,12 +55,10 @@ import {
   History,
   ImagePlus,
   Loader2,
-  LogOut,
   MapPin,
   MessageSquare,
   Minus,
   Package,
-  PanelLeftClose,
   Pencil,
   Plus,
   RefreshCw,
@@ -105,11 +109,7 @@ import {
   StaleBadge,
   StockStatusBadge,
 } from '@/components/inventory/status-badge'
-import {
-  buildAdminOrderStatusBadges,
-  formatOrderBadgesSummary,
-  type AdminOrderStatusBadge,
-} from '@/lib/admin-order-badges'
+import { buildAdminOrderStatusBadges } from '@/lib/admin-order-badges'
 import {
   getAdminMetrics,
   getStocks,
@@ -210,22 +210,6 @@ type OrderCategoryTab =
   | 'dalam_pengiriman'
   | 'selesai'
   | 'ditolak'
-
-const adminNavTabs: Array<{
-  id: AdminTab
-  label: string
-  shortLabel: string
-  Icon: typeof Boxes
-}> = [
-  { id: 'stocks', label: 'Stok cabang', shortLabel: 'Stok', Icon: Boxes },
-  { id: 'recalls', label: 'Penarikan stok', shortLabel: 'Tarik', Icon: RotateCcw },
-  { id: 'orders', label: 'Persetujuan pesanan', shortLabel: 'Pesanan', Icon: ClipboardCheck },
-  { id: 'shipments', label: 'Log pengiriman', shortLabel: 'Kirim', Icon: Truck },
-  { id: 'data-science', label: 'Log & Data', shortLabel: 'Log', Icon: Database },
-  { id: 'ai-insights', label: 'AI Insights', shortLabel: 'AI', Icon: BrainCircuit },
-  { id: 'chat', label: 'Chat AI', shortLabel: 'Chat', Icon: MessageSquare },
-  { id: 'partners', label: 'Manajemen mitra', shortLabel: 'Mitra', Icon: Building2 },
-]
 
 
 function formatRupiah(amount: number): string {
@@ -3128,6 +3112,7 @@ function AdminDashboard() {
   )
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null)
   const [notificationModalOpen, setNotificationModalOpen] = useState(false)
+  const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false)
   const [activeOrderCategory, setActiveOrderCategory] =
     useState<OrderCategoryTab>('menunggu')
   const dirtyApprovalOrderIds = useRef(new Set<string>())
@@ -3414,31 +3399,73 @@ function AdminDashboard() {
 
   if (authLoading || !user || user.role !== 'admin') {
     return (
-      <main className="grid min-h-screen place-items-center bg-paper">
-        <p className="text-sm text-muted" role="status">
+      <main className="admin-shell grid min-h-screen place-items-center bg-[var(--mitra-bg-app)]">
+        <p className="text-sm text-[var(--mitra-ink-muted)]" role="status">
           Memeriksa akses admin...
         </p>
       </main>
     )
   }
 
+  const handleOpenNotifications = () => {
+    void notifications.refetch()
+    setNotificationModalOpen(true)
+  }
+
+  const handleLogout = () => {
+    void logout()
+      .then(() => navigate({ to: '/login' }))
+      .catch((error) => toast.error(getErrorMessage(error)))
+  }
+
   return (
-    <div className={`dashboard-page admin-dashboard text-text ${tab === 'chat' ? 'flex h-dvh flex-col overflow-hidden lg:flex-row' : 'min-h-screen pb-24 lg:flex lg:pb-0'}`}>
-      <AdminSidebar
+    <div
+      className={`admin-shell overflow-x-clip text-[var(--mitra-ink)] ${
+        tab === 'chat'
+          ? 'flex h-dvh flex-col overflow-hidden lg:flex-row'
+          : 'min-h-screen lg:flex'
+      }`}
+    >
+      <AdminDesktopSidebar
         tab={tab}
         onSelectTab={setTab}
         orderStatusBadges={orderStatusBadges}
         unreadNotifications={unread}
         notificationModalOpen={notificationModalOpen}
-        onOpenNotifications={() => {
-          void notifications.refetch()
-          setNotificationModalOpen(true)
-        }}
-        onLogout={() => { void logout().then(() => navigate({ to: '/login' })).catch((error) => toast.error(getErrorMessage(error))) }}
+        onOpenNotifications={handleOpenNotifications}
+        onLogout={handleLogout}
       />
 
-      <div className={tab === 'chat' ? 'flex min-h-0 min-w-0 flex-1 flex-col' : 'min-w-0 flex-1'}>
-        <main className={tab === 'chat' ? 'flex min-h-0 w-full flex-1 flex-col overflow-hidden p-0 pb-[calc(5rem+env(safe-area-inset-bottom))] lg:pb-0' : 'mx-auto min-w-0 max-w-7xl space-y-6 px-4 py-6 pb-28 sm:px-6 sm:py-8 lg:px-8 lg:pb-8'}>
+      <div
+        className={
+          tab === 'chat'
+            ? 'flex min-h-0 min-w-0 flex-1 flex-col'
+            : 'flex min-h-screen min-w-0 flex-1 flex-col'
+        }
+      >
+        <AdminMobileTopBar
+          tab={tab}
+          unreadNotifications={unread}
+          notificationModalOpen={notificationModalOpen}
+          onOpenDrawer={() => setMobileDrawerOpen(true)}
+          onOpenNotifications={handleOpenNotifications}
+        />
+
+        <main
+          className={
+            tab === 'chat'
+              ? 'flex min-h-0 w-full flex-1 flex-col overflow-hidden p-0 pb-[calc(5.25rem+env(safe-area-inset-bottom))] lg:pb-0'
+              : 'mx-auto min-w-0 w-full max-w-[1180px] flex-1 space-y-6 px-4 py-4 pb-28 sm:px-6 sm:py-6 lg:px-6 lg:py-6 lg:pb-8'
+          }
+        >
+          <div
+            key={tab}
+            className={
+              tab === 'chat'
+                ? 'mitra-fade-up flex min-h-0 flex-1 flex-col'
+                : 'mitra-fade-up space-y-6'
+            }
+          >
           {tab === 'stocks' && finance.data ? (
             <section aria-label="Estimasi penjualan titip jual" className="space-y-3">
               <div className="grid grid-cols-1 gap-3 min-[480px]:grid-cols-2">
@@ -3692,24 +3719,27 @@ function AdminDashboard() {
               }}
             />
           ) : null}
+          </div>
         </main>
       </div>
 
-      <AdminFloatingNavbar
+      <AdminMobileBottomNav
+        tab={tab}
+        onSelectTab={setTab}
+        orderStatusBadges={orderStatusBadges}
+        onOpenDrawer={() => setMobileDrawerOpen(true)}
+      />
+
+      <AdminMobileDrawer
+        open={mobileDrawerOpen}
+        onClose={() => setMobileDrawerOpen(false)}
         tab={tab}
         onSelectTab={setTab}
         orderStatusBadges={orderStatusBadges}
         unreadNotifications={unread}
         notificationModalOpen={notificationModalOpen}
-        onOpenNotifications={() => {
-          void notifications.refetch()
-          setNotificationModalOpen(true)
-        }}
-        onLogout={() => {
-          void logout()
-            .then(() => navigate({ to: '/login' }))
-            .catch((error) => toast.error(getErrorMessage(error)))
-        }}
+        onOpenNotifications={handleOpenNotifications}
+        onLogout={handleLogout}
       />
 
       <NotificationModal
@@ -3981,479 +4011,6 @@ function WeeklySalesHistoryModal({
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
-  )
-}
-
-function AdminFloatingNavbar({
-  tab,
-  onSelectTab,
-  orderStatusBadges = [],
-  unreadNotifications = 0,
-  notificationModalOpen = false,
-  onOpenNotifications,
-  onLogout,
-}: {
-  tab: AdminTab
-  onSelectTab: (tab: AdminTab) => void
-  orderStatusBadges?: ReadonlyArray<AdminOrderStatusBadge>
-  unreadNotifications?: number
-  notificationModalOpen?: boolean
-  onOpenNotifications: () => void
-  onLogout: () => void
-}) {
-  const [hoveredNavIndex, setHoveredNavIndex] = useState<number | null>(null)
-  const activeNavIndex = adminNavTabs.findIndex((item) => item.id === tab)
-
-  return (
-    <div className="fixed inset-x-0 bottom-0 z-30 pointer-events-none bg-gradient-to-t from-[#f7f8fa] via-[#f7f8fa]/80 to-transparent px-2.5 pt-6 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:hidden">
-      <div className="pointer-events-auto mx-auto w-full max-w-[560px] overflow-x-auto rounded-full border border-white/80 bg-surface/70 shadow-[0_20px_50px_rgba(15,23,42,0.16),0_4px_16px_rgba(15,23,42,0.08),inset_0_1.5px_1px_rgba(255,255,255,0.9),inset_0_-1px_1px_rgba(0,0,0,0.04)] ring-1 ring-black/[0.04] backdrop-blur-2xl backdrop-saturate-150 sm:max-w-2xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        <nav
-          onMouseLeave={() => setHoveredNavIndex(null)}
-          style={
-            {
-              '--active-index': activeNavIndex !== -1 ? activeNavIndex : 0,
-              '--hover-index': hoveredNavIndex ?? (activeNavIndex !== -1 ? activeNavIndex : 0),
-            } as React.CSSProperties
-          }
-          className="relative grid min-w-[500px] w-full grid-cols-10 items-center p-1.5"
-          aria-label="Menu navigasi admin"
-        >
-          {/* Liquid Glass Gliding Hover Pill */}
-          <div
-            aria-hidden="true"
-            className={`liquid-pill-hover-x pointer-events-none absolute inset-y-1.5 left-1.5 z-0 w-[calc((100%-12px)/10)] rounded-full border border-white/90 bg-surface/80 shadow-[0_4px_16px_rgba(15,23,42,0.08),inset_0_1px_1px_rgba(255,255,255,0.95)] backdrop-blur-md ${
-              hoveredNavIndex !== null && hoveredNavIndex !== activeNavIndex
-                ? 'opacity-100 scale-100'
-                : 'pointer-events-none opacity-0 scale-95'
-            }`}
-          />
-
-          {/* Liquid Glass Sliding Active Capsule */}
-          {activeNavIndex !== -1 ? (
-            <div
-              aria-hidden="true"
-              className="liquid-pill-active-x pointer-events-none absolute inset-y-1.5 left-1.5 z-0 w-[calc((100%-12px)/10)] rounded-full bg-gradient-to-b from-ink-900 via-ink-900 to-ink-950 shadow-[0_8px_20px_rgba(15,23,42,0.32),inset_0_1px_1px_rgba(255,255,255,0.35)]"
-            >
-              {/* Glossy Liquid Specular Sheen */}
-              <div className="pointer-events-none absolute inset-x-1.5 top-0.5 h-2 rounded-t-full bg-gradient-to-b from-white/25 to-transparent" />
-            </div>
-          ) : null}
-
-          {adminNavTabs.map(({ id, label, shortLabel, Icon }, index) => {
-            const isActive = tab === id
-            const statusBadges = id === 'orders' ? orderStatusBadges : []
-            const badgeSummary = statusBadges.length > 0 ? formatOrderBadgesSummary(statusBadges) : ''
-
-            return (
-              <button
-                key={id}
-                type="button"
-                onMouseEnter={() => setHoveredNavIndex(index)}
-                onClick={() => {
-                  setHoveredNavIndex(null)
-                  onSelectTab(id)
-                }}
-                aria-current={isActive ? 'page' : undefined}
-                aria-label={badgeSummary ? `${label} (${badgeSummary})` : label}
-                className={`group relative z-10 flex h-[52px] min-w-0 w-full flex-col items-center justify-center gap-0.5 rounded-full px-0.5 py-1 text-[9.5px] font-semibold transition-colors duration-200 ease-out active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900 sm:text-[10.5px] ${
-                  isActive
-                    ? 'text-white'
-                    : 'text-slate-600 hover:text-ink-950'
-                }`}
-              >
-                <Icon
-                  className={`size-4 shrink-0 transition-transform duration-200 ease-out sm:size-4.5 ${
-                    isActive ? 'scale-110 drop-shadow-xs' : 'group-hover:scale-110 group-active:scale-95'
-                  }`}
-                  aria-hidden="true"
-                />
-                <span className="max-w-full truncate leading-none tracking-tight">
-                  {shortLabel}
-                </span>
-                {statusBadges.length > 0 ? (
-                  <span
-                    className="absolute right-0 top-0.5 flex items-center gap-0.5 sm:right-0.5"
-                    aria-label={badgeSummary}
-                  >
-                    {statusBadges.slice(0, 2).map((badge) => (
-                      <span
-                        key={badge.id}
-                        className={`grid h-4 min-w-4 place-items-center rounded-full px-1 text-[9px] leading-none tabular-nums font-bold shadow-xs transition-colors sm:text-[10px] ${
-                          isActive ? badge.activeClass : badge.idleClass
-                        }`}
-                      >
-                        {badge.count > 99 ? '99+' : badge.count}
-                      </span>
-                    ))}
-                    {statusBadges.length > 2 ? (
-                      <span
-                        className={`size-2 rounded-full ring-1 ring-white ${statusBadges[2].dotClass}`}
-                        aria-hidden="true"
-                      />
-                    ) : null}
-                  </span>
-                ) : null}
-              </button>
-            )
-          })}
-
-          <button
-            type="button"
-            onMouseEnter={() => setHoveredNavIndex(adminNavTabs.length)}
-            onClick={() => {
-              setHoveredNavIndex(null)
-              onOpenNotifications()
-            }}
-            aria-haspopup="dialog"
-            aria-expanded={notificationModalOpen}
-            aria-label={`${unreadNotifications} notifikasi belum dibaca`}
-            className="group relative z-10 flex h-[52px] min-w-0 w-full flex-col items-center justify-center gap-0.5 rounded-full px-0.5 py-1 text-[9.5px] font-semibold text-slate-600 transition-colors duration-200 ease-out hover:text-ink-950 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900 sm:text-[10.5px]"
-          >
-            <Bell
-              className="size-4 shrink-0 transition-transform duration-200 ease-out group-hover:scale-110 group-active:scale-95 sm:size-4.5"
-              aria-hidden="true"
-            />
-            <span className="max-w-full truncate leading-none tracking-tight">Notif</span>
-            {unreadNotifications > 0 ? (
-              <span className="absolute right-0.5 top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-crit px-1 text-[9px] font-bold leading-none text-white tabular-nums shadow-xs sm:text-[10px]">
-                {unreadNotifications > 99 ? '99+' : unreadNotifications}
-              </span>
-            ) : null}
-          </button>
-
-          <button
-            type="button"
-            onMouseEnter={() => setHoveredNavIndex(null)}
-            onClick={onLogout}
-            aria-label="Keluar dari akun"
-            className="group relative z-10 flex h-[52px] min-w-0 w-full flex-col items-center justify-center gap-0.5 rounded-full px-0.5 py-1 text-[9.5px] font-semibold text-slate-600 transition-colors duration-200 ease-out hover:bg-crit-bg/70 hover:text-crit-fg active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-crit sm:text-[10.5px]"
-          >
-            <LogOut
-              className="size-4 shrink-0 transition-transform duration-200 ease-out group-hover:scale-110 group-active:scale-95 sm:size-4.5"
-              aria-hidden="true"
-            />
-            <span className="max-w-full truncate leading-none tracking-tight">Keluar</span>
-          </button>
-        </nav>
-      </div>
-    </div>
-  )
-}
-
-function AdminSidebar({
-  tab,
-  onSelectTab,
-  orderStatusBadges = [],
-  unreadNotifications = 0,
-  notificationModalOpen = false,
-  onOpenNotifications,
-  onLogout,
-}: {
-  tab: AdminTab
-  onSelectTab: (tab: AdminTab) => void
-  orderStatusBadges?: ReadonlyArray<AdminOrderStatusBadge>
-  unreadNotifications?: number
-  notificationModalOpen?: boolean
-  onOpenNotifications: () => void
-  onLogout: () => void
-}) {
-  const [collapsed, setCollapsed] = useState(false)
-  const [hoveredOpIndex, setHoveredOpIndex] = useState<number | null>(null)
-  const [hoveredAnalysisIndex, setHoveredAnalysisIndex] = useState<number | null>(null)
-
-  const operationalNavItems: Array<{
-    id: 'stocks' | 'recalls' | 'orders' | 'shipments'
-    label: string
-    Icon: LucideIcon
-    badges?: ReadonlyArray<AdminOrderStatusBadge>
-  }> = [
-    { id: 'stocks', label: 'Stok cabang', Icon: Boxes },
-    { id: 'recalls', label: 'Penarikan', Icon: RotateCcw },
-    {
-      id: 'orders',
-      label: 'Persetujuan',
-      Icon: ClipboardCheck,
-      badges: orderStatusBadges,
-    },
-    { id: 'shipments', label: 'Log pengiriman', Icon: Truck },
-  ]
-
-  const analysisNavItems = [
-    { id: 'data-science' as const, label: 'Log & Data', Icon: Database },
-    { id: 'ai-insights' as const, label: 'AI Insights', Icon: BrainCircuit },
-    { id: 'chat' as const, label: 'Chat AI', Icon: MessageSquare },
-  ]
-
-  const activeOpIndex = operationalNavItems.findIndex((item) => item.id === tab)
-  const activeAnalysisIndex = analysisNavItems.findIndex((item) => item.id === tab)
-
-  return (
-    <aside
-      id="admin-sidebar"
-      className={`admin-sidebar sticky top-0 z-20 hidden h-screen shrink-0 overflow-hidden border-r border-white/80 bg-surface/75 shadow-[inset_-1px_0_1px_rgba(255,255,255,0.8),4px_0_24px_rgba(15,23,42,0.03)] backdrop-blur-2xl backdrop-saturate-150 lg:flex ${
-        collapsed ? 'lg:w-[72px]' : 'lg:w-64'
-      }`}
-      data-collapsed={collapsed}
-      aria-label="Navigasi admin pusat"
-    >
-      <div
-        className={`admin-sidebar-content flex h-full w-full shrink-0 flex-col overflow-y-auto py-5 ${
-          collapsed ? 'px-2.5' : 'px-3'
-        }`}
-      >
-        <div className={`flex items-center ${collapsed ? 'justify-center' : 'justify-between gap-2'}`}>
-          {!collapsed ? (
-            <div className="flex min-w-0 flex-1 items-center gap-2">
-              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-gradient-to-b from-ink-900 to-ink-950 text-white shadow-[0_4px_12px_rgba(15,23,42,0.2),inset_0_1px_1px_rgba(255,255,255,0.3)]">
-                <Boxes className="size-5" aria-hidden="true" />
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="truncate font-display text-base font-semibold leading-tight text-ink-900">Daisuki</p>
-                <p className="truncate text-xs text-muted">Admin Pusat</p>
-              </div>
-            </div>
-          ) : null}
-          <button
-            type="button"
-            onClick={() => setCollapsed((current) => !current)}
-            className="grid size-11 shrink-0 place-items-center rounded-xl border border-white/70 bg-surface/65 text-ink-700 shadow-[0_2px_10px_rgba(15,23,42,0.05),inset_0_1px_1px_rgba(255,255,255,0.9)] backdrop-blur-md transition-all duration-200 hover:border-white hover:bg-surface/90 hover:shadow-xs active:scale-95 cursor-pointer"
-            aria-label={collapsed ? 'Buka sidebar' : 'Tutup sidebar'}
-            aria-controls="admin-sidebar"
-            aria-expanded={!collapsed}
-            title={collapsed ? 'Buka sidebar' : 'Tutup sidebar'}
-          >
-            <PanelLeftClose className={`size-5 transition-transform duration-200 ${collapsed ? 'rotate-180' : ''}`} aria-hidden="true" />
-          </button>
-        </div>
-
-        <nav className="mt-6 flex-1 space-y-5" aria-label="Menu admin">
-          <div>
-            {collapsed ? (
-              <div className="mx-auto mb-2.5 h-px w-6 bg-line/80" aria-hidden="true" />
-            ) : (
-              <p className="px-3 pb-2 text-[11px] font-bold uppercase tracking-wider text-muted/70">Operasional</p>
-            )}
-            <div
-              onMouseLeave={() => setHoveredOpIndex(null)}
-              style={
-                {
-                  '--active-index': activeOpIndex !== -1 ? activeOpIndex : 0,
-                  '--hover-index': hoveredOpIndex ?? (activeOpIndex !== -1 ? activeOpIndex : 0),
-                } as React.CSSProperties
-              }
-              className="relative flex flex-col gap-1"
-            >
-              {/* Liquid Glass Gliding Hover Pill */}
-              <div
-                aria-hidden="true"
-                className={`liquid-pill-hover-y-48 pointer-events-none absolute inset-x-0 top-0 h-11 rounded-xl border border-white/90 bg-gradient-to-b from-white/85 via-white/60 to-white/45 shadow-[0_6px_20px_rgba(15,23,42,0.08),inset_0_1px_1.5px_rgba(255,255,255,0.98)] backdrop-blur-xl backdrop-saturate-150 ${
-                  hoveredOpIndex !== null && hoveredOpIndex !== activeOpIndex
-                    ? 'opacity-100 scale-100'
-                    : 'pointer-events-none opacity-0 scale-95'
-                }`}
-              />
-
-              {/* Liquid Glass Sliding Active Capsule */}
-              {activeOpIndex !== -1 ? (
-                <div
-                  aria-hidden="true"
-                  className="liquid-pill-active-y-48 pointer-events-none absolute inset-x-0 top-0 h-11 rounded-xl bg-gradient-to-r from-ink-900 via-ink-900 to-ink-950 shadow-[0_8px_20px_rgba(15,23,42,0.25),inset_0_1px_1px_rgba(255,255,255,0.35)]"
-                >
-                  <div className="pointer-events-none absolute inset-x-2 top-0.5 h-2 rounded-t-xl bg-gradient-to-b from-white/25 to-transparent" />
-                </div>
-              ) : null}
-
-              {operationalNavItems.map(({ id, label, Icon, badges }, index) => {
-                const isActive = tab === id
-                const activeBadges = badges ?? []
-                const badgeSummary =
-                  activeBadges.length > 0
-                    ? formatOrderBadgesSummary(activeBadges)
-                    : ''
-                const buttonTitle = badgeSummary
-                  ? `${label} — ${badgeSummary}`
-                  : label
-
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    onMouseEnter={() => setHoveredOpIndex(index)}
-                    onClick={() => onSelectTab(id)}
-                    aria-current={isActive ? 'page' : undefined}
-                    aria-label={badgeSummary ? `${label} (${badgeSummary})` : label}
-                    title={buttonTitle}
-                    className={`group relative z-10 flex h-11 w-full items-center rounded-xl text-sm font-semibold transition-colors duration-200 ease-out active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900 cursor-pointer ${
-                      collapsed ? 'justify-center px-0' : 'gap-2.5 px-3 text-left'
-                    } ${isActive ? 'text-white' : 'text-slate-600 hover:text-ink-950'}`}
-                  >
-                    <Icon
-                      className={`size-4.5 shrink-0 transition-transform duration-200 ease-out ${
-                        isActive ? 'scale-110 drop-shadow-xs' : 'group-hover:scale-110 group-active:scale-95'
-                      }`}
-                      aria-hidden="true"
-                    />
-                    {!collapsed ? <span className="min-w-0 flex-1 truncate">{label}</span> : null}
-                    {!collapsed && activeBadges.length > 0 ? (
-                      <span className="flex shrink-0 items-center gap-1">
-                        {activeBadges.map((badge) => (
-                          <span
-                            key={badge.id}
-                            title={`${badge.count} ${badge.label.toLowerCase()}`}
-                            className={`grid h-5 min-w-5 place-items-center rounded-full px-1 text-[11px] font-bold leading-none tabular-nums shadow-2xs transition-colors ${
-                              isActive ? badge.activeClass : badge.idleClass
-                            }`}
-                          >
-                            {badge.count > 99 ? '99+' : badge.count}
-                          </span>
-                        ))}
-                      </span>
-                    ) : collapsed && activeBadges.length > 0 ? (
-                      <span
-                        className="absolute right-1.5 top-1.5 flex items-center gap-0.5"
-                        aria-hidden="true"
-                      >
-                        {activeBadges.map((badge) => (
-                          <span
-                            key={badge.id}
-                            className={`size-2 rounded-full ring-1 ring-surface ${badge.dotClass}`}
-                          />
-                        ))}
-                      </span>
-                    ) : null}
-                  </button>
-                )
-              })}
-            </div>
-          </div>
-
-          <div>
-            {collapsed ? (
-              <div className="mx-auto mb-2.5 h-px w-6 bg-line/80" aria-hidden="true" />
-            ) : (
-              <p className="px-3 pb-2 text-[11px] font-bold uppercase tracking-wider text-muted/70">Analisis</p>
-            )}
-            <div
-              onMouseLeave={() => setHoveredAnalysisIndex(null)}
-              style={
-                {
-                  '--active-index': activeAnalysisIndex !== -1 ? activeAnalysisIndex : 0,
-                  '--hover-index': hoveredAnalysisIndex ?? (activeAnalysisIndex !== -1 ? activeAnalysisIndex : 0),
-                } as React.CSSProperties
-              }
-              className="relative flex flex-col gap-1"
-            >
-              {/* Liquid Glass Gliding Hover Pill */}
-              <div
-                aria-hidden="true"
-                className={`liquid-pill-hover-y-48 pointer-events-none absolute inset-x-0 top-0 h-11 rounded-xl border border-white/90 bg-gradient-to-b from-white/85 via-white/60 to-white/45 shadow-[0_6px_20px_rgba(15,23,42,0.08),inset_0_1px_1.5px_rgba(255,255,255,0.98)] backdrop-blur-xl backdrop-saturate-150 ${
-                  hoveredAnalysisIndex !== null && hoveredAnalysisIndex !== activeAnalysisIndex
-                    ? 'opacity-100 scale-100'
-                    : 'pointer-events-none opacity-0 scale-95'
-                }`}
-              />
-
-              {/* Liquid Glass Sliding Active Capsule */}
-              {activeAnalysisIndex !== -1 ? (
-                <div
-                  aria-hidden="true"
-                  className="liquid-pill-active-y-48 pointer-events-none absolute inset-x-0 top-0 h-11 rounded-xl bg-gradient-to-r from-ink-900 via-ink-900 to-ink-950 shadow-[0_8px_20px_rgba(15,23,42,0.25),inset_0_1px_1px_rgba(255,255,255,0.35)]"
-                >
-                  <div className="pointer-events-none absolute inset-x-2 top-0.5 h-2 rounded-t-xl bg-gradient-to-b from-white/25 to-transparent" />
-                </div>
-              ) : null}
-
-              {analysisNavItems.map(({ id, label, Icon }, index) => {
-                const isActive = tab === id
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    onMouseEnter={() => setHoveredAnalysisIndex(index)}
-                    onClick={() => onSelectTab(id)}
-                    aria-current={isActive ? 'page' : undefined}
-                    aria-label={label}
-                    title={label}
-                    className={`group relative z-10 flex h-11 w-full items-center rounded-xl text-sm font-semibold transition-colors duration-200 ease-out active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900 cursor-pointer ${
-                      collapsed ? 'justify-center px-0' : 'gap-3 px-3 text-left'
-                    } ${isActive ? 'text-white' : 'text-slate-600 hover:text-ink-950'}`}
-                  >
-                    <Icon
-                      className={`size-4.5 shrink-0 transition-transform duration-200 ease-out ${
-                        isActive ? 'scale-110 drop-shadow-xs' : 'group-hover:scale-110 group-active:scale-95'
-                      }`}
-                      aria-hidden="true"
-                    />
-                    {!collapsed ? <span className="min-w-0 flex-1 truncate">{label}</span> : null}
-                  </button>
-                )
-              })}
-            </div>
-          </div>
-        </nav>
-
-        <div className="space-y-1 border-t border-line/60 pt-3">
-          <button
-            type="button"
-            onClick={onOpenNotifications}
-            aria-haspopup="dialog"
-            aria-expanded={notificationModalOpen}
-            aria-label={`${unreadNotifications} notifikasi belum dibaca`}
-            title={unreadNotifications > 0 ? `Notifikasi (${unreadNotifications})` : 'Notifikasi'}
-            className={`relative flex min-h-11 w-full items-center rounded-xl text-sm font-semibold text-slate-600 transition-colors hover:bg-ink-100/70 hover:text-ink-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900 cursor-pointer ${
-              collapsed ? 'justify-center px-0' : 'gap-3 px-3 text-left'
-            }`}
-          >
-            <Bell className="size-4.5 shrink-0" aria-hidden="true" />
-            {!collapsed ? <span className="min-w-0 flex-1 truncate">Notifikasi</span> : null}
-            {unreadNotifications > 0 ? (
-              <span
-                className={
-                  collapsed
-                    ? 'absolute right-2 top-2 size-2 rounded-full bg-crit ring-1 ring-surface'
-                    : 'grid h-5 min-w-5 place-items-center rounded-full bg-crit px-1.5 text-[11px] font-bold text-white tabular-nums'
-                }
-              >
-                {collapsed ? null : unreadNotifications > 99 ? '99+' : unreadNotifications}
-              </span>
-            ) : null}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onSelectTab('partners')}
-            aria-current={tab === 'partners' ? 'page' : undefined}
-            aria-label="Manajemen mitra"
-            title="Mitra"
-            className={`flex min-h-11 w-full items-center rounded-xl text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900 cursor-pointer ${
-              collapsed ? 'justify-center px-0' : 'gap-3 px-3 text-left'
-            } ${
-              tab === 'partners'
-                ? 'bg-ink-900 text-white shadow-xs'
-                : 'text-slate-600 hover:bg-ink-100/70 hover:text-ink-950'
-            }`}
-          >
-            <Building2 className="size-4.5 shrink-0" aria-hidden="true" />
-            {!collapsed ? <span className="min-w-0 flex-1 truncate">Mitra</span> : null}
-          </button>
-        </div>
-
-        <div className="mt-2 border-t border-line/60 pt-2">
-          <button
-            type="button"
-            onClick={onLogout}
-            className={`flex min-h-11 w-full items-center rounded-xl border border-transparent text-sm font-medium text-slate-600 transition-all duration-200 hover:border-white/90 hover:bg-gradient-to-b hover:from-white/85 hover:to-white/50 hover:text-crit-fg hover:shadow-[0_6px_18px_rgba(15,23,42,0.07),inset_0_1px_1px_rgba(255,255,255,0.95)] hover:backdrop-blur-lg active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-crit cursor-pointer ${
-              collapsed ? 'justify-center px-0' : 'gap-2 px-3'
-            }`}
-            aria-label="Keluar"
-            title="Keluar"
-          >
-            <LogOut className="size-4.5 shrink-0" aria-hidden="true" />
-            {!collapsed ? <span>Keluar</span> : null}
-          </button>
-        </div>
-      </div>
-    </aside>
   )
 }
 
