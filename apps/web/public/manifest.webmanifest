@@ -12,19 +12,19 @@
   "prefer_related_applications": false,
   "icons": [
     {
-      "src": "/icons/Maskot%20Camilan%20Daisuki%20Ceria.png",
+      "src": "/icons/icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icons/Maskot%20Camilan%20Daisuki%20Ceria.png",
+      "src": "/icons/icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icons/Maskot%20Camilan%20Daisuki%20Ceria.png",
+      "src": "/icons/icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"

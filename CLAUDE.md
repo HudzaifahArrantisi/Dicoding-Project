@@ -166,6 +166,9 @@ daisuki-inventory/
 
 ## Catatan Perubahan Harian (Daily Changelog)
 
+### 2026-12-08
+- **Perbaikan Ikon PWA `192x192` & `512x512` pada `manifest.webmanifest` untuk CI Unit Tests (`apps/web/public/icons/icon-192.png`, `apps/web/public/icons/icon-512.png`, `apps/web/public/manifest.webmanifest`)**: Membuat ulang `icon-192.png` (`192×192`) dan `icon-512.png` (`512×512`) dari maskot resmi `Maskot Camilan Daisuki Ceria.png` serta mengarahkan `manifest.webmanifest` ke kedua ikon tersebut agar sesuai spesifikasi ukuran PWA dan meluluskan uji `apps/web/tests/pwa.test.js` di GitHub Actions.
+
 ### 2026-12-07
 - **Perapian Banner Peringatan Penarikan Ringkas Mitra (`apps/web/src/routes/mitra.tsx`)**: Menyederhanakan banner peringatan penarikan di dashboard utama & tab Pesan (mobile/desktop) menjadi kartu ringkas 1–2 baris dengan tombol **Detail**, serta memindahkan rincian produk, alasan penarikan, dan konfirmasi **Barang Siap Dijemput** ke dalam modal alert/detail terpusat.
 - **Konfirmasi "Barang Siap Dijemput" Mitra & Bukti Serah Terima Penjemputan Admin (`20261207_stock_recall_pickup_proof.sql`, `schema.ts`, `stocks/index.ts`, `inventory.ts`, `image-compress.ts`, `mitra.tsx`, `admin.tsx`)**: Menambahkan endpoint `PATCH /stocks/recalls/:id/ready` (Mitra dapat menandai barang siap dijemput + catatan & foto opsional) serta dukungan catatan & foto bukti serah terima pada `PATCH /stocks/recalls/:id/complete` (Admin), lengkap dengan badge **Siap dijemput** di daftar penarikan Admin dan notifikasi otomatis.

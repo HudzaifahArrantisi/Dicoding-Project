@@ -168,6 +168,10 @@ Before starting, ask the user when antislop applies: during the work, or after i
 
 ### Catatan Perubahan Harian (Daily Changelog)
 
+#### 2026-12-08
+- **Perbaikan Ikon PWA `192x192` & `512x512` pada `manifest.webmanifest` untuk CI Unit Tests (`apps/web/public/icons/icon-192.png`, `apps/web/public/icons/icon-512.png`, `apps/web/public/manifest.webmanifest`)**:
+  - Membuat ulang `icon-192.png` (`192×192` PNG) dan `icon-512.png` (`512×512` PNG) dari maskot resmi `Maskot Camilan Daisuki Ceria.png` serta mengarahkan kembali `manifest.webmanifest` ke kedua berkas berukuran standar PWA tersebut, sehingga uji `manifest provides standalone launch and valid 192px/512px PNG icons` di `apps/web/tests/pwa.test.js` (yang sebelumnya gagal di GitHub Actions karena dimensi `1254×1254`) kini lulus 100%.
+
 #### 2026-12-07
 - **Perapian Banner Peringatan Penarikan Ringkas di Dashboard & Tab Pesan Mitra (`apps/web/src/routes/mitra.tsx`)**:
   - Menyederhanakan banner peringatan penarikan pada dashboard utama dan tab lainnya (mobile & desktop) menjadi 1 kartu ringkas 1–2 baris (`Stok Ditarik Admin`, pill status `Menunggu jemput` / `Siap dijemput`, ringkasan `X pcs · N produk`, dan tombol `Detail`).
