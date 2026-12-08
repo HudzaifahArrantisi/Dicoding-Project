@@ -8715,40 +8715,40 @@ function NotificationModal({
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-ink-900/50 backdrop-blur-xs animate-in fade-in duration-200" />
-        <Dialog.Content className="fixed left-1/2 top-1/2 z-50 flex max-h-[90vh] w-[calc(100%-1rem)] max-w-2xl -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-xs shadow-2xl focus:outline-none animate-in fade-in zoom-in-95 duration-200 sm:w-[calc(100%-2rem)]">
-          <div className="flex items-start justify-between gap-3 border-b border-line px-4 py-3.5 sm:px-5">
+        <Dialog.Overlay className="fixed inset-0 z-50 bg-[var(--mitra-ink)]/40 backdrop-blur-xs" />
+        <Dialog.Content className="admin-modal fixed inset-x-0 bottom-0 z-50 flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-[28px] border border-[var(--mitra-line)] bg-[var(--mitra-surface)] shadow-[var(--mitra-shadow-float)] focus:outline-none sm:inset-auto sm:left-1/2 sm:top-1/2 sm:max-h-[90vh] sm:w-[calc(100%-2rem)] sm:max-w-2xl sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-[var(--mitra-radius-modal)]">
+          <div className="flex shrink-0 items-start justify-between gap-3 border-b border-[var(--mitra-line)] bg-[var(--mitra-surface)] px-5 py-4">
             <div className="min-w-0">
-              <Dialog.Title className="font-display text-base font-bold text-ink-900 sm:text-lg">
+              <Dialog.Title className="font-display text-lg font-bold text-[var(--mitra-ink)]">
                 Notifikasi
               </Dialog.Title>
-              <Dialog.Description className="mt-0.5 text-xs text-muted sm:text-sm">
+              <Dialog.Description className="mt-0.5 text-xs text-[var(--mitra-ink-muted)] sm:text-sm">
                 {allAlerts.length > 0
                   ? `${unreadCount} belum dibaca dari ${allAlerts.length} notifikasi terbaru`
                   : 'Permohonan restock, barang diterima, dan peringatan stok kritis.'}
               </Dialog.Description>
             </div>
-            <div className="flex shrink-0 items-center gap-1.5">
+            <div className="flex shrink-0 items-center gap-2">
               {unreadCount > 0 && onReadAll ? (
-                <button
-                  type="button"
+                <MitraButton
+                  variant="secondary"
+                  size="sm"
                   disabled={isMarkingAll || marking}
                   onClick={() => onReadAll()}
-                  className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-line bg-surface px-3 text-xs font-semibold text-ink-900 transition-colors hover:bg-ink-50 disabled:opacity-50 cursor-pointer"
                   title="Tandai semua notifikasi yang belum dibaca menjadi sudah dibaca"
                 >
                   {isMarkingAll ? (
                     <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
                   ) : (
-                    <CheckCheck className="size-3.5 text-ok" aria-hidden="true" />
+                    <CheckCheck className="size-3.5 text-[var(--mitra-status-ok-fg)]" aria-hidden="true" />
                   )}
                   <span className="hidden sm:inline">Tandai semua dibaca</span>
-                </button>
+                </MitraButton>
               ) : null}
               <Dialog.Close asChild>
                 <button
                   type="button"
-                  className="grid size-11 shrink-0 place-items-center rounded-md text-muted transition-colors hover:bg-ink-100 hover:text-ink-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900 cursor-pointer"
+                  className="mitra-press grid size-11 shrink-0 place-items-center rounded-full border border-[var(--mitra-line)] bg-[var(--mitra-surface)] text-[var(--mitra-ink-muted)] transition-colors hover:bg-[var(--mitra-surface-2)] hover:text-[var(--mitra-ink)] cursor-pointer"
                   aria-label="Tutup notifikasi"
                 >
                   <X className="size-4" aria-hidden="true" />
@@ -8757,8 +8757,7 @@ function NotificationModal({
             </div>
           </div>
 
-          <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3 sm:px-4 sm:py-4">
-
+          <div className="mitra-scroll-thin min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-5">
             {query.isLoading ? <LoadingState label="Memuat notifikasi..." /> : null}
             {query.isError ? (
               <ErrorState
@@ -8774,108 +8773,110 @@ function NotificationModal({
             ) : null}
 
             {/* Daftar kartu alert */}
-            <div className="space-y-2.5">
+            <div className="space-y-3">
               {parsedAlerts.map(({ item, parsed }) => {
                 const isUnread = !item.read_at
+                const chipTone =
+                  parsed.type === 'low_stock'
+                    ? 'habis'
+                    : parsed.type === 'new_order' || parsed.type === 'receipt_missing_proof'
+                      ? 'menipis'
+                      : parsed.type === 'order_received' || parsed.type === 'receipt_proof_uploaded'
+                        ? 'aman'
+                        : 'neutral'
 
                 return (
                   <article
                     key={item.id}
-                    className={`group relative rounded-xl border p-3.5 transition-all duration-200 sm:p-4 ${isUnread
-                        ? 'border-line/90 bg-surface shadow-2xs hover:border-ink-300 hover:shadow-xs'
-                        : 'border-line/60 bg-surface/60 text-muted hover:border-line hover:bg-surface hover:shadow-2xs'
-                      }`}
+                    className={`rounded-[20px] border p-4 transition-colors ${
+                      isUnread
+                        ? 'border-[var(--mitra-line)] bg-[var(--mitra-surface)] shadow-[var(--mitra-shadow-card)]'
+                        : 'border-[var(--mitra-line)]/70 bg-[var(--mitra-surface)]/80'
+                    }`}
                   >
-                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                      {/* Bagian Kiri: Ikon Visual + Teks Notifikasi */}
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                      {/* Bagian Kiri: Ikon Bulat brand-soft + Teks Notifikasi */}
                       <div className="flex min-w-0 flex-1 items-start gap-3">
-                        <div className="mt-0.5 shrink-0">
+                        <span
+                          className="mt-0.5 grid size-10 shrink-0 place-items-center rounded-full bg-[var(--mitra-brand-soft)] text-[var(--mitra-brand)]"
+                          aria-hidden="true"
+                        >
                           {parsed.type === 'new_order' ? (
-                            <span className="grid size-9 place-items-center rounded-lg border border-amber-200/80 bg-amber-50 text-amber-600 shadow-2xs">
-                              <Clock className="size-4" aria-hidden="true" />
-                            </span>
+                            <Clock className="size-4" />
                           ) : parsed.type === 'receipt_missing_proof' ? (
-                            <span className="grid size-9 place-items-center rounded-lg border border-warn/30 bg-warn-bg text-warn-fg">
-                              <AlertTriangle className="size-4" aria-hidden="true" />
-                            </span>
+                            <AlertTriangle className="size-4" />
                           ) : parsed.type === 'order_received' || parsed.type === 'receipt_proof_uploaded' ? (
-                            <span className="grid size-9 place-items-center rounded-lg border border-emerald-200/80 bg-emerald-50 text-emerald-600 shadow-2xs">
-                              <CheckCircle2 className="size-4" aria-hidden="true" />
-                            </span>
+                            <CheckCircle2 className="size-4" />
                           ) : parsed.type === 'low_stock' ? (
-                            <span className="grid size-9 place-items-center rounded-lg border border-rose-200/80 bg-rose-50 text-rose-600 shadow-2xs">
-                              <AlertOctagon className="size-4" aria-hidden="true" />
-                            </span>
+                            <AlertOctagon className="size-4" />
                           ) : (
-                            <span className="grid size-9 place-items-center rounded-lg border border-line bg-ink-50 text-ink-600 shadow-2xs">
-                              <Bell className="size-4" aria-hidden="true" />
-                            </span>
+                            <Bell className="size-4" />
                           )}
-                        </div>
+                        </span>
 
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <h3 className="text-sm font-bold leading-snug text-ink-900 transition-colors group-hover:text-ink-950">
+                            <h3 className="break-words [overflow-wrap:anywhere] text-sm font-semibold leading-snug text-[var(--mitra-ink)]">
                               {parsed.title}
                             </h3>
 
-                            <span
-                              className={`rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${parsed.typeBadgeColor}`}
-                            >
+                            <MitraStatusChip tone={chipTone} className="uppercase">
                               {parsed.typeLabel}
-                            </span>
+                            </MitraStatusChip>
 
                             {isUnread ? (
-                              <span className="inline-flex items-center gap-1 rounded-full bg-ume/10 px-2 py-0.5 text-[10px] font-bold text-ume">
-                                <span className="size-1.5 animate-pulse rounded-full bg-ume" />
+                              <span className="inline-flex items-center gap-1 rounded-full bg-[var(--mitra-brand-soft)] px-2 py-0.5 text-[10px] font-bold text-[var(--mitra-brand-deep)]">
+                                <span className="size-1.5 rounded-full bg-[var(--mitra-brand)]" />
                                 Baru
                               </span>
                             ) : null}
                           </div>
 
-                          <p className="mt-1 text-xs font-normal leading-relaxed text-ink-700">
+                          <p className="mt-1 break-words [overflow-wrap:anywhere] text-xs font-normal leading-relaxed text-[var(--mitra-ink-muted)]">
                             {parsed.body}
                           </p>
 
-                          <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+                          <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs">
                             {parsed.partnerName ? (
-                              <span className="inline-flex items-center gap-1 rounded-md border border-line/70 bg-paper px-2.5 py-0.5 text-[11px] font-semibold text-ink-800">
-                                <Store className="size-3 text-muted" aria-hidden="true" />
-                                <span>Cabang: {parsed.partnerName}</span>
+                              <span className="inline-flex max-w-full items-center gap-1 rounded-full bg-[var(--mitra-surface-2)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--mitra-ink-muted)]">
+                                <Store className="size-3 shrink-0" aria-hidden="true" />
+                                <span className="truncate">Cabang: {parsed.partnerName}</span>
                               </span>
                             ) : null}
 
-                            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-muted">
-                              <Clock className="size-3 text-muted" aria-hidden="true" />
+                            <span className="inline-flex items-center gap-1 text-xs font-normal text-[var(--mitra-ink-muted)]">
+                              <Clock className="size-3 shrink-0" aria-hidden="true" />
                               <span>{formatDetailedDateTime(item.created_at)}</span>
                             </span>
                           </div>
                         </div>
                       </div>
 
-                      {/* Bagian Kanan: Tombol Aksi */}
-                      <div className="flex w-full shrink-0 items-center justify-between gap-2 self-start border-t border-line/60 pt-2.5 sm:w-auto sm:self-center sm:justify-end sm:border-t-0 sm:pt-0">
+                      {/* Bagian Kanan / Bawah (Mobile): Status Dibaca & Tombol Aksi Secondary 44px */}
+                      <div className="flex w-full shrink-0 flex-col gap-2 border-t border-[var(--mitra-line)] pt-3 sm:w-auto sm:items-end sm:border-t-0 sm:pt-0">
                         {isUnread ? (
-                          <button
-                            type="button"
+                          <MitraButton
+                            variant="secondary"
+                            size="md"
                             disabled={marking}
                             onClick={() => onRead(item.id)}
-                            className="inline-flex min-h-11 items-center gap-1 rounded-md border border-line/80 bg-surface px-2.5 text-xs font-semibold text-muted transition-colors hover:bg-paper hover:text-ink-900 disabled:opacity-40 cursor-pointer"
                             title="Tandai sudah dibaca"
+                            className="w-full sm:w-auto text-xs"
                           >
-                            <Check className="size-3.5 text-ok" aria-hidden="true" />
+                            <Check className="size-3.5 text-[var(--mitra-status-ok-fg)]" aria-hidden="true" />
                             <span>Tandai dibaca</span>
-                          </button>
+                          </MitraButton>
                         ) : (
-                          <span className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-muted">
-                            <Check className="size-3 text-ok/70" aria-hidden="true" />
+                          <span className="inline-flex items-center gap-1 text-xs font-medium text-[var(--mitra-ink-muted)]">
+                            <Check className="size-3.5 text-[var(--mitra-status-ok-fg)]" aria-hidden="true" />
                             <span>Sudah dibaca</span>
                           </span>
                         )}
 
                         {parsed.type === 'new_order' ? (
-                          <button
-                            type="button"
+                          <MitraButton
+                            variant="secondary"
+                            size="md"
                             onClick={() => {
                               const targetCategory: OrderCategoryTab =
                                 parsed.matchedOrder?.status === 'dalam_pengiriman'
@@ -8893,36 +8894,38 @@ function NotificationModal({
                                 onViewOrderDetail(parsed.relatedOrderId ?? '', targetCategory),
                               )
                             }}
-                            className="inline-flex min-h-11 items-center gap-1.5 rounded-md bg-ink-900 px-3.5 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-ink-700 focus-visible:outline-2 focus-visible:outline-ink-700 cursor-pointer"
+                            className="w-full sm:w-auto text-xs"
                           >
-                            <ClipboardCheck className="size-3.5 text-emerald-400" aria-hidden="true" />
+                            <ClipboardCheck className="size-3.5" aria-hidden="true" />
                             <span>Detail Pesan</span>
-                            <ChevronRight className="size-3.5 opacity-60" aria-hidden="true" />
-                          </button>
+                            <ChevronRight className="size-3.5 text-[var(--mitra-ink-muted)]" aria-hidden="true" />
+                          </MitraButton>
                         ) : parsed.type === 'order_received' || parsed.type === 'receipt_missing_proof' || parsed.type === 'receipt_proof_uploaded' ? (
-                          <button
-                            type="button"
+                          <MitraButton
+                            variant="secondary"
+                            size="md"
                             onClick={() =>
                               closeThen(() => onViewOrderDetail(parsed.relatedOrderId ?? '', 'selesai'))
                             }
-                            className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-line bg-paper px-3 text-xs font-semibold text-ink-900 transition-colors hover:bg-ink-100 cursor-pointer"
+                            className="w-full sm:w-auto text-xs"
                           >
-                            <ClipboardCheck className="size-3.5 text-muted" aria-hidden="true" />
+                            <ClipboardCheck className="size-3.5" aria-hidden="true" />
                             <span>{parsed.type === 'receipt_missing_proof' ? 'Minta Bukti' : 'Detail Pesan'}</span>
-                            <ChevronRight className="size-3.5 opacity-60" aria-hidden="true" />
-                          </button>
+                            <ChevronRight className="size-3.5 text-[var(--mitra-ink-muted)]" aria-hidden="true" />
+                          </MitraButton>
                         ) : parsed.type === 'low_stock' ? (
-                          <button
-                            type="button"
+                          <MitraButton
+                            variant="secondary"
+                            size="md"
                             onClick={() =>
                               closeThen(() => onNavigateToStock(parsed.partnerName || undefined))
                             }
-                            className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-line bg-paper px-3 text-xs font-semibold text-ink-900 transition-colors hover:bg-ink-100 cursor-pointer"
+                            className="w-full sm:w-auto text-xs"
                           >
-                            <Boxes className="size-3.5 text-muted" aria-hidden="true" />
+                            <Boxes className="size-3.5" aria-hidden="true" />
                             <span>Periksa Stok</span>
-                            <ChevronRight className="size-3.5 opacity-60" aria-hidden="true" />
-                          </button>
+                            <ChevronRight className="size-3.5 text-[var(--mitra-ink-muted)]" aria-hidden="true" />
+                          </MitraButton>
                         ) : null}
                       </div>
                     </div>

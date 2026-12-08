@@ -597,7 +597,7 @@ export function AdminChatRoom({
               if (isMobile) setSidebarOpen(false)
               onNewSession()
             }}
-            className="flex min-h-11 w-full items-center gap-2.5 rounded-xl bg-paper px-3 py-2 text-sm font-semibold text-ink-950 transition-colors hover:bg-ink-100 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900 lg:min-h-10 lg:bg-ink-900 lg:justify-center lg:text-xs lg:text-white lg:hover:bg-ink-800"
+            className="mitra-press flex min-h-11 w-full items-center justify-center gap-2 rounded-full border border-[var(--mitra-line)] bg-[var(--mitra-surface)] px-4 py-2 text-xs font-semibold text-[var(--mitra-ink)] transition-colors hover:border-[var(--mitra-brand-soft)] hover:bg-[var(--mitra-surface-2)] cursor-pointer"
           >
             <Plus className="size-4 shrink-0" />
             <span>Buat chat baru</span>
@@ -605,24 +605,24 @@ export function AdminChatRoom({
         </div>
 
         {/* Label Seksi */}
-        <div className="px-4 pt-1 pb-1.5 text-[11px] font-semibold text-muted">
+        <div className="mitra-eyebrow px-4 pt-1 pb-1.5 !text-[11px]">
           Percakapan ({visibleSessions.length})
         </div>
 
         {/* Daftar Sesi (1 Baris Bersih Tanpa Kartu Bertumpuk) */}
         <nav
           aria-label="Daftar sesi chat admin"
-          className="min-h-0 flex-1 space-y-0.5 overflow-y-auto px-2 pb-4"
+          className="mitra-scroll-thin min-h-0 flex-1 space-y-0.5 overflow-y-auto px-2 pb-4"
         >
           {sessionActionError ? (
-            <div className="mx-2 mb-2 rounded-lg bg-red-50 p-2 text-xs font-medium text-crit-fg">
+            <div className="mx-2 mb-2 rounded-[14px] bg-[var(--mitra-brand-soft)] p-2.5 text-xs font-medium text-[var(--mitra-brand-deep)]">
               {sessionActionError}
             </div>
           ) : null}
 
           {visibleSessions.length === 0 ? (
-            <div className="px-3 py-8 text-center text-xs text-muted">
-              <Inbox className="mx-auto mb-2 size-7 text-ink-300" />
+            <div className="px-3 py-8 text-center text-xs text-[var(--mitra-ink-muted)]">
+              <Inbox className="mx-auto mb-2 size-7 text-[var(--mitra-ink-muted)]/50" />
               <p>{q ? 'Tidak ada percakapan cocok.' : 'Belum ada sesi percakapan.'}</p>
             </div>
           ) : null}
@@ -632,8 +632,10 @@ export function AdminChatRoom({
             return (
               <div
                 key={item.session_id}
-                className={`group relative flex items-center gap-1 rounded-xl px-1 transition-colors ${
-                  isCurrent ? 'bg-ink-900/6' : 'hover:bg-paper lg:hover:bg-ink-100/60'
+                className={`group relative flex items-center gap-1 rounded-[14px] px-1 transition-colors ${
+                  isCurrent
+                    ? 'border border-[var(--mitra-line)] bg-[var(--mitra-surface)]'
+                    : 'border border-transparent hover:bg-[var(--mitra-surface)]/80'
                 }`}
               >
                 <button
@@ -643,17 +645,21 @@ export function AdminChatRoom({
                     onSelectSession(item.session_id)
                   }}
                   aria-current={isCurrent ? 'page' : undefined}
-                  className="flex min-h-11 min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2 py-2 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900"
+                  className="flex min-h-11 min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2 py-2 text-left cursor-pointer"
                 >
                   <span
                     className={`size-1.5 shrink-0 rounded-full ${
-                      item.is_closed ? 'bg-zinc-400' : 'bg-emerald-500'
+                      item.is_closed
+                        ? 'bg-[var(--mitra-ink-muted)]/50'
+                        : 'bg-[var(--mitra-status-ok-dot)]'
                     }`}
                     aria-hidden="true"
                   />
                   <span
                     className={`block min-w-0 flex-1 truncate text-sm lg:text-xs ${
-                      isCurrent ? 'font-semibold text-ink-950' : 'font-normal text-ink-800'
+                      isCurrent
+                        ? 'font-bold text-[var(--mitra-ink)]'
+                        : 'font-medium text-[var(--mitra-ink-muted)] group-hover:text-[var(--mitra-ink)]'
                     }`}
                   >
                     {item.title || 'Percakapan Analitik'}
@@ -679,7 +685,7 @@ export function AdminChatRoom({
                           ? 'Buka kembali sesi'
                           : 'Tutup sesi'
                     }
-                    className="grid min-h-11 min-w-11 place-items-center rounded-lg text-[11px] font-semibold text-ink-600 hover:bg-ink-200/70 hover:text-ink-950 disabled:opacity-30 focus-visible:outline-2 focus-visible:outline-ink-900"
+                    className="grid min-h-11 min-w-11 place-items-center rounded-lg text-[11px] font-semibold text-[var(--mitra-ink-muted)] hover:bg-[var(--mitra-surface-2)] hover:text-[var(--mitra-ink)] disabled:opacity-30 cursor-pointer"
                   >
                     {togglingSessionId === item.session_id ? (
                       <Loader2 className="size-3.5 animate-spin" />
@@ -697,7 +703,7 @@ export function AdminChatRoom({
                     }}
                     disabled={deleting || busy || ending || Boolean(togglingSessionId)}
                     title="Hapus sesi ini"
-                    className="grid min-h-11 min-w-11 place-items-center rounded-lg text-ink-400 hover:bg-red-50 hover:text-crit-fg disabled:opacity-30 focus-visible:outline-2 focus-visible:outline-ink-900"
+                    className="grid min-h-11 min-w-11 place-items-center rounded-lg text-[var(--mitra-ink-muted)] hover:bg-[var(--mitra-brand-soft)] hover:text-[var(--mitra-brand-deep)] disabled:opacity-30 cursor-pointer"
                   >
                     <Trash2 className="size-3.5" />
                   </button>
@@ -707,16 +713,16 @@ export function AdminChatRoom({
           })}
         </nav>
 
-        {/* Footer Akun Drawer ala Gambar 2 */}
-        <div className="flex items-center justify-between gap-2 border-t border-line px-3.5 py-3">
+        {/* Footer Akun Drawer */}
+        <div className="flex items-center justify-between gap-2 border-t border-[var(--mitra-line)] px-3.5 py-3">
           <div className="flex min-w-0 items-center gap-2.5">
-            <span className="grid size-8 shrink-0 place-items-center rounded-full bg-ink-900 text-xs font-bold text-white">
+            <span className="grid size-8 shrink-0 place-items-center rounded-full bg-[var(--mitra-ink)] font-display text-xs font-bold text-white">
               A
             </span>
             <div className="min-w-0">
-              <p className="truncate text-xs font-semibold text-ink-950">Admin Pusat</p>
+              <p className="truncate text-xs font-semibold text-[var(--mitra-ink)]">Admin Pusat</p>
               {remainingPct !== null ? (
-                <p className="text-[11px] tabular-nums text-muted">Sisa kuota {remainingPct}%</p>
+                <p className="text-[11px] tabular-nums text-[var(--mitra-ink-muted)]">Sisa kuota {remainingPct}%</p>
               ) : null}
             </div>
           </div>
@@ -728,13 +734,13 @@ export function AdminChatRoom({
   return (
     <section
       aria-label="Ruang Chat AI Admin Daisuki Pusat"
-      className="flex min-h-0 w-full flex-1 overflow-hidden bg-surface"
+      className="flex min-h-0 w-full flex-1 overflow-hidden bg-[var(--mitra-bg-app)]"
     >
       {/* Mobile Drawer Backdrop with Smooth Fade */}
       <div
         aria-hidden="true"
         onClick={() => setSidebarOpen(false)}
-        className={`fixed inset-0 z-40 bg-ink-950/40 backdrop-blur-xs transition-opacity duration-300 lg:hidden ${
+        className={`fixed inset-0 z-40 bg-[var(--mitra-ink)]/40 backdrop-blur-xs transition-opacity duration-300 lg:hidden ${
           sidebarOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
         }`}
       />
@@ -745,7 +751,7 @@ export function AdminChatRoom({
         aria-label="Riwayat Chat Admin Mobile"
         aria-hidden={!sidebarOpen}
         inert={!sidebarOpen}
-        className={`fixed inset-y-0 left-0 z-50 flex w-[min(86vw,320px)] flex-col border-r border-line bg-surface pb-[env(safe-area-inset-bottom)] shadow-2xl transition-transform duration-300 ease-out lg:hidden ${
+        className={`fixed inset-y-0 left-0 z-50 flex w-[min(86vw,320px)] flex-col border-r border-[var(--mitra-line)] bg-[var(--mitra-surface-2)] pb-[env(safe-area-inset-bottom)] shadow-[var(--mitra-shadow-float)] transition-transform duration-300 ease-out lg:hidden ${
           sidebarOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
@@ -758,7 +764,7 @@ export function AdminChatRoom({
         aria-label="Riwayat Chat Admin Desktop"
         aria-hidden={!desktopSidebarOpen}
         inert={!desktopSidebarOpen}
-        className={`hidden lg:flex flex-col shrink-0 border-r border-line bg-paper transition-[width,opacity] duration-300 ease-in-out overflow-hidden ${
+        className={`hidden lg:flex flex-col shrink-0 border-r border-[var(--mitra-line)] bg-[var(--mitra-surface-2)]/70 transition-[width,opacity] duration-300 ease-in-out overflow-hidden ${
           desktopSidebarOpen ? 'w-72 opacity-100' : 'w-0 opacity-0 border-r-0 pointer-events-none'
         }`}
       >
@@ -768,15 +774,15 @@ export function AdminChatRoom({
       </aside>
 
       {/* Main Admin Conversation Feed */}
-      <div className="flex min-w-0 flex-1 flex-col bg-surface">
+      <div className="flex min-w-0 flex-1 flex-col bg-[var(--mitra-bg-app)]">
         {/* Header Ruang Chat */}
-        <header className="flex min-h-14 items-center justify-between gap-2 border-b border-line/50 px-3 py-2 sm:px-6">
+        <header className="flex min-h-14 items-center justify-between gap-2 border-b border-[var(--mitra-line)] bg-[var(--mitra-surface)] px-3 py-2 sm:px-6">
           <div className="flex min-w-0 items-center gap-2.5">
             <button
               type="button"
               onClick={() => setSidebarOpen(true)}
               aria-label="Buka riwayat chat"
-              className="grid size-11 shrink-0 place-items-center rounded-lg text-ink-700 hover:bg-paper focus-visible:outline-2 focus-visible:outline-ink-900 lg:hidden"
+              className="grid size-11 shrink-0 place-items-center rounded-full text-[var(--mitra-ink)] hover:bg-[var(--mitra-surface-2)] cursor-pointer lg:hidden"
             >
               <Menu className="size-5" />
             </button>
@@ -785,17 +791,17 @@ export function AdminChatRoom({
                 type="button"
                 onClick={() => setDesktopSidebarOpen(true)}
                 aria-label="Buka riwayat chat"
-                className="hidden size-10 shrink-0 place-items-center rounded-lg text-ink-700 hover:bg-paper lg:grid"
+                className="hidden size-10 shrink-0 place-items-center rounded-full text-[var(--mitra-ink-muted)] hover:bg-[var(--mitra-surface-2)] hover:text-[var(--mitra-ink)] cursor-pointer lg:grid"
               >
                 <PanelLeftOpen className="size-4" />
               </button>
             ) : null}
 
             <div className="hidden min-w-0 sm:block">
-              <h1 className="truncate font-display text-sm font-bold text-ink-950 sm:text-base">
+              <h1 className="truncate font-display text-sm font-bold text-[var(--mitra-ink)] sm:text-base">
                 Pusat Analisis Admin
               </h1>
-              <p className="truncate text-[11px] text-muted">
+              <p className="truncate text-[11px] text-[var(--mitra-ink-muted)]">
                 {closed ? 'Sesi diarsipkan' : 'Gudang pusat dan seluruh cabang'}
               </p>
             </div>
@@ -808,7 +814,7 @@ export function AdminChatRoom({
                 type="button"
                 onClick={() => active && void toggleSession(active)}
                 disabled={busy || Boolean(togglingSessionId)}
-                className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold text-ink-800 hover:bg-paper transition-colors focus-visible:outline-2 focus-visible:outline-ink-900"
+                className="mitra-press inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-[var(--mitra-line)] bg-[var(--mitra-surface)] px-3.5 text-xs font-semibold text-[var(--mitra-ink)] hover:bg-[var(--mitra-surface-2)] transition-colors cursor-pointer"
               >
                 <RefreshCw className="size-3.5" />
                 <span className="whitespace-nowrap">Buka</span>
@@ -818,7 +824,7 @@ export function AdminChatRoom({
                 type="button"
                 onClick={() => void closeSession()}
                 disabled={busy || ending || closed || messages.length === 0}
-                className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold text-ink-700 hover:bg-paper hover:text-ink-950 disabled:opacity-40 transition-colors focus-visible:outline-2 focus-visible:outline-ink-900"
+                className="mitra-press inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-[var(--mitra-line)] bg-[var(--mitra-surface)] px-3.5 text-xs font-semibold text-[var(--mitra-ink-muted)] hover:bg-[var(--mitra-surface-2)] hover:text-[var(--mitra-ink)] disabled:opacity-40 transition-colors cursor-pointer"
               >
                 {ending ? (
                   <>
@@ -827,7 +833,7 @@ export function AdminChatRoom({
                   </>
                 ) : (
                   <>
-                    <CheckCircle2 className="size-3.5 text-ink-500" />
+                    <CheckCircle2 className="size-3.5" />
                     <span className="hidden whitespace-nowrap sm:inline">Selesaikan Sesi</span>
                     <span className="whitespace-nowrap sm:hidden">Selesai</span>
                   </>
@@ -837,7 +843,7 @@ export function AdminChatRoom({
           </div>
         </header>
 
-        {/* Status Kuota Chat Akun & Cooldown 5 Jam (Di Bawah Tombol Selesaikan Sesi) */}
+        {/* Status Kuota Chat Akun & Cooldown 5 Jam */}
         <ChatQuotaBar
           quota={quota}
           accountLabel="Akun Admin"
@@ -847,41 +853,45 @@ export function AdminChatRoom({
         {/* Feed Percakapan */}
         <div
           ref={feedRef}
-          className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto"
+          className="mitra-scroll-thin min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto"
           aria-live="polite"
         >
           <div className="mx-auto min-h-full w-full max-w-4xl space-y-5 px-3 py-5 sm:px-6 sm:py-7">
           {loading ? (
-            <div className="flex h-full items-center justify-center py-16 text-center text-xs text-muted">
-              <Loader2 className="mr-2 size-4 animate-spin text-ink-700" />
+            <div className="flex h-full items-center justify-center py-16 text-center text-xs text-[var(--mitra-ink-muted)]">
+              <Loader2 className="mr-2 size-4 animate-spin text-[var(--mitra-brand)]" />
               <span>Tunggu Sebentar...</span>
             </div>
           ) : null}
 
-          {/* State Sesi Kosong Admin: Terpusat & Lega di Mobile maupun Desktop */}
+          {/* State Sesi Kosong Admin */}
           {!loading && displayMessages.length === 0 && !closed ? (
             <div className="mx-auto flex min-h-[46dvh] max-w-2xl flex-col items-center justify-center py-6 text-center sm:min-h-[52vh] sm:py-12">
-              <div className="mb-6 flex flex-col items-center">
+              <div className="mb-7 flex flex-col items-center">
                 <img
                   src="/icons/Maskot%20Camilan%20Daisuki%20Ceria.png"
                   alt="Daisuki AI"
-                  className="mb-3 size-16 object-contain drop-shadow-[0_8px_16px_rgba(27,27,47,0.08)] sm:size-20"
+                  className="mb-3 size-16 object-contain sm:size-20"
                 />
-                <h2 className="font-display text-2xl font-bold tracking-tight text-ink-950 sm:text-3xl">
+                <h2 className="font-display text-2xl font-bold tracking-tight text-[var(--mitra-ink)] sm:text-3xl">
                   {getTimeGreeting()}, Admin
                 </h2>
               </div>
 
-              <div className="flex flex-wrap justify-center gap-2">
+              <div className="grid w-full grid-cols-1 gap-2.5 sm:grid-cols-2">
                 {ADMIN_SUGGESTIONS.map((item) => (
                   <button
                     key={item.title}
                     type="button"
-                    title={item.desc}
                     onClick={() => void send(item.prompt)}
-                    className="min-h-11 rounded-full border border-line bg-paper px-4 py-2 text-xs font-medium text-ink-800 transition-colors hover:border-ink-300 hover:bg-ink-100 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900 sm:text-sm"
+                    className="mitra-lift mitra-press flex min-h-16 flex-col items-start justify-center rounded-[20px] border border-[var(--mitra-line)] bg-[var(--mitra-surface)] px-4 py-3.5 text-left shadow-[var(--mitra-shadow-card)] hover:border-[var(--mitra-brand-soft)] cursor-pointer"
                   >
-                    {item.title}
+                    <span className="font-display text-sm font-semibold text-[var(--mitra-ink)]">
+                      {item.title}
+                    </span>
+                    <span className="mt-0.5 line-clamp-2 text-xs text-[var(--mitra-ink-muted)]">
+                      {item.desc}
+                    </span>
                   </button>
                 ))}
               </div>
@@ -894,21 +904,21 @@ export function AdminChatRoom({
             return (
               <div
                 key={item.id}
-                className={`flex w-full min-w-0 max-w-3xl gap-2 ${
+                className={`flex w-full min-w-0 max-w-3xl gap-2.5 ${
                   isUser ? 'ml-auto justify-end' : 'mr-auto justify-start'
                 }`}
               >
                 {!isUser ? (
-                  <div className="mt-0.5 size-7 shrink-0 overflow-hidden rounded-full border border-line bg-white p-0.5">
+                  <div className="mt-0.5 size-8 shrink-0 overflow-hidden rounded-full border border-[var(--mitra-line)] bg-[var(--mitra-surface)] p-1">
                     <img src="/icons/Maskot%20Camilan%20Daisuki%20Ceria.png" alt="" className="size-full object-contain" />
                   </div>
                 ) : null}
 
                 <div
-                  className={`relative min-w-0 max-w-[calc(100%-2.5rem)] break-words rounded-2xl px-3 py-2.5 text-sm leading-relaxed transition-all sm:max-w-[88%] sm:px-4 sm:py-3 ${
+                  className={`relative min-w-0 max-w-[calc(100%-2.75rem)] break-words rounded-[20px] px-4 py-3 text-sm leading-relaxed sm:max-w-[85%] ${
                     isUser
-                      ? 'rounded-tr-xs bg-ink-900 text-white shadow-xs'
-                      : 'rounded-tl-xs border border-line bg-surface text-ink-900'
+                      ? 'rounded-tr-xs bg-[var(--mitra-brand)] text-white'
+                      : 'rounded-tl-xs border border-[var(--mitra-line)] bg-[var(--mitra-surface)] text-[var(--mitra-ink)] shadow-[var(--mitra-shadow-card)]'
                   }`}
                 >
                   {isUser ? (
@@ -920,7 +930,7 @@ export function AdminChatRoom({
                   {item.time ? (
                     <div
                       className={`mt-1.5 text-right text-[11px] tabular-nums ${
-                        isUser ? 'text-white/60' : 'text-muted'
+                        isUser ? 'text-white/75' : 'text-[var(--mitra-ink-muted)]'
                       }`}
                     >
                       {item.time}
@@ -934,11 +944,11 @@ export function AdminChatRoom({
           {/* Loading Indicator Asisten */}
           {busy ? (
             <div className="flex max-w-3xl items-center gap-2.5">
-              <div className="size-7 shrink-0 overflow-hidden rounded-full border border-line bg-white p-0.5">
+              <div className="size-8 shrink-0 overflow-hidden rounded-full border border-[var(--mitra-line)] bg-[var(--mitra-surface)] p-1">
                 <img src="/icons/Maskot%20Camilan%20Daisuki%20Ceria.png" alt="" className="size-full object-contain" />
               </div>
-              <div className="flex items-center gap-2 rounded-xl border border-line bg-surface/60 px-3.5 py-2 text-xs text-muted">
-                <Loader2 className="size-3.5 animate-spin text-ink-700" />
+              <div className="flex items-center gap-2 rounded-[16px] border border-[var(--mitra-line)] bg-[var(--mitra-surface)] px-3.5 py-2.5 text-xs text-[var(--mitra-ink-muted)]">
+                <Loader2 className="size-3.5 animate-spin text-[var(--mitra-brand)]" />
                 <span>{inflight?.statusText || 'Menganalisis data jaringan & menyusun jawaban...'}</span>
               </div>
             </div>
@@ -946,14 +956,14 @@ export function AdminChatRoom({
 
           {/* Summary Box Jika Sesi Selesai */}
           {closed && summary ? (
-            <div className="mx-auto my-4 max-w-2xl overflow-hidden rounded-xl border border-line bg-surface/80 p-4 shadow-xs">
-              <div className="flex items-center gap-2 border-b border-line pb-2">
-                <CheckCircle2 className="size-4 text-emerald-600" />
-                <h4 className="font-display text-xs font-bold text-ink-950">
+            <div className="mx-auto my-4 max-w-2xl overflow-hidden rounded-[20px] border border-[var(--mitra-line)] bg-[var(--mitra-surface)] p-4 shadow-[var(--mitra-shadow-card)]">
+              <div className="flex items-center gap-2 border-b border-[var(--mitra-line)] pb-2">
+                <CheckCircle2 className="size-4 text-[var(--mitra-status-ok-fg)]" />
+                <h4 className="font-display text-xs font-bold text-[var(--mitra-ink)]">
                   Ringkasan Kesimpulan Sesi Admin
                 </h4>
               </div>
-              <p className="mt-2 text-xs leading-relaxed text-ink-700 whitespace-pre-wrap">
+              <p className="mt-2 whitespace-pre-wrap text-xs leading-relaxed text-[var(--mitra-ink-muted)]">
                 {summary}
               </p>
             </div>
@@ -962,20 +972,20 @@ export function AdminChatRoom({
         </div>
 
         {/* Footer Input Area */}
-        <footer className="bg-surface px-3 pb-3 pt-1 sm:px-6 sm:pb-5">
+        <footer className="bg-[var(--mitra-bg-app)] px-3 pb-3 pt-1 sm:px-6 sm:pb-5">
           {error ? (
-            <p role="alert" className="mb-2 text-center text-xs font-medium text-crit-fg">
+            <p role="alert" className="mb-2 text-center text-xs font-medium text-[var(--mitra-brand-deep)]">
               {error}
             </p>
           ) : null}
 
           {closed ? (
-            <div className="mx-auto flex max-w-3xl flex-col gap-2 rounded-2xl border border-line/70 bg-surface/75 p-3 text-xs text-muted shadow-xs backdrop-blur-md sm:flex-row sm:items-center sm:justify-between sm:px-4">
-              <span className="text-ink-700">Sesi ini telah diakhiri. Buka kembali sesi atau buat chat baru.</span>
+            <div className="mx-auto flex max-w-3xl flex-col gap-2 rounded-[20px] border border-[var(--mitra-line)] bg-[var(--mitra-surface)] p-3.5 text-xs text-[var(--mitra-ink-muted)] shadow-[var(--mitra-shadow-card)] sm:flex-row sm:items-center sm:justify-between sm:px-4">
+              <span className="text-[var(--mitra-ink)]">Sesi ini telah diakhiri. Buka kembali sesi atau buat chat baru.</span>
               <button
                 type="button"
                 onClick={() => active && void toggleSession(active)}
-                className="inline-flex min-h-11 items-center justify-center rounded-xl border border-line bg-surface/90 px-3.5 py-1.5 font-bold text-ink-900 shadow-2xs transition-all hover:bg-ink-50 active:scale-95 sm:self-auto"
+                className="mitra-press inline-flex min-h-11 items-center justify-center rounded-full border border-[var(--mitra-line)] bg-[var(--mitra-surface)] px-4 py-1.5 font-semibold text-[var(--mitra-ink)] transition-colors hover:bg-[var(--mitra-surface-2)] cursor-pointer sm:self-auto"
               >
                 Buka Kembali Sesi Ini
               </button>
@@ -986,7 +996,7 @@ export function AdminChatRoom({
                 e.preventDefault()
                 void send()
               }}
-              className="mx-auto flex max-w-3xl min-w-0 flex-col rounded-2xl border border-line bg-surface p-2.5 shadow-sm transition-colors focus-within:border-ink-900 focus-within:ring-2 focus-within:ring-ink-900/10 sm:rounded-xl sm:p-2.5"
+              className="mx-auto flex max-w-3xl min-w-0 flex-col rounded-[24px] border border-[var(--mitra-line)] bg-[var(--mitra-surface)] p-2.5 shadow-[var(--mitra-shadow-card)] transition-colors focus-within:border-[var(--mitra-brand)]"
             >
               <label htmlFor="admin-chat-draft" className="sr-only">
                 Tulis pertanyaan analitik untuk Asisten Admin
@@ -1010,18 +1020,18 @@ export function AdminChatRoom({
                     : 'Apa yang bisa saya bantu hari ini?'
                 }
                 disabled={busy || Boolean(togglingSessionId) || quotaExhausted}
-                className="max-h-36 min-h-11 w-full resize-none bg-transparent px-2 py-1.5 text-base leading-relaxed text-ink-950 placeholder:text-ink-400 focus:outline-hidden disabled:cursor-not-allowed disabled:opacity-60 sm:px-2.5 sm:text-sm"
+                className="max-h-36 min-h-11 w-full resize-none bg-transparent px-3 py-2 text-base leading-relaxed text-[var(--mitra-ink)] placeholder:text-[var(--mitra-ink-muted)] focus:outline-hidden disabled:cursor-not-allowed disabled:opacity-60 sm:text-sm"
               />
 
-              <div className="mt-1 flex items-center justify-between gap-2 px-0.5 select-none">
-                <div className="flex min-w-0 flex-1 items-center gap-1.5 sm:gap-2.5">
+              <div className="mt-1 flex items-center justify-between gap-2 px-1 select-none">
+                <div className="mitra-model-ghost flex min-w-0 flex-1 items-center gap-1.5 sm:gap-2.5">
                   <button
                     type="button"
                     onClick={onNewSession}
                     disabled={busy || Boolean(togglingSessionId)}
                     aria-label="Buat chat baru"
                     title="Chat baru"
-                    className="grid size-11 shrink-0 place-items-center rounded-full text-ink-600 transition-colors hover:bg-paper hover:text-ink-950 active:scale-95 disabled:opacity-40 sm:hidden"
+                    className="grid size-11 shrink-0 place-items-center rounded-full text-[var(--mitra-ink-muted)] transition-colors hover:bg-[var(--mitra-surface-2)] hover:text-[var(--mitra-ink)] active:scale-95 disabled:opacity-40 cursor-pointer sm:hidden"
                   >
                     <Plus className="size-5" aria-hidden="true" />
                   </button>
@@ -1034,13 +1044,13 @@ export function AdminChatRoom({
                     onRefreshCatalog={() => void refreshModelCatalog(true)}
                     disabled={busy || Boolean(togglingSessionId)}
                   />
-                  <span className="hidden shrink-0 text-[11px] text-ink-400 md:inline">
-                    <kbd className="rounded border border-line bg-surface/80 px-1 py-0.5 font-mono text-[10px] text-ink-600 shadow-2xs">Enter ↵</kbd> kirim · <kbd className="rounded border border-line bg-surface/80 px-1 py-0.5 font-mono text-[10px] text-ink-600 shadow-2xs">Shift+Enter</kbd> baris baru
+                  <span className="hidden shrink-0 text-[11px] text-[var(--mitra-ink-muted)] md:inline">
+                    <kbd className="rounded border border-[var(--mitra-line)] bg-[var(--mitra-surface-2)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--mitra-ink)]">Enter ↵</kbd> kirim · <kbd className="rounded border border-[var(--mitra-line)] bg-[var(--mitra-surface-2)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--mitra-ink)]">Shift+Enter</kbd> baris baru
                   </span>
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
                   {draft.length > 0 ? (
-                    <span className={`text-[11px] tabular-nums transition-colors duration-150 ${draft.length > 500 ? 'font-medium text-warn-fg' : 'text-ink-400'}`}>
+                    <span className={`text-[11px] tabular-nums transition-colors duration-150 ${draft.length > 500 ? 'font-semibold text-[var(--mitra-status-warn-fg)]' : 'text-[var(--mitra-ink-muted)]'}`}>
                       {draft.length}/600
                     </span>
                   ) : null}
@@ -1048,7 +1058,7 @@ export function AdminChatRoom({
                     type="submit"
                     disabled={busy || Boolean(togglingSessionId) || quotaExhausted || !draft.trim()}
                     aria-label="Kirim pesan"
-                    className="grid size-11 shrink-0 place-items-center rounded-full bg-ink-900 text-white transition-colors hover:bg-ink-700 active:scale-95 disabled:cursor-not-allowed disabled:opacity-35 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900 sm:size-9"
+                    className="mitra-press grid size-11 shrink-0 place-items-center rounded-full bg-[var(--mitra-brand)] text-white transition-colors hover:bg-[var(--mitra-brand-deep)] disabled:cursor-not-allowed disabled:bg-[var(--mitra-surface-2)] disabled:text-[var(--mitra-ink-muted)] cursor-pointer sm:size-10"
                   >
                     {busy ? <Loader2 className="size-4 animate-spin" /> : <ArrowUp className="size-5 sm:size-4" />}
                   </button>
@@ -1070,21 +1080,21 @@ export function AdminChatRoom({
         }}
       >
         <Dialog.Portal>
-          <Dialog.Overlay className="fixed inset-0 z-50 bg-ink-950/40 backdrop-blur-xs" />
-          <Dialog.Content className="fixed left-1/2 top-1/2 z-50 w-[min(92vw,420px)] -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-line bg-surface shadow-xs p-5 shadow-2xl focus:outline-hidden">
-            <Dialog.Title className="font-display text-base font-bold text-ink-950">
+          <Dialog.Overlay className="fixed inset-0 z-50 bg-[var(--mitra-ink)]/40 backdrop-blur-xs" />
+          <Dialog.Content className="admin-modal fixed left-1/2 top-1/2 z-50 w-[min(92vw,420px)] -translate-x-1/2 -translate-y-1/2 rounded-[var(--mitra-radius-modal)] border border-[var(--mitra-line)] bg-[var(--mitra-surface)] p-6 shadow-[var(--mitra-shadow-float)] focus:outline-hidden">
+            <Dialog.Title className="font-display text-base font-bold text-[var(--mitra-ink)]">
               Hapus Sesi Chat Admin?
             </Dialog.Title>
-            <Dialog.Description className="mt-2 text-xs leading-relaxed text-ink-600">
-              Percakapan <strong className="text-ink-900">"{deleteTarget?.title || 'Percakapan Analitik'}"</strong> beserta ringkasannya akan dihapus secara permanen dari riwayat Anda.
+            <Dialog.Description className="mt-2 text-xs leading-relaxed text-[var(--mitra-ink-muted)]">
+              Percakapan <strong className="text-[var(--mitra-ink)]">"{deleteTarget?.title || 'Percakapan Analitik'}"</strong> beserta ringkasannya akan dihapus secara permanen dari riwayat Anda.
             </Dialog.Description>
-            {deleteError ? <p className="mt-2 text-xs text-crit-fg">{deleteError}</p> : null}
+            {deleteError ? <p className="mt-2 text-xs font-medium text-[var(--mitra-brand-deep)]">{deleteError}</p> : null}
             <div className="mt-5 flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setDeleteTarget(null)}
                 disabled={deleting}
-                className="min-h-[40px] rounded-lg border border-line px-3 text-xs font-semibold text-ink-700 hover:bg-paper"
+                className="mitra-press min-h-11 rounded-full border border-[var(--mitra-line)] bg-[var(--mitra-surface)] px-4 text-xs font-semibold text-[var(--mitra-ink)] hover:bg-[var(--mitra-surface-2)] cursor-pointer"
               >
                 Batal
               </button>
@@ -1092,7 +1102,7 @@ export function AdminChatRoom({
                 type="button"
                 onClick={() => void confirmDelete()}
                 disabled={deleting}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-red-600 px-3.5 text-xs font-semibold text-white hover:bg-red-700"
+                className="mitra-press inline-flex min-h-11 items-center gap-1.5 rounded-full border border-[var(--mitra-brand)]/20 bg-[var(--mitra-brand-soft)] px-4 text-xs font-semibold text-[var(--mitra-brand-deep)] hover:bg-[var(--mitra-brand)]/15 cursor-pointer"
               >
                 {deleting ? <Loader2 className="size-3.5 animate-spin" /> : <Trash2 className="size-3.5" />}
                 <span>{deleting ? 'Menghapus...' : 'Ya, Hapus'}</span>
