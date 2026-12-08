@@ -4540,34 +4540,39 @@ function PartnerManagementPanel() {
   }, [allPartners, selectedPartnerIds])
 
   return (
-    <section aria-labelledby="partner-management-title" className="dashboard-panel-enter space-y-5">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="dashboard-eyebrow">Jaringan mitra</p>
-          <h1 id="partner-management-title" className="mt-1 font-display text-2xl font-semibold text-ink-900 sm:text-3xl">Manajemen mitra</h1>
-          <p className="mt-1 text-sm text-muted">Kelola cabang dan akun masuk portal mitra.</p>
-        </div>
-        <button type="button" onClick={openCreate} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-ink-900 px-4 text-sm font-semibold text-white hover:bg-ink-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-700">
-          <Plus className="size-4" aria-hidden="true" /> Tambah mitra
-        </button>
-      </div>
+    <section aria-labelledby="partner-management-title" className="space-y-5">
+      <MitraSectionHeader
+        eyebrow="JARINGAN MITRA"
+        title="Manajemen mitra"
+        titleId="partner-management-title"
+        subtitle="Kelola cabang dan akun masuk portal mitra."
+        action={
+          <MitraButton variant="primary" size="md" onClick={openCreate}>
+            <Plus className="size-4" aria-hidden="true" />
+            <span>Tambah mitra</span>
+          </MitraButton>
+        }
+      />
 
-      {/* Filter & Pencarian */}
-      <div className="dashboard-surface flex flex-col gap-3 p-3 sm:flex-row sm:items-center sm:justify-between">
+      {/* Filter & Pencarian dalam satu kartu */}
+      <MitraCard className="flex flex-col gap-3 p-3.5 sm:flex-row sm:items-center sm:justify-between">
         <div className="relative flex-1">
-          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" aria-hidden="true" />
+          <Search
+            className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-[var(--mitra-ink-muted)]"
+            aria-hidden="true"
+          />
           <input
             type="search"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Cari nama mitra, PIC, telepon, wilayah..."
-            className="min-h-11 w-full rounded-md border border-line bg-surface pl-9 pr-10 text-sm text-ink-900 placeholder:text-muted"
+            className={`${adminInputClass} pl-10 pr-11`}
           />
           {searchQuery ? (
             <button
               type="button"
               onClick={() => setSearchQuery('')}
-              className="absolute right-1 top-1/2 grid size-10 -translate-y-1/2 place-items-center rounded-md text-muted hover:bg-ink-50 hover:text-ink-900"
+              className="absolute right-1 top-1/2 grid size-10 -translate-y-1/2 place-items-center rounded-full text-[var(--mitra-ink-muted)] hover:bg-[var(--mitra-surface-2)] hover:text-[var(--mitra-ink)] cursor-pointer"
               aria-label="Hapus pencarian"
             >
               <X className="size-3.5" aria-hidden="true" />
@@ -4579,7 +4584,7 @@ function PartnerManagementPanel() {
           <select
             value={typeFilter}
             onChange={(e) => setTypeFilter(e.target.value)}
-            className="min-h-11 w-full rounded-md border border-line bg-surface px-3 text-sm text-ink-900 sm:w-auto"
+            className={`${adminPillSelectClass} w-full sm:w-auto`}
             aria-label="Filter jenis mitra"
           >
             <option value="all">Semua Jenis ({allPartners.length})</option>
@@ -4590,7 +4595,7 @@ function PartnerManagementPanel() {
             <option value="lainnya">Lainnya</option>
           </select>
         </div>
-      </div>
+      </MitraCard>
 
       {partnersQuery.isLoading ? <LoadingState label="Memuat daftar mitra..." /> : null}
       {partnersQuery.isError ? <ErrorState message={getErrorMessage(partnersQuery.error)} onRetry={() => void partnersQuery.refetch()} /> : null}
@@ -4599,71 +4604,61 @@ function PartnerManagementPanel() {
       ) : null}
 
       {filteredPartners.length === 0 && allPartners.length > 0 ? (
-        <div className="rounded-lg border border-line bg-surface shadow-xs p-8 text-center">
-          <p className="text-sm font-medium text-ink-900">Tidak ada mitra yang cocok dengan filter</p>
-          <p className="mt-1 text-xs text-muted">Coba ubah kata kunci pencarian atau jenis usaha.</p>
-          <button
-            type="button"
+        <MitraCard className="p-8 text-center">
+          <p className="font-display text-sm font-bold text-[var(--mitra-ink)]">
+            Tidak ada mitra yang cocok dengan filter
+          </p>
+          <p className="mt-1 text-xs text-[var(--mitra-ink-muted)]">
+            Coba ubah kata kunci pencarian atau jenis usaha.
+          </p>
+          <MitraButton
+            variant="secondary"
+            size="md"
             onClick={() => {
               setSearchQuery('')
               setTypeFilter('all')
             }}
-            className="mt-3 inline-flex min-h-11 items-center justify-center rounded-md border border-line bg-surface px-3.5 text-sm font-semibold text-ink-900 hover:bg-ink-50"
+            className="mt-4"
           >
             Reset filter
-          </button>
-        </div>
+          </MitraButton>
+        </MitraCard>
       ) : null}
 
-      {/* Toolbar Pilihan Massal & Hapus Banyak Mitra */}
+      {/* Bar Pilih Semua tipis surface-2 */}
       {filteredPartners.length > 0 ? (
-        <div className="dashboard-surface flex flex-wrap items-center justify-between gap-3 p-3 sm:px-4">
-          <div className="flex items-center gap-3">
-            <label className="inline-flex cursor-pointer items-center gap-2.5 text-sm font-semibold text-ink-900 select-none">
-              <input
-                type="checkbox"
-                ref={(el) => {
-                  if (el) el.indeterminate = isSomeFilteredSelected
-                }}
-                checked={isAllFilteredSelected}
-                onChange={toggleSelectAllFiltered}
-                className="size-4.5 cursor-pointer rounded border-line text-ink-900 accent-ink-900 focus:ring-ink-700"
-              />
-              <span>
-                {isAllFilteredSelected
-                  ? `Semua ${filteredPartners.length} mitra terpilih`
-                  : selectedPartnerIds.size > 0
-                    ? `${selectedPartnerIds.size} dari ${filteredPartners.length} mitra terpilih`
-                    : `Pilih Semua (${filteredPartners.length})`}
-              </span>
-            </label>
-            {selectedPartnerIds.size > 0 ? (
-              <button
-                type="button"
-                onClick={() => setSelectedPartnerIds(new Set())}
-                className="text-xs font-semibold text-muted hover:text-ink-900 hover:underline"
-              >
-                Batalkan pilihan
-              </button>
-            ) : null}
-          </div>
-
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-full border border-[var(--mitra-line)] bg-[var(--mitra-surface-2)] px-4 py-2.5">
+          <label className="inline-flex cursor-pointer items-center gap-2.5 text-xs font-semibold text-[var(--mitra-ink)] select-none sm:text-sm">
+            <input
+              type="checkbox"
+              ref={(el) => {
+                if (el) el.indeterminate = isSomeFilteredSelected
+              }}
+              checked={isAllFilteredSelected}
+              onChange={toggleSelectAllFiltered}
+              className="admin-checkbox"
+            />
+            <span>
+              {isAllFilteredSelected
+                ? `Semua ${filteredPartners.length} mitra terpilih`
+                : selectedPartnerIds.size > 0
+                  ? `${selectedPartnerIds.size} dari ${filteredPartners.length} mitra terpilih`
+                  : `Pilih Semua (${filteredPartners.length})`}
+            </span>
+          </label>
           {selectedPartnerIds.size > 0 ? (
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setBulkDeleteDialogOpen(true)}
-                className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-md bg-crit px-3.5 text-xs font-bold text-white shadow-xs transition-colors hover:bg-crit-fg focus-visible:outline-2 focus-visible:outline-crit"
-              >
-                <Trash2 className="size-4" aria-hidden="true" />
-                <span>Nonaktifkan {selectedPartnerIds.size} Mitra Terpilih</span>
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => setSelectedPartnerIds(new Set())}
+              className="text-xs font-semibold text-[var(--mitra-brand)] hover:underline cursor-pointer"
+            >
+              Batalkan pilihan
+            </button>
           ) : null}
         </div>
       ) : null}
 
-      {/* List Mitra dengan Border terpisah & Nomor Urut */}
+      {/* List Mitra: kartu putih radius 20px */}
       <div className="space-y-2.5">
         {filteredPartners.slice(0, visiblePartners).map((partner, index) => {
           const isSelected = selectedPartnerIds.has(partner.id)
@@ -4678,118 +4673,144 @@ function PartnerManagementPanel() {
           return (
             <article
               key={partner.id}
-              className={`dashboard-surface flex flex-col justify-between gap-2.5 p-3.5 transition-all sm:flex-row sm:items-center sm:gap-4 sm:p-4.5 ${isSelected
-                  ? 'border-ink-700 bg-ink-50/50 shadow-xs ring-1 ring-ink-700'
-                  : 'hover:border-line'
-                }`}
+              className={`mitra-lift flex flex-col justify-between gap-3 rounded-[20px] border bg-[var(--mitra-surface)] p-4 shadow-[var(--mitra-shadow-card)] transition-colors sm:flex-row sm:items-center sm:gap-4 sm:px-5 ${
+                isSelected
+                  ? 'border-[var(--mitra-brand)] bg-[var(--mitra-surface-2)]/50'
+                  : 'border-[var(--mitra-line)] hover:border-[var(--mitra-brand-soft)]'
+              }`}
             >
-              {/* Sisi Kiri: Checkbox, Nomor Urut, Ikon & Rincian Ringkas */}
-              <div className="flex min-w-0 flex-1 items-start gap-2.5 sm:gap-3">
-                {/* Checkbox Pilihan */}
-                <div className="flex items-center pt-0.5">
+              {/* Sisi Kiri: Checkbox kustom, Nomor lingkaran, Nama + chip tipe + info 1 baris */}
+              <div className="flex min-w-0 flex-1 items-start gap-3">
+                <div className="flex items-center pt-1">
                   <input
                     type="checkbox"
                     id={`select-partner-${partner.id}`}
                     checked={isSelected}
                     onChange={() => toggleSelectPartner(partner.id)}
                     aria-label={`Pilih mitra ${partner.name}`}
-                    className="size-4 cursor-pointer rounded border-line text-ink-900 accent-ink-900 focus:ring-ink-700 sm:size-4.5"
+                    className="admin-checkbox"
                   />
                 </div>
 
-                {/* Badge Nomor Urut */}
-                <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-ink-100 font-display text-xs font-bold tabular-nums text-ink-700 sm:size-8">
+                <span className="grid size-8 shrink-0 place-items-center rounded-full bg-[var(--mitra-surface-2)] font-display text-xs font-bold tabular-nums text-[var(--mitra-ink)]">
                   {index + 1}
                 </span>
 
-                {/* Informasi Mitra */}
                 <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
                       onClick={() => setSelectedDetailPartner(partner)}
-                      className="max-w-full truncate text-left font-display text-sm font-semibold text-ink-900 hover:underline sm:text-base"
+                      className="max-w-full truncate text-left font-display text-sm font-semibold text-[var(--mitra-ink)] hover:text-[var(--mitra-brand)] sm:text-base cursor-pointer"
                     >
                       {partner.name}
                     </button>
-                    <span className="max-w-full break-words rounded-sm bg-ink-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-ink-700">
+                    <span className="shrink-0 rounded-full bg-[var(--mitra-surface-2)] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[var(--mitra-ink-muted)]">
                       {partner.type === 'lainnya' ? partner.type_other || 'Lainnya' : partner.type}
                     </span>
                     {partner.username ? (
-                      <span className="hidden text-xs text-muted md:inline">
+                      <span className="hidden truncate text-xs text-[var(--mitra-ink-muted)] md:inline">
                         @{partner.username}
                       </span>
                     ) : null}
                   </div>
 
-                  <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted sm:gap-x-4">
+                  <p className="mt-1 truncate text-xs text-[var(--mitra-ink-muted)]">
                     <span>
                       PIC:{' '}
-                      <strong className="font-medium text-ink-900">
+                      <strong className="font-medium text-[var(--mitra-ink)]">
                         {partner.pic_name || '—'}
                       </strong>
                     </span>
                     {partner.pic_phone ? (
                       <span>
-                        Telp:{' '}
-                        <strong className="font-medium tabular-nums text-ink-900">
+                        {' '}· Telp:{' '}
+                        <strong className="font-medium tabular-nums text-[var(--mitra-ink)]">
                           {partner.pic_phone}
                         </strong>
                       </span>
                     ) : null}
                     {regionSummary ? (
-                      <span className="truncate max-w-[200px] sm:max-w-xs">
-                        Wilayah:{' '}
-                        <span className="font-medium text-ink-900">
+                      <span>
+                        {' '}· Wilayah:{' '}
+                        <span className="font-medium text-[var(--mitra-ink)]">
                           {regionSummary}
                         </span>
                       </span>
                     ) : null}
-                  </div>
+                  </p>
                 </div>
               </div>
 
-              {/* Sisi Kanan: Aksi (Detail popup, Ubah, Hapus) */}
-              <div className="flex shrink-0 items-center justify-end gap-1.5 border-t border-line/60 pt-2.5 sm:border-t-0 sm:pt-0">
-                <button
-                  type="button"
+              {/* Sisi Kanan / Mobile Bawah: 3 tombol (Detail secondary, Ubah ghost, Nonaktifkan danger kecil) */}
+              <div className="flex shrink-0 items-center gap-2 border-t border-[var(--mitra-line)] pt-3 sm:border-t-0 sm:pt-0">
+                <MitraButton
+                  variant="secondary"
+                  size="sm"
                   onClick={() => setSelectedDetailPartner(partner)}
-                  className="inline-flex min-h-9 sm:min-h-10 items-center justify-center rounded-md border border-line bg-surface px-3 text-xs sm:text-sm font-semibold text-ink-900 hover:bg-ink-50 shadow-2xs"
+                  className="min-h-11 flex-1 sm:min-h-10 sm:flex-initial"
                 >
                   Detail
-                </button>
-                <button
-                  type="button"
+                </MitraButton>
+                <MitraButton
+                  variant="ghost"
+                  size="sm"
                   onClick={() => openEdit(partner)}
-                  className="inline-flex min-h-9 sm:min-h-10 items-center justify-center gap-1 rounded-md border border-line/60 bg-paper px-2.5 sm:px-3 text-xs sm:text-sm font-semibold text-ink-700 hover:bg-ink-100 hover:text-ink-900"
                   aria-label={`Ubah profil ${partner.name}`}
+                  className="min-h-11 flex-1 sm:min-h-10 sm:flex-initial"
                 >
                   <Pencil className="size-3.5" aria-hidden="true" />
-                  <span className="hidden sm:inline">Ubah</span>
-                </button>
-                <button
-                  type="button"
+                  <span>Ubah</span>
+                </MitraButton>
+                <AdminDangerButton
+                  size="sm"
                   onClick={() => setPartnerToDelete(partner)}
-                  className="inline-flex min-h-9 sm:min-h-10 items-center justify-center gap-1 rounded-md border border-crit/20 bg-crit-bg/40 px-2.5 sm:px-3 text-xs sm:text-sm font-semibold text-crit-fg hover:bg-crit-bg"
                   aria-label={`Nonaktifkan ${partner.name}`}
+                  className="min-h-11 flex-1 sm:min-h-10 sm:flex-initial"
                 >
                   <Trash2 className="size-3.5" aria-hidden="true" />
-                  <span className="hidden sm:inline">Nonaktifkan</span>
-                </button>
+                  <span>Nonaktifkan</span>
+                </AdminDangerButton>
               </div>
             </article>
           )
         })}
         {filteredPartners.length > visiblePartners ? (
-          <button
-            type="button"
+          <MitraButton
+            variant="secondary"
+            size="md"
             onClick={() => setVisiblePartners((current) => current + 30)}
-            className="min-h-11 w-full rounded-md border border-line bg-surface px-4 text-sm font-semibold text-ink-700 hover:bg-ink-50"
+            className="w-full"
           >
             Tampilkan Mitra lainnya
-          </button>
+          </MitraButton>
         ) : null}
       </div>
+
+      {/* Bar Aksi Massal Sticky Bawah */}
+      {selectedPartnerIds.size > 0 ? (
+        <div className="sticky bottom-24 z-20 mx-auto flex max-w-2xl flex-wrap items-center justify-between gap-2.5 rounded-full border border-[var(--mitra-line)] bg-[var(--mitra-surface)] px-4 py-2.5 shadow-[var(--mitra-shadow-float)] lg:bottom-4">
+          <span className="pl-1 text-xs font-semibold text-[var(--mitra-ink)] sm:text-sm tabular-nums">
+            {selectedPartnerIds.size} mitra terpilih
+          </span>
+          <div className="flex items-center gap-2">
+            <MitraButton
+              variant="ghost"
+              size="sm"
+              onClick={() => setSelectedPartnerIds(new Set())}
+            >
+              Batal
+            </MitraButton>
+            <AdminDangerButton
+              size="sm"
+              onClick={() => setBulkDeleteDialogOpen(true)}
+            >
+              <Trash2 className="size-3.5" aria-hidden="true" />
+              <span>Nonaktifkan {selectedPartnerIds.size} Mitra Terpilih</span>
+            </AdminDangerButton>
+          </div>
+        </div>
+      ) : null}
 
       {/* Popup Modal Detail Mitra */}
       <PartnerDetailModal
@@ -4811,18 +4832,18 @@ function PartnerManagementPanel() {
       {/* Popup Modal Tambah / Ubah Profil Mitra */}
       <Dialog.Root open={formOpen} onOpenChange={(open) => { setFormOpen(open); if (!open && !savePartner.isPending) { setForm(emptyPartnerForm); setEditingPartner(null) } }}>
         <Dialog.Portal>
-          <Dialog.Overlay className="fixed inset-0 z-50 bg-ink-900/50" />
-          <Dialog.Content className="fixed left-1/2 top-1/2 z-50 max-h-[92vh] w-[calc(100%-2rem)] max-w-xl -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-lg border border-line bg-surface shadow-xs p-5 shadow-xl focus-visible:outline-none sm:p-6">
-            <div className="flex items-start justify-between gap-3 border-b border-line pb-4">
+          <Dialog.Overlay className="fixed inset-0 z-50 bg-[var(--mitra-ink)]/40 backdrop-blur-xs" />
+          <Dialog.Content className="admin-modal mitra-scroll-thin fixed left-1/2 top-1/2 z-50 max-h-[92vh] w-[calc(100%-2rem)] max-w-xl -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-[var(--mitra-radius-modal)] border border-[var(--mitra-line)] bg-[var(--mitra-surface)] p-5 shadow-[var(--mitra-shadow-float)] focus-visible:outline-none sm:p-6">
+            <div className="flex items-start justify-between gap-3 border-b border-[var(--mitra-line)] pb-4">
               <div>
-                <Dialog.Title className="font-display text-xl font-bold text-ink-900">{editingPartner ? `Ubah profil ${editingPartner.name}` : 'Tambah mitra baru'}</Dialog.Title>
-                <Dialog.Description className="mt-1 text-sm text-muted">{editingPartner ? 'Perbarui data cabang dan wilayah mitra.' : 'Isi data cabang dan buat akun untuk PIC mitra.'}</Dialog.Description>
+                <Dialog.Title className="font-display text-xl font-bold text-[var(--mitra-ink)]">{editingPartner ? `Ubah profil ${editingPartner.name}` : 'Tambah mitra baru'}</Dialog.Title>
+                <Dialog.Description className="mt-1 text-sm text-[var(--mitra-ink-muted)]">{editingPartner ? 'Perbarui data cabang dan wilayah mitra.' : 'Isi data cabang dan buat akun untuk PIC mitra.'}</Dialog.Description>
               </div>
               <Dialog.Close asChild>
                 <button
                   type="button"
                   aria-label="Tutup form"
-                  className="grid size-8 shrink-0 place-items-center rounded-md border border-line bg-surface text-muted transition hover:bg-ink-100 hover:text-ink-900 focus-visible:outline-2 focus-visible:outline-ink-700"
+                  className="mitra-press grid size-11 shrink-0 place-items-center rounded-full border border-[var(--mitra-line)] bg-[var(--mitra-surface)] text-[var(--mitra-ink-muted)] transition hover:bg-[var(--mitra-surface-2)] hover:text-[var(--mitra-ink)] cursor-pointer"
                 >
                   <X className="size-4" aria-hidden="true" />
                 </button>
@@ -4836,9 +4857,16 @@ function PartnerManagementPanel() {
               <div className="sm:col-span-2"><label className={labelClass} htmlFor="partner-address">Alamat</label><textarea id="partner-address" className={`${fieldClass} min-h-24 py-3`} required minLength={5} maxLength={500} value={form.address} onChange={(event) => setForm({ ...form, address: event.target.value })} /></div>
               <div className="sm:col-span-2"><label className={labelClass} htmlFor="partner-pic">Nama PIC mitra</label><input id="partner-pic" className={fieldClass} required minLength={2} maxLength={120} value={form.pic_name} onChange={(event) => setForm({ ...form, pic_name: event.target.value })} /></div>
               <div className="sm:col-span-2"><RegionPicker idPrefix="admin-partner-region" value={{ province_code: form.province_code, regency_code: form.regency_code, district_code: form.district_code, village_code: form.village_code }} onChange={(region) => setForm({ ...form, ...region })} required={!editingPartner} /></div>
-              {!editingPartner ? <><div><label className={labelClass} htmlFor="partner-username">Username</label><input id="partner-username" className={fieldClass} required minLength={3} maxLength={40} pattern="[a-z0-9._-]+" autoComplete="off" value={form.username} onChange={(event) => setForm({ ...form, username: event.target.value.toLowerCase().trim() })} /><p className="mt-1 text-xs text-muted">Huruf kecil, angka, titik, _ atau -</p></div>
-                <div><label className={labelClass} htmlFor="partner-password">Kata sandi</label><input id="partner-password" className={fieldClass} type="password" required minLength={8} maxLength={128} autoComplete="new-password" value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })} /><p className="mt-1 text-xs text-muted">Minimal 8 karakter.</p></div></> : null}
-              <div className="flex flex-col-reverse gap-2 border-t border-line pt-4 sm:col-span-2 sm:flex-row sm:justify-end"><Dialog.Close asChild><button type="button" className="min-h-11 rounded-md border border-line px-4 text-sm font-semibold text-ink-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-700">Batal</button></Dialog.Close><button type="submit" disabled={savePartner.isPending} className="min-h-11 rounded-md bg-ink-900 px-4 text-sm font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-700 disabled:opacity-60">{savePartner.isPending ? 'Menyimpan...' : 'Simpan mitra'}</button></div>
+              {!editingPartner ? <><div><label className={labelClass} htmlFor="partner-username">Username</label><input id="partner-username" className={fieldClass} required minLength={3} maxLength={40} pattern="[a-z0-9._-]+" autoComplete="off" value={form.username} onChange={(event) => setForm({ ...form, username: event.target.value.toLowerCase().trim() })} /><p className="mt-1 text-xs text-[var(--mitra-ink-muted)]">Huruf kecil, angka, titik, _ atau -</p></div>
+                <div><label className={labelClass} htmlFor="partner-password">Kata sandi</label><input id="partner-password" className={fieldClass} type="password" required minLength={8} maxLength={128} autoComplete="new-password" value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })} /><p className="mt-1 text-xs text-[var(--mitra-ink-muted)]">Minimal 8 karakter.</p></div></> : null}
+              <div className="flex flex-col-reverse gap-2 border-t border-[var(--mitra-line)] pt-4 sm:col-span-2 sm:flex-row sm:justify-end">
+                <Dialog.Close asChild>
+                  <MitraButton variant="secondary" size="md">Batal</MitraButton>
+                </Dialog.Close>
+                <MitraButton type="submit" variant="primary" size="md" disabled={savePartner.isPending}>
+                  {savePartner.isPending ? 'Menyimpan...' : 'Simpan mitra'}
+                </MitraButton>
+              </div>
             </form>
           </Dialog.Content>
         </Dialog.Portal>
@@ -4846,11 +4874,18 @@ function PartnerManagementPanel() {
 
       <Dialog.Root open={partnerToDelete !== null} onOpenChange={(open) => { if (!open && !deletePartner.isPending) setPartnerToDelete(null) }}>
         <Dialog.Portal>
-          <Dialog.Overlay className="fixed inset-0 z-50 bg-ink-900/60 backdrop-blur-xs animate-in fade-in duration-200" />
-          <Dialog.Content className="fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-xl border border-line bg-surface shadow-xs p-5 shadow-2xl focus-visible:outline-none animate-in fade-in zoom-in-95 duration-200 sm:p-6">
-            <Dialog.Title className="font-display text-xl font-bold text-ink-900">Nonaktifkan {partnerToDelete?.name}?</Dialog.Title>
-            <Dialog.Description className="mt-2 text-sm leading-6 text-muted">Akun mitra akan kehilangan akses. Riwayat laporan, pesanan, dan stok tetap tersimpan untuk audit.</Dialog.Description>
-            <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><button type="button" onClick={() => setPartnerToDelete(null)} disabled={deletePartner.isPending} className="min-h-11 rounded-md border border-line px-4 text-sm font-semibold text-ink-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-700">Batal</button><button type="button" onClick={() => { if (partnerToDelete) deletePartner.mutate(partnerToDelete.id) }} disabled={deletePartner.isPending} className="min-h-11 rounded-md bg-crit px-4 text-sm font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-crit disabled:opacity-60">{deletePartner.isPending ? 'Menonaktifkan...' : 'Nonaktifkan mitra'}</button></div>
+          <Dialog.Overlay className="fixed inset-0 z-50 bg-[var(--mitra-ink)]/40 backdrop-blur-xs" />
+          <Dialog.Content className="admin-modal fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-[var(--mitra-radius-modal)] border border-[var(--mitra-line)] bg-[var(--mitra-surface)] p-6 shadow-[var(--mitra-shadow-float)] focus-visible:outline-none">
+            <Dialog.Title className="font-display text-xl font-bold text-[var(--mitra-ink)]">Nonaktifkan {partnerToDelete?.name}?</Dialog.Title>
+            <Dialog.Description className="mt-2 text-sm leading-6 text-[var(--mitra-ink-muted)]">Akun mitra akan kehilangan akses. Riwayat laporan, pesanan, dan stok tetap tersimpan untuk audit.</Dialog.Description>
+            <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <MitraButton variant="secondary" size="md" onClick={() => setPartnerToDelete(null)} disabled={deletePartner.isPending}>
+                Batal
+              </MitraButton>
+              <AdminDangerButton size="md" onClick={() => { if (partnerToDelete) deletePartner.mutate(partnerToDelete.id) }} disabled={deletePartner.isPending}>
+                {deletePartner.isPending ? 'Menonaktifkan...' : 'Nonaktifkan mitra'}
+              </AdminDangerButton>
+            </div>
           </Dialog.Content>
         </Dialog.Portal>
       </Dialog.Root>
@@ -4863,41 +4898,41 @@ function PartnerManagementPanel() {
         }}
       >
         <Dialog.Portal>
-          <Dialog.Overlay className="fixed inset-0 z-50 bg-ink-900/60 backdrop-blur-xs animate-in fade-in duration-200" />
-          <Dialog.Content className="fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 rounded-xl border border-line bg-surface shadow-xs p-5 shadow-2xl focus-visible:outline-none animate-in fade-in zoom-in-95 duration-200 sm:p-6">
+          <Dialog.Overlay className="fixed inset-0 z-50 bg-[var(--mitra-ink)]/40 backdrop-blur-xs" />
+          <Dialog.Content className="admin-modal fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 rounded-[var(--mitra-radius-modal)] border border-[var(--mitra-line)] bg-[var(--mitra-surface)] p-6 shadow-[var(--mitra-shadow-float)] focus-visible:outline-none">
             <div className="flex items-center gap-3">
-              <div className="grid size-11 shrink-0 place-items-center rounded-full bg-crit-bg text-crit">
+              <div className="grid size-11 shrink-0 place-items-center rounded-full bg-[var(--mitra-brand-soft)] text-[var(--mitra-brand)]">
                 <Trash2 className="size-5" aria-hidden="true" />
               </div>
               <div>
-                <Dialog.Title className="font-display text-xl font-bold text-ink-900">
+                <Dialog.Title className="font-display text-xl font-bold text-[var(--mitra-ink)]">
                   Nonaktifkan {selectedPartnerIds.size} Mitra Terpilih?
                 </Dialog.Title>
-                <p className="text-xs text-muted">Tindakan ini tidak dapat dibatalkan</p>
+                <p className="text-xs text-[var(--mitra-ink-muted)]">Tindakan ini tidak dapat dibatalkan</p>
               </div>
             </div>
 
-            <Dialog.Description className="mt-3 text-sm leading-6 text-muted">
+            <Dialog.Description className="mt-3 text-sm leading-6 text-[var(--mitra-ink-muted)]">
               Semua akun login portal mitra, stok cabang, riwayat mutasi log, pesanan restock, dan notifikasi terkait untuk{' '}
-              <strong className="font-bold text-ink-900">{selectedPartnerIds.size} mitra</strong>{' '}
+              <strong className="font-bold text-[var(--mitra-ink)]">{selectedPartnerIds.size} mitra</strong>{' '}
               ini akan kehilangan akses. Riwayat transaksi tetap tersimpan.
             </Dialog.Description>
 
             {/* Ringkasan daftar mitra yang akan dihapus */}
-            <div className="mt-4 max-h-40 overflow-y-auto rounded-lg border border-line bg-ink-50/50 p-3 text-xs">
-              <p className="mb-2 font-semibold text-ink-900">Mitra yang akan dinonaktifkan:</p>
+            <div className="mitra-scroll-thin mt-4 max-h-40 overflow-y-auto rounded-[16px] border border-[var(--mitra-line)] bg-[var(--mitra-surface-2)]/60 p-3.5 text-xs">
+              <p className="mb-2 font-semibold text-[var(--mitra-ink)]">Mitra yang akan dinonaktifkan:</p>
               <ul className="space-y-1.5">
                 {selectedPartnersList.slice(0, 10).map((p) => (
-                  <li key={p.id} className="flex items-center gap-2 text-ink-800">
-                    <span className="size-1.5 shrink-0 rounded-full bg-crit" />
-                    <span className="font-medium truncate">{p.name}</span>
-                    <span className="rounded bg-ink-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-ink-700">
+                  <li key={p.id} className="flex items-center gap-2 text-[var(--mitra-ink)]">
+                    <span className="size-1.5 shrink-0 rounded-full bg-[var(--mitra-brand)]" />
+                    <span className="truncate font-medium">{p.name}</span>
+                    <span className="rounded-full bg-[var(--mitra-surface)] px-2 py-0.5 text-[10px] font-semibold uppercase text-[var(--mitra-ink-muted)]">
                       {p.type}
                     </span>
                   </li>
                 ))}
                 {selectedPartnersList.length > 10 ? (
-                  <li className="pt-1 text-[11px] font-semibold text-muted pl-3.5">
+                  <li className="pl-3.5 pt-1 text-[11px] font-semibold text-[var(--mitra-ink-muted)]">
                     ... dan {selectedPartnersList.length - 10} mitra lainnya
                   </li>
                 ) : null}
@@ -4905,19 +4940,18 @@ function PartnerManagementPanel() {
             </div>
 
             <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-              <button
-                type="button"
+              <MitraButton
+                variant="secondary"
+                size="md"
                 onClick={() => setBulkDeleteDialogOpen(false)}
                 disabled={deleteBulkPartners.isPending}
-                className="min-h-11 rounded-md border border-line px-4 text-sm font-semibold text-ink-900 hover:bg-ink-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-700"
               >
                 Batal
-              </button>
-              <button
-                type="button"
+              </MitraButton>
+              <AdminDangerButton
+                size="md"
                 onClick={() => deleteBulkPartners.mutate(Array.from(selectedPartnerIds))}
                 disabled={deleteBulkPartners.isPending}
-                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-crit px-4 text-sm font-semibold text-white hover:bg-crit-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-crit disabled:opacity-60"
               >
                 {deleteBulkPartners.isPending ? (
                   <>
@@ -4927,7 +4961,7 @@ function PartnerManagementPanel() {
                 ) : (
                   <span>Nonaktifkan {selectedPartnerIds.size} Mitra</span>
                 )}
-              </button>
+              </AdminDangerButton>
             </div>
           </Dialog.Content>
         </Dialog.Portal>
