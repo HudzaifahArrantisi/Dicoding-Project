@@ -271,75 +271,133 @@ function ShipmentLogPanel({
   const totalPages = Math.max(1, Math.ceil((result?.total ?? 0) / (result?.page_size ?? 20)))
 
   return (
-    <section className="dashboard-panel-enter space-y-4" aria-labelledby="shipment-log-title">
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <div className="flex items-baseline gap-3">
-          <h1 id="shipment-log-title" className="font-display text-2xl font-semibold text-ink-900 sm:text-3xl">Log pengiriman</h1>
-          {result?.total ? <span className="text-sm tabular-nums text-muted">{result.total} kiriman</span> : null}
+    <section className="space-y-5" aria-labelledby="shipment-log-title">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <h1
+            id="shipment-log-title"
+            className="font-display text-2xl font-bold tracking-tight text-[var(--mitra-ink)] sm:text-3xl"
+          >
+            Log pengiriman
+          </h1>
+          {result?.total ? (
+            <span className="rounded-full bg-[var(--mitra-surface-2)] px-3 py-1 text-xs font-semibold tabular-nums text-[var(--mitra-ink-muted)]">
+              {result.total} kiriman
+            </span>
+          ) : null}
         </div>
-        <button type="button" onClick={() => void query.refetch()} disabled={query.isFetching}
-          className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-md border border-line bg-surface px-3 text-sm font-semibold text-ink-900 hover:bg-paper focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900 disabled:opacity-50">
-          <RotateCcw className={`size-4 ${query.isFetching ? 'animate-spin' : ''}`} aria-hidden="true" />
-          Segarkan
-        </button>
+        <MitraButton
+          variant="secondary"
+          size="md"
+          onClick={() => void query.refetch()}
+          disabled={query.isFetching}
+        >
+          <RotateCcw
+            className={`size-4 ${query.isFetching ? 'animate-spin' : ''}`}
+            aria-hidden="true"
+          />
+          <span>Segarkan</span>
+        </MitraButton>
       </div>
 
-      {query.isError ? <ErrorState message={getErrorMessage(query.error)} onRetry={() => void query.refetch()} /> : null}
+      {query.isError ? (
+        <ErrorState
+          message={getErrorMessage(query.error)}
+          onRetry={() => void query.refetch()}
+        />
+      ) : null}
       {query.isLoading ? <LoadingState label="Memuat log pengiriman..." /> : null}
       {!query.isLoading && !query.isError && result?.data.length === 0 ? (
-        <EmptyState title="Belum ada pengiriman" description="Log muncul setelah pesanan ditandai dalam pengiriman." />
+        <EmptyState
+          title="Belum ada pengiriman"
+          description="Log muncul setelah pesanan ditandai dalam pengiriman."
+        />
       ) : null}
 
       {result?.data.length ? (
-        <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
+        <ul className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
           {result.data.map((entry) => {
             const sentAt = new Intl.DateTimeFormat('id-ID', {
-              day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta',
+              day: 'numeric',
+              month: 'short',
+              hour: '2-digit',
+              minute: '2-digit',
+              timeZone: 'Asia/Jakarta',
             }).format(new Date(entry.shipped_at))
-            const totalQty = entry.items.reduce((sum, item) => sum + (item.qty_approved ?? 0), 0)
+            const totalQty = entry.items.reduce(
+              (sum, item) => sum + (item.qty_approved ?? 0),
+              0,
+            )
             const received = entry.status === 'selesai'
-            const proofUrl = received && entry.receipt_photo_data_url ? resolveImageUrl(entry.receipt_photo_data_url) : null
+            const proofUrl =
+              received && entry.receipt_photo_data_url
+                ? resolveImageUrl(entry.receipt_photo_data_url)
+                : null
 
             return (
-              <li key={entry.id} className="flex min-w-0 flex-col gap-3 rounded-lg border border-line bg-surface shadow-xs p-4">
+              <li
+                key={entry.id}
+                className="mitra-lift flex min-w-0 flex-col gap-3.5 rounded-[var(--mitra-radius-card)] border border-[var(--mitra-line)] bg-[var(--mitra-surface)] p-5 shadow-[var(--mitra-shadow-card)] hover:border-[var(--mitra-brand-soft)]"
+              >
                 <div className="flex min-w-0 items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <h2 className="truncate font-display text-base font-semibold text-ink-900">{entry.partner_name}</h2>
-                    <p className="mt-0.5 text-xs tabular-nums text-muted">{sentAt} WIB · {entry.order_no}</p>
+                    <h2 className="truncate font-display text-base font-bold text-[var(--mitra-ink)]">
+                      {entry.partner_name}
+                    </h2>
+                    <p className="mt-1 truncate text-xs tabular-nums text-[var(--mitra-ink-muted)]">
+                      {sentAt} WIB ·{' '}
+                      <span className="font-mono">{entry.order_no}</span>
+                    </p>
                   </div>
-                  <span className={`inline-flex shrink-0 items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold ${
-                    received ? 'border-ok/25 bg-ok-bg text-ok-fg' : 'border-order-pengiriman/30 bg-order-pengiriman-bg text-order-pengiriman'
-                  }`}>
-                    <Truck className="size-3 shrink-0" aria-hidden="true" />
+                  <MitraStatusChip
+                    tone={received ? 'aman' : 'pengiriman'}
+                    icon={<Truck className="size-3" />}
+                    className="shrink-0"
+                  >
                     {received ? 'Diterima' : 'Dikirim'}
-                  </span>
+                  </MitraStatusChip>
                 </div>
 
-                <p className="text-sm text-ink-700">
-                  <span className="font-semibold tabular-nums text-ink-900">{totalQty} pcs</span>
-                  <span className="text-muted"> · {entry.items.length} produk</span>
+                <p className="text-sm text-[var(--mitra-ink-muted)]">
+                  <span className="font-display font-bold tabular-nums text-[var(--mitra-ink)]">
+                    {totalQty} pcs
+                  </span>
+                  <span> · {entry.items.length} produk</span>
                 </p>
 
-                <div className="mt-auto flex items-center gap-2 border-t border-line pt-3">
+                <div className="mt-auto flex items-center gap-2.5 border-t border-[var(--mitra-line)] pt-3.5">
                   {proofUrl ? (
-                    <a href={proofUrl} target="_blank" rel="noopener noreferrer"
+                    <a
+                      href={proofUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
                       onClick={(event) => {
                         if (!proofUrl.startsWith('data:')) return
                         event.preventDefault()
                         const win = window.open('')
                         if (!win) return
                         win.document.write(
-                          `<!DOCTYPE html><html><head><title>Bukti ${entry.order_no}</title><meta name="viewport" content="width=device-width, initial-scale=1.0"><style>body{margin:0;background:#0f172a;display:flex;justify-content:center;align-items:center;min-height:100vh;}img{max-width:95vw;max-height:95vh;object-fit:contain;border-radius:8px;}</style></head><body><img src="${proofUrl}" alt="Bukti penerimaan" /></body></html>`
+                          `<!DOCTYPE html><html><head><title>Bukti ${entry.order_no}</title><meta name="viewport" content="width=device-width, initial-scale=1.0"><style>body{margin:0;background:#0f172a;display:flex;justify-content:center;align-items:center;min-height:100vh;}img{max-width:95vw;max-height:95vh;object-fit:contain;border-radius:8px;}</style></head><body><img src="${proofUrl}" alt="Bukti penerimaan" /></body></html>`,
                         )
                         win.document.close()
                       }}
-                      className="inline-flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-md border border-line px-3 text-xs font-semibold text-ink-900 hover:bg-paper focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900">
-                      <ExternalLink className="size-3.5" aria-hidden="true" />Bukti foto
+                      className="mitra-press inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full border border-[var(--mitra-line)] bg-[var(--mitra-surface)] px-4 text-xs font-semibold text-[var(--mitra-ink)] transition-colors hover:border-[var(--mitra-brand-soft)] hover:bg-[var(--mitra-surface-2)]"
+                    >
+                      <ExternalLink className="size-3.5" aria-hidden="true" />
+                      <span>Bukti foto</span>
                     </a>
                   ) : null}
-                  <button type="button" onClick={() => onViewOrder(entry.id, received ? 'selesai' : 'dalam_pengiriman')}
-                    className="inline-flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-md border border-line px-3 text-xs font-semibold text-ink-900 hover:bg-paper focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900">
-                    Lihat pesanan
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onViewOrder(
+                        entry.id,
+                        received ? 'selesai' : 'dalam_pengiriman',
+                      )
+                    }
+                    className="mitra-press inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full border border-[var(--mitra-line)] bg-[var(--mitra-surface)] px-4 text-xs font-semibold text-[var(--mitra-ink)] transition-colors hover:border-[var(--mitra-brand-soft)] hover:bg-[var(--mitra-surface-2)] cursor-pointer"
+                  >
+                    <span>Lihat pesanan</span>
                     <ChevronRight className="size-3.5" aria-hidden="true" />
                   </button>
                 </div>
@@ -350,10 +408,29 @@ function ShipmentLogPanel({
       ) : null}
 
       {(result?.total ?? 0) > (result?.page_size ?? 20) ? (
-        <nav className="flex items-center justify-between gap-3" aria-label="Halaman log pengiriman">
-          <button type="button" disabled={page <= 1} onClick={() => onPageChange(page - 1)} className="min-h-11 rounded-md border border-line bg-surface px-4 text-sm font-semibold text-ink-900 disabled:opacity-40">Sebelumnya</button>
-          <span className="text-xs tabular-nums text-muted">Halaman {page} dari {totalPages}</span>
-          <button type="button" disabled={page >= totalPages} onClick={() => onPageChange(page + 1)} className="min-h-11 rounded-md border border-line bg-surface px-4 text-sm font-semibold text-ink-900 disabled:opacity-40">Berikutnya</button>
+        <nav
+          className="flex items-center justify-between gap-3 pt-1"
+          aria-label="Halaman log pengiriman"
+        >
+          <MitraButton
+            variant="secondary"
+            size="md"
+            disabled={page <= 1}
+            onClick={() => onPageChange(page - 1)}
+          >
+            Sebelumnya
+          </MitraButton>
+          <span className="text-xs font-medium tabular-nums text-[var(--mitra-ink-muted)]">
+            Halaman {page} dari {totalPages}
+          </span>
+          <MitraButton
+            variant="secondary"
+            size="md"
+            disabled={page >= totalPages}
+            onClick={() => onPageChange(page + 1)}
+          >
+            Berikutnya
+          </MitraButton>
         </nav>
       ) : null}
     </section>
