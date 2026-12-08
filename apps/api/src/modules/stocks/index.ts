@@ -169,88 +169,6 @@ export const stocksModule = new Elysia({ prefix: "/stocks" })
       })),
     }),
   })
-  .patch("/recalls/:id/ready", async ({ headers, params, body, set }) => {
-    const user = await getAuthUser(headers);
-    if (!user) { set.status = 401; return { error: "Unauthorized" }; }
-    if (user.role !== "mitra" || !user.partnerId) {
-      set.status = 403;
-      return { error: "Hanya mitra cabang yang dapat menandai barang siap dijemput" };
-    }
-
-    const trimmedNote = body?.note?.trim() ? body.note.trim() : null;
-    let readyPhotoUrl: string | undefined;
-    if (body?.photo_data_url) {
-      if (!validRecallPhoto(body.photo_data_url)) {
-        set.status = 422;
-        return { error: "Foto bukti harus berupa JPEG maksimal 500 KB" };
-      }
-      const saved = await saveBase64Image(body.photo_data_url, "receipts", `recall-ready-${params.id}`);
-      readyPhotoUrl = saved.path;
-    }
-
-    const partnerId = user.partnerId;
-    const recall = await db.transaction(async (tx) => {
-      const [existing] = await tx
-        .select({
-          id: stockRecalls.id,
-          partner_id: stockRecalls.partner_id,
-          mitra_ready_photo_url: stockRecalls.mitra_ready_photo_url,
-          partner_name: partners.name,
-        })
-        .from(stockRecalls)
-        .innerJoin(partners, eq(stockRecalls.partner_id, partners.id))
-        .where(
-          and(
-            eq(stockRecalls.id, params.id),
-            eq(stockRecalls.partner_id, partnerId),
-            eq(stockRecalls.status, "pending"),
-          ),
-        )
-        .for("update");
-      if (!existing) return null;
-
-      await tx
-        .update(stockRecalls)
-        .set({
-          mitra_ready_at: new Date(),
-          mitra_ready_note: trimmedNote,
-          mitra_ready_photo_url: readyPhotoUrl ?? existing.mitra_ready_photo_url,
-        })
-        .where(eq(stockRecalls.id, existing.id));
-
-      await tx.insert(notifications).values({
-        audience: "admin",
-        type: "stock_recall_ready",
-        partner_id: existing.partner_id,
-        title: `Barang penarikan siap dijemput: ${existing.partner_name}`,
-        body: trimmedNote
-          ? `${existing.partner_name} mengonfirmasi stok penarikan siap dijemput. Catatan: ${trimmedNote}`
-          : `${existing.partner_name} mengonfirmasi seluruh stok penarikan sudah dikemas dan siap dijemput kurir.`,
-      });
-
-      await tx.insert(auditLogs).values({
-        actor_id: user.userId,
-        action: "stock.recall_ready",
-        target_type: "partner",
-        target_id: existing.partner_id,
-      });
-
-      return existing;
-    });
-
-    if (!recall) {
-      set.status = 404;
-      return { error: "Penarikan aktif untuk cabang Anda tidak ditemukan" };
-    }
-    publishInventoryChange({ partnerId, topics: ["stocks", "logs", "notifications"] });
-    return { status: "ok" };
-  }, {
-    params: t.Object({ id: t.String({ format: "uuid" }) }),
-    body: t.Optional(t.Object({
-      note: t.Optional(t.String({ maxLength: 300 })),
-      photo_data_url: t.Optional(t.String({ maxLength: 700_000 })),
-    })),
-  })
   .patch("/recalls/:id/complete", async ({ headers, params, body, set }) => {
     const user = await getAuthUser(headers);
     if (!user) { set.status = 401; return { error: "Unauthorized" }; }
@@ -283,10 +201,10 @@ export const stocksModule = new Elysia({ prefix: "/stocks" })
           audience: "mitra",
           type: "stock_recall_completed",
           partner_id: updated.partner_id,
-          title: "Penjemputan stok penarikan selesai",
+          title: "Barang penarikan sudah diterima di gudang",
           body: pickupNote
-            ? `Tim Daisuki telah menjemput barang penarikan di cabang Anda. Catatan: ${pickupNote}`
-            : "Tim Daisuki telah menjemput barang penarikan di cabang Anda. Anda dapat mengajukan restock baru sesuai kebutuhan.",
+            ? `Admin Daisuki telah mengonfirmasi penerimaan fisik barang penarikan di gudang. Anda kini dapat mengajukan restock kembali. Catatan: ${pickupNote}`
+            : "Admin Daisuki telah mengonfirmasi penerimaan fisik barang penarikan di gudang. Anda kini dapat mengajukan restock kembali.",
         });
         await tx.insert(auditLogs).values({
           actor_id: user.userId, action: "stock.recall_completed", target_type: "partner", target_id: updated.partner_id,

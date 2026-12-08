@@ -47,7 +47,7 @@ describe('recall-helpers', () => {
     )
   })
 
-  test('selectFullWarehouseRecallAlert detects full pending & completed recalls and ignores partial recalls', () => {
+  test('selectFullWarehouseRecallAlert detects pending recalls (full or partial) and completed zero-stock recalls', () => {
     const stocksAllZero = [
       { product_id: 'p1', current_qty: 0 },
       { product_id: 'p2', current_qty: 0 },
@@ -75,6 +75,7 @@ describe('recall-helpers', () => {
     )
     expect(pendingFull).not.toBeNull()
     expect(pendingFull?.status).toBe('pending')
+    expect(pendingFull?.isFullScope).toBe(true)
     expect(pendingFull?.totalQty).toBe(25)
     expect(pendingFull?.key).toBe('pending:r1')
 
@@ -93,7 +94,11 @@ describe('recall-helpers', () => {
       ],
       stocksPartial,
     )
-    expect(partialRecall).toBeNull()
+    expect(partialRecall).not.toBeNull()
+    expect(partialRecall?.status).toBe('pending')
+    expect(partialRecall?.isFullScope).toBe(false)
+    expect(partialRecall?.totalQty).toBe(10)
+    expect(partialRecall?.key).toBe('pending:r2')
 
     const completedStillZero = selectFullWarehouseRecallAlert(
       [

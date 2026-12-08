@@ -66,16 +66,6 @@ export async function createStockRecall(
   return response.data
 }
 
-export async function markStockRecallReady(
-  id: string,
-  payload?: { note?: string; photo_data_url?: string },
-): Promise<void> {
-  await apiRequest(`/stocks/recalls/${id}/ready`, {
-    method: 'PATCH',
-    body: JSON.stringify(payload ?? {}),
-  })
-}
-
 export async function completeStockRecall(
   id: string,
   payload?: { pickup_note?: string; pickup_photo_data_url?: string },

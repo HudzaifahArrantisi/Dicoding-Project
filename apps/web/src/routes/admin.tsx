@@ -87,7 +87,7 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { getFinanceDailyHistory, getFinanceSummary, getFinanceWeeklyHistory, type FinanceDailyHistory, type FinanceSummary, type FinanceWeeklyHistory } from '@/lib/api/orders'
-import { getWeekProgressInfo } from '@/lib/week-progress'
+import { formatWeekCalendarRange, getWeekProgressInfo } from '@/lib/week-progress'
 import {
   EmptyState,
   ErrorState,
@@ -4268,7 +4268,7 @@ function WeeklySalesHistoryModal({
                           <div className="flex min-w-0 items-center gap-2">
                             <span className="text-xs font-bold text-ink-900">Minggu {week.week}</span>
                             <span className="num text-xs text-muted">
-                              {Number(week.start_date.slice(8))}–{Number(week.end_date.slice(8))}
+                              {formatWeekCalendarRange(week.start_date, week.end_date)}
                             </span>
                           </div>
                           {weekProgress ? (

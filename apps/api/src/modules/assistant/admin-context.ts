@@ -5,6 +5,7 @@ import { loadWeeklyFacts, type WeeklyFacts } from "./facts";
 import { OFFICIAL_PRODUCTS } from "./official-products";
 import { calculateRecallLoss, getStockStatus, isStale, RETAIL_PRICE_OTHER, RETAIL_PRICE_SEBLAK, retailPriceForProduct } from "@daisuki/shared";
 import { retryTransientRead } from "../../lib/db-retry";
+import { getWibCalendarWeekWindow } from "../orders/finance-week";
 
 export interface AdminWarehouseStock {
   id: string;
@@ -253,25 +254,19 @@ export async function loadAdminContext(forceRefresh = false): Promise<AdminConte
 
 async function fetchAdminContextFresh(): Promise<AdminContext> {
   return retryTransientRead(async () => {
-    const nowWib = new Date(Date.now() + 7 * 60 * 60 * 1000);
-    const year = nowWib.getUTCFullYear();
-    const monthNumber = nowWib.getUTCMonth() + 1;
-    const monthStr = `${year}-${String(monthNumber).padStart(2, "0")}`;
-    const todayDay = nowWib.getUTCDate();
+    const weekWindow = getWibCalendarWeekWindow();
+    const monthStr = weekWindow.month;
+    const todayDay = weekWindow.todayDay;
     const todayDateWib = `${monthStr}-${String(todayDay).padStart(2, "0")}`;
-    const currentWeekNumber = todayDay <= 7 ? 1 : todayDay <= 14 ? 2 : todayDay <= 21 ? 3 : 4;
-    const weekStartDay = currentWeekNumber === 1 ? 1 : currentWeekNumber === 2 ? 8 : currentWeekNumber === 3 ? 15 : 22;
-    const nextYear = monthNumber === 12 ? year + 1 : year;
-    const nextMonthNumber = monthNumber === 12 ? 1 : monthNumber + 1;
-    const lastDay = new Date(Date.UTC(nextYear, nextMonthNumber - 1, 0)).getUTCDate();
-    const weekEndDay = currentWeekNumber === 1 ? 7 : currentWeekNumber === 2 ? 14 : currentWeekNumber === 3 ? 21 : lastDay;
-    const weekStartDate = `${monthStr}-${String(weekStartDay).padStart(2, "0")}`;
-    const weekEndDate = `${monthStr}-${String(weekEndDay).padStart(2, "0")}`;
+    const currentWeekNumber = weekWindow.week;
+    const weekStartDay = weekWindow.startDay;
+    const weekEndDay = weekWindow.endDay;
+    const weekStartDate = weekWindow.startDate;
+    const weekEndDate = weekWindow.endDate;
     const todayStartIso = `${todayDateWib}T00:00:00+07:00`;
-    const weekStartIso = `${weekStartDate}T00:00:00+07:00`;
-    const nextMonthStartIso = `${nextYear}-${String(nextMonthNumber).padStart(2, "0")}-01T00:00:00+07:00`;
-    const monthLabel = new Intl.DateTimeFormat("id-ID", { month: "long", year: "numeric", timeZone: "UTC" })
-      .format(new Date(Date.UTC(year, monthNumber - 1, 1)));
+    const weekStartIso = weekWindow.startIso;
+    const nextMonthStartIso = weekWindow.endExclusiveIso;
+    const monthLabel = weekWindow.monthLabel;
 
     const [
       warehouseRows,

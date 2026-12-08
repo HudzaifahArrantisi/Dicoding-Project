@@ -346,7 +346,8 @@ create table if not exists notifications (
   audience text not null check (audience in ('admin', 'mitra')),
   type text not null check (type in (
     'low_stock', 'stale_update', 'new_order', 'order_update', 'order_received',
-    'receipt_missing_proof', 'receipt_proof_requested', 'receipt_proof_uploaded'
+    'receipt_missing_proof', 'receipt_proof_requested', 'receipt_proof_uploaded',
+    'stock_recall_completed'
   )),
   partner_id uuid references partners(id) on delete cascade,
   user_id uuid references users(id) on delete cascade,
@@ -356,6 +357,12 @@ create table if not exists notifications (
   resolved_at timestamptz,
   created_at timestamptz not null default now()
 );
+alter table notifications drop constraint if exists notifications_type_check;
+alter table notifications add constraint notifications_type_check check (type in (
+  'low_stock', 'stale_update', 'new_order', 'order_update', 'order_received',
+  'receipt_missing_proof', 'receipt_proof_requested', 'receipt_proof_uploaded',
+  'stock_recall_completed'
+));
 create index if not exists notifications_audience_read_created_idx
   on notifications (audience, read_at, created_at desc);
 

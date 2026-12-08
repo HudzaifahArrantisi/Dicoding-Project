@@ -132,6 +132,7 @@ export interface StockQtyLike {
 export interface FullWarehouseRecallAlert {
   key: string
   status: 'pending' | 'completed'
+  isFullScope: boolean
   totalQty: number
   latestDateIso: string
   reasons: string[]
@@ -139,8 +140,10 @@ export interface FullWarehouseRecallAlert {
 }
 
 /**
- * Menentukan apakah mitra perlu menerima modal alert terpusat karena seluruh stok gudangnya
- * telah ditarik ke 0 pcs oleh Admin Pusat.
+ * Menentukan apakah mitra perlu menerima modal alert terpusat saat login:
+ * - Selalu tampil bila ada penarikan aktif (status `pending`) agar mitra mengetahui produk yang ditarik
+ *   dan menunggu penjemputan/pengiriman kembali ke Admin Pusat.
+ * - Tetap tampil untuk penarikan `completed` terakhir apabila seluruh stok gudang mitra masih 0 pcs.
  */
 export function selectFullWarehouseRecallAlert(
   recalls: readonly RecallLike[],
@@ -166,15 +169,16 @@ export function selectFullWarehouseRecallAlert(
       }
     }
     const mergedItems = Array.from(mergedMap.values())
-    const coversAllProducts = mergedItems.length >= totalProductCount
-    if (allStocksZero || coversAllProducts) {
+    if (mergedItems.length > 0) {
       const totalQty = mergedItems.reduce((sum, item) => sum + item.quantity, 0)
       const reasons = Array.from(
         new Set(pendingRecalls.map((r) => r.reason.trim()).filter(Boolean)),
       )
+      const isFullScope = allStocksZero || mergedItems.length >= totalProductCount
       return {
         key: `pending:${pendingRecalls.map((r) => r.id).join(',')}`,
         status: 'pending',
+        isFullScope,
         totalQty,
         latestDateIso: pendingRecalls[0].created_at,
         reasons,
@@ -191,6 +195,7 @@ export function selectFullWarehouseRecallAlert(
         return {
           key: `completed:${latestCompleted.id}`,
           status: 'completed',
+          isFullScope: true,
           totalQty: activeItems.reduce((sum, item) => sum + item.quantity, 0),
           latestDateIso: latestCompleted.completed_at ?? latestCompleted.created_at,
           reasons: latestCompleted.reason.trim() ? [latestCompleted.reason.trim()] : [],

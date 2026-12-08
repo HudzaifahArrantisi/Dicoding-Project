@@ -36,3 +36,20 @@ export function getWeekProgressInfo(
     elapsedRangeLabel: effectiveToday === startDay ? `tgl ${startDay}` : `${startDay}–${effectiveToday}`,
   }
 }
+
+const SHORT_ID_DAYS = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'] as const
+
+/** Format rentang tanggal pekan kalender beserta harinya, mis. "1–6 (Sel–Min)" atau "1 (Min)". */
+export function formatWeekCalendarRange(startDate: string, endDate: string): string {
+  const startDay = Number(startDate.slice(8))
+  const endDay = Number(endDate.slice(8))
+  const startDow = new Date(`${startDate}T00:00:00Z`).getUTCDay()
+  const endDow = new Date(`${endDate}T00:00:00Z`).getUTCDay()
+  if (Number.isNaN(startDow) || Number.isNaN(endDow)) {
+    return startDay === endDay ? `${startDay}` : `${startDay}–${endDay}`
+  }
+  if (startDay === endDay) {
+    return `${startDay} (${SHORT_ID_DAYS[startDow]})`
+  }
+  return `${startDay}–${endDay} (${SHORT_ID_DAYS[startDow]}–${SHORT_ID_DAYS[endDow]})`
+}

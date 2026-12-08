@@ -10,6 +10,7 @@ import {
   products,
   partnerStocks,
   stockLogs,
+  stockRecalls,
   notifications,
 } from "../../db/schema";
 import { getAuthUser } from "../../plugins/auth";
@@ -21,7 +22,7 @@ import {
 } from "@daisuki/shared";
 import { publishInventoryChange } from "../../realtime";
 import { saveBase64Image } from "../../lib/storage";
-import { getWibCalendarWeekWindow } from "./finance-week";
+import { getWibCalendarWeekWindow, getWibMonthCalendarWeeks } from "./finance-week";
 
 class CentralStockConflictError extends Error {}
 function canAdminChangeStatus(from: OrderStatus, to: OrderStatus): boolean {
@@ -250,17 +251,17 @@ export const ordersModule = new Elysia({ prefix: "/orders" })
     const monthNumber = Number(match[2]);
     const nextYear = monthNumber === 12 ? year + 1 : year;
     const nextMonthNumber = monthNumber === 12 ? 1 : monthNumber + 1;
-    const lastDay = new Date(Date.UTC(nextYear, nextMonthNumber - 1, 0)).getUTCDate();
     const startIso = `${month}-01T00:00:00+07:00`;
     const endIso = `${nextYear}-${String(nextMonthNumber).padStart(2, "0")}-01T00:00:00+07:00`;
+
+    const calendarWeeks = getWibMonthCalendarWeeks(year, monthNumber);
+    const week1EndDay = calendarWeeks[0]?.endDay ?? 7;
 
     const rows = await db.execute<{ week: number; units: number; gross: string; partner_count: number }>(sql`
       SELECT
         CASE
-          WHEN EXTRACT(DAY FROM (sl.created_at AT TIME ZONE 'Asia/Jakarta')) <= 7 THEN 1
-          WHEN EXTRACT(DAY FROM (sl.created_at AT TIME ZONE 'Asia/Jakarta')) <= 14 THEN 2
-          WHEN EXTRACT(DAY FROM (sl.created_at AT TIME ZONE 'Asia/Jakarta')) <= 21 THEN 3
-          ELSE 4
+          WHEN EXTRACT(DAY FROM (sl.created_at AT TIME ZONE 'Asia/Jakarta'))::int <= ${week1EndDay} THEN 1
+          ELSE 2 + FLOOR((EXTRACT(DAY FROM (sl.created_at AT TIME ZONE 'Asia/Jakarta'))::int - ${week1EndDay} - 1) / 7.0)::int
         END AS week,
         COALESCE(SUM(sl.qty_before - sl.qty_after), 0)::int AS units,
         COALESCE(SUM((sl.qty_before - sl.qty_after) *
@@ -278,19 +279,20 @@ export const ordersModule = new Elysia({ prefix: "/orders" })
     const byWeek = new Map(rows.map((row) => [Number(row.week), row]));
     const isCurrentMonth = month === currentMonth;
     const todayDay = nowWib.getUTCDate();
-    const currentWeek = isCurrentMonth ? (todayDay <= 7 ? 1 : todayDay <= 14 ? 2 : todayDay <= 21 ? 3 : 4) : null;
-    const weekRanges: Array<[number, number, number]> = [[1, 1, 7], [2, 8, 14], [3, 15, 21], [4, 22, lastDay]];
-    const weeks = weekRanges.map(([week, startDay, endDay]) => {
-      const row = byWeek.get(week);
+    const currentWeek = isCurrentMonth
+      ? (calendarWeeks.find((entry) => todayDay >= entry.startDay && todayDay <= entry.endDay)?.week ?? null)
+      : null;
+    const weeks = calendarWeeks.map((entry) => {
+      const row = byWeek.get(entry.week);
       return {
-        week,
-        start_date: `${month}-${String(startDay).padStart(2, "0")}`,
-        end_date: `${month}-${String(endDay).padStart(2, "0")}`,
+        week: entry.week,
+        start_date: entry.startDate,
+        end_date: entry.endDate,
         units: Number(row?.units ?? 0),
         gross: row?.gross ?? "0",
         partner_count: Number(row?.partner_count ?? 0),
-        is_current: currentWeek === week,
-        is_future: isCurrentMonth && week > (currentWeek ?? 0),
+        is_current: currentWeek === entry.week,
+        is_future: isCurrentMonth && entry.week > (currentWeek ?? 0),
       };
     });
     const monthLabel = new Intl.DateTimeFormat("id-ID", { month: "long", year: "numeric", timeZone: "UTC" })
@@ -432,6 +434,23 @@ export const ordersModule = new Elysia({ prefix: "/orders" })
 
       try {
         await db.transaction(async (tx) => {
+          const [activeRecall] = await tx
+            .select({ id: stockRecalls.id })
+            .from(stockRecalls)
+            .where(
+              and(
+                eq(stockRecalls.partner_id, partnerId),
+                eq(stockRecalls.status, "pending"),
+              ),
+            )
+            .limit(1);
+          if (activeRecall) {
+            throw new OrderWorkflowError(
+              409,
+              "Pengajuan restock sementara tidak dapat dilakukan karena stok cabang sedang dalam proses penarikan oleh Admin Pusat. Anda dapat mengajukan restock kembali setelah Admin mengonfirmasi barang diterima di gudang.",
+            );
+          }
+
           const reservedQuantities = new Map<string, number>();
           let hasBackorder = false;
           for (const item of [...body.items].sort((a, b) => a.product_id.localeCompare(b.product_id))) {
