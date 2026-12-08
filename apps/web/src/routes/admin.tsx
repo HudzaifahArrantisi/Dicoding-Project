@@ -10,6 +10,7 @@ import {
   AdminCountUp,
   AdminDangerButton,
   adminInputClass,
+  adminPillSelectClass,
   adminSelectClass,
 } from '@/components/admin/ui'
 import {
@@ -5536,98 +5537,127 @@ function StockPanel({
           recallScheduleFilter !== 'semua'
 
         return (
-          <div className="space-y-5">
+          <div className="space-y-6">
             {/* Header Halaman */}
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <h2 id="pending-recalls-title" className="font-display text-xl font-semibold text-ink-950 sm:text-2xl">
-                  Penarikan Barang
-                </h2>
-                <p className="mt-0.5 text-sm text-muted">
-                  Pantau nilai kerugian, unit ditarik, dan status penjemputan per mitra dan periode.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => openRecallModal()}
-                disabled={recallablePartners.length === 0}
-                className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-lg bg-crit px-4 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-crit-fg disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-crit cursor-pointer"
-              >
-                <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
-                <span>Tarik stok mitra</span>
-              </button>
-            </div>
+            <MitraSectionHeader
+              title="Penarikan Barang"
+              titleId="pending-recalls-title"
+              subtitle="Pantau nilai kerugian, unit ditarik, dan status penjemputan per mitra dan periode."
+              action={
+                <AdminDangerButton
+                  size="md"
+                  onClick={() => openRecallModal()}
+                  disabled={recallablePartners.length === 0}
+                >
+                  <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
+                  <span>Tarik stok mitra</span>
+                </AdminDangerButton>
+              }
+            />
 
-            {/* 1 Bar Ringkasan 4 Metrik Seimbang */}
-            <section aria-label="Ringkasan kerugian penarikan" className="dashboard-surface grid grid-cols-2 divide-y divide-line sm:grid-cols-4 sm:divide-x sm:divide-y-0">
-              <div className="p-4">
-                <p className="text-xs font-medium text-muted">Total Kerugian</p>
-                <p className="mt-1 font-display text-xl font-bold text-crit-fg tabular-nums">
+            {/* 4 Kartu Stat Terpisah */}
+            <section
+              aria-label="Ringkasan kerugian penarikan"
+              className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4"
+            >
+              <MitraCard className="p-5">
+                <p className="mitra-eyebrow">Total Kerugian</p>
+                <p className="mt-2 font-display text-2xl font-extrabold text-[var(--mitra-brand)] tabular-nums">
                   {formatRupiah(totalAllLossRp)}
                 </p>
-                <p className="mt-0.5 text-xs text-muted tabular-nums">
+                <p className="mt-1 text-xs font-medium text-[var(--mitra-ink-muted)] tabular-nums">
                   {allRecalls.length} penarikan tercatat
                 </p>
-              </div>
-              <div className="p-4">
-                <p className="text-xs font-medium text-muted">Total Unit Ditarik</p>
-                <p className="mt-1 font-display text-xl font-bold text-ink-950 tabular-nums">
+              </MitraCard>
+              <MitraCard className="p-5">
+                <p className="mitra-eyebrow">Total Unit Ditarik</p>
+                <p className="mt-2 font-display text-2xl font-extrabold text-[var(--mitra-ink)] tabular-nums">
                   {totalAllQty.toLocaleString('id-ID')} pcs
                 </p>
-                <p className="mt-0.5 text-xs text-muted tabular-nums">
+                <p className="mt-1 text-xs font-medium text-[var(--mitra-ink-muted)] tabular-nums">
                   {recallRegions.length} daerah terdampak
                 </p>
-              </div>
-              <div className="p-4">
-                <p className="text-xs font-medium text-muted">Menunggu Penjemputan</p>
-                <p className="mt-1 font-display text-xl font-bold text-ink-950 tabular-nums">
+              </MitraCard>
+              <MitraCard className="p-5">
+                <p className="mitra-eyebrow">Menunggu Penjemputan</p>
+                <p className="mt-2 font-display text-2xl font-extrabold text-[var(--mitra-ink)] tabular-nums">
                   {formatRupiah(pendingLossRp)}
                 </p>
-                <p className="mt-0.5 text-xs text-muted tabular-nums">
+                <p className="mt-1 text-xs font-medium text-[var(--mitra-ink-muted)] tabular-nums">
                   {pendingRecalls.length} penarikan aktif
                 </p>
-              </div>
-              <div className="p-4">
-                <p className="text-xs font-medium text-muted">Sudah Dijemput</p>
-                <p className="mt-1 font-display text-xl font-bold text-ok-fg tabular-nums">
+              </MitraCard>
+              <MitraCard className="p-5">
+                <p className="mitra-eyebrow">Sudah Dijemput</p>
+                <p className="mt-2 font-display text-2xl font-extrabold text-[var(--mitra-status-ok-fg)] tabular-nums">
                   {formatRupiah(completedLossRp)}
                 </p>
-                <p className="mt-0.5 text-xs text-muted tabular-nums">
+                <p className="mt-1 text-xs font-medium text-[var(--mitra-ink-muted)] tabular-nums">
                   {completedRecalls.length} penarikan selesai
                 </p>
-              </div>
+              </MitraCard>
             </section>
 
             {/* Detail Kerugian per Periode Penarikan */}
             {periodList.length > 0 ? (
-              <section className="dashboard-surface overflow-hidden" aria-label="Detail kerugian per periode penarikan">
-                <div className="flex items-center justify-between border-b border-line px-4 py-3.5 sm:px-5">
+              <MitraCard className="overflow-hidden" aria-label="Detail kerugian per periode penarikan">
+                <div className="flex items-center justify-between border-b border-[var(--mitra-line)] px-5 py-4">
                   <div>
-                    <h3 className="font-display text-sm font-semibold text-ink-950">
+                    <h3 className="font-display text-base font-bold text-[var(--mitra-ink)]">
                       Ringkasan per Periode
                     </h3>
-                    <p className="text-xs text-muted">Akumulasi kerugian dan unit ditarik tiap bulan</p>
+                    <p className="mt-0.5 text-xs text-[var(--mitra-ink-muted)]">
+                      Akumulasi kerugian dan unit ditarik tiap bulan
+                    </p>
                   </div>
                 </div>
 
                 {/* Mobile Cards */}
-                <div className="divide-y divide-line sm:hidden">
+                <div className="divide-y divide-[var(--mitra-line)] sm:hidden">
                   {periodList.map((period) => (
-                    <div key={period.monthKey} className="space-y-2 p-4 text-xs tabular-nums">
+                    <div key={period.monthKey} className="space-y-2.5 p-4 text-xs tabular-nums">
                       <div className="flex items-baseline justify-between gap-2">
-                        <span className="font-display text-sm font-semibold text-ink-950">{period.label}</span>
-                        <span className="font-display text-sm font-bold text-crit-fg">
+                        <span className="font-display text-sm font-bold text-[var(--mitra-ink)]">
+                          {period.label}
+                        </span>
+                        <span className="font-display text-sm font-extrabold text-[var(--mitra-brand)]">
                           {formatRupiah(period.totalLossRp)}
                         </span>
                       </div>
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-muted">
-                        <span>{period.recallCount} kali · {period.partners.size} mitra</span>
-                        <span className="font-medium text-ink-900">{period.totalQty.toLocaleString('id-ID')} pcs</span>
-                      </div>
-                      <div className="flex items-center justify-between gap-2 text-[11px] text-muted">
-                        <span>Menunggu: {formatRupiah(period.pendingLossRp)}</span>
-                        <span>Dijemput: {formatRupiah(period.completedLossRp)}</span>
-                      </div>
+                      <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 rounded-[16px] bg-[var(--mitra-surface-2)]/70 p-3">
+                        <div>
+                          <dt className="text-[10px] font-semibold uppercase tracking-wide text-[var(--mitra-ink-muted)]">
+                            Aktivitas
+                          </dt>
+                          <dd className="mt-0.5 font-medium text-[var(--mitra-ink)]">
+                            {period.recallCount} kali · {period.partners.size} mitra
+                          </dd>
+                        </div>
+                        <div className="text-right">
+                          <dt className="text-[10px] font-semibold uppercase tracking-wide text-[var(--mitra-ink-muted)]">
+                            Total Unit
+                          </dt>
+                          <dd className="mt-0.5 font-semibold text-[var(--mitra-ink)]">
+                            {period.totalQty.toLocaleString('id-ID')} pcs
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-[10px] font-semibold uppercase tracking-wide text-[var(--mitra-ink-muted)]">
+                            Menunggu
+                          </dt>
+                          <dd className="mt-0.5 text-[var(--mitra-ink-muted)]">
+                            {formatRupiah(period.pendingLossRp)}
+                          </dd>
+                        </div>
+                        <div className="text-right">
+                          <dt className="text-[10px] font-semibold uppercase tracking-wide text-[var(--mitra-ink-muted)]">
+                            Dijemput
+                          </dt>
+                          <dd className="mt-0.5 font-medium text-[var(--mitra-status-ok-fg)]">
+                            {formatRupiah(period.completedLossRp)}
+                          </dd>
+                        </div>
+                      </dl>
                     </div>
                   ))}
                 </div>
@@ -5636,32 +5666,34 @@ function StockPanel({
                 <div className="hidden overflow-x-auto sm:block">
                   <table className="w-full border-collapse text-left text-xs tabular-nums">
                     <thead>
-                      <tr className="border-b border-line bg-paper/60 text-muted">
-                        <th className="px-5 py-2.5 font-medium">Periode</th>
-                        <th className="px-4 py-2.5 font-medium">Aktivitas</th>
-                        <th className="px-4 py-2.5 text-right font-medium">Total Unit</th>
-                        <th className="px-4 py-2.5 text-right font-medium">Menunggu</th>
-                        <th className="px-4 py-2.5 text-right font-medium">Sudah Dijemput</th>
-                        <th className="px-5 py-2.5 text-right font-medium">Total Kerugian</th>
+                      <tr className="border-b border-[var(--mitra-line)] bg-[var(--mitra-surface-2)]">
+                        <th scope="col" className="mitra-eyebrow px-5 py-3 !text-[11px]">Periode</th>
+                        <th scope="col" className="mitra-eyebrow px-4 py-3 !text-[11px]">Aktivitas</th>
+                        <th scope="col" className="mitra-eyebrow px-4 py-3 text-right !text-[11px]">Total Unit</th>
+                        <th scope="col" className="mitra-eyebrow px-4 py-3 text-right !text-[11px]">Menunggu</th>
+                        <th scope="col" className="mitra-eyebrow px-4 py-3 text-right !text-[11px]">Sudah Dijemput</th>
+                        <th scope="col" className="mitra-eyebrow px-5 py-3 text-right !text-[11px]">Total Kerugian</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-line">
+                    <tbody className="divide-y divide-[var(--mitra-line)]">
                       {periodList.map((period) => (
-                        <tr key={period.monthKey} className="hover:bg-paper/50">
-                          <td className="px-5 py-3 font-semibold text-ink-950">{period.label}</td>
-                          <td className="px-4 py-3 text-muted">
+                        <tr key={period.monthKey} className="transition-colors hover:bg-[var(--mitra-surface-2)]/60">
+                          <td className="px-5 py-3.5 font-display text-sm font-semibold text-[var(--mitra-ink)]">
+                            {period.label}
+                          </td>
+                          <td className="px-4 py-3.5 text-[var(--mitra-ink-muted)]">
                             {period.recallCount} kali · {period.partners.size} cabang
                           </td>
-                          <td className="px-4 py-3 text-right font-medium text-ink-900">
+                          <td className="px-4 py-3.5 text-right font-semibold text-[var(--mitra-ink)]">
                             {period.totalQty.toLocaleString('id-ID')} pcs
                           </td>
-                          <td className="px-4 py-3 text-right text-muted">
+                          <td className="px-4 py-3.5 text-right text-[var(--mitra-ink-muted)]">
                             {formatRupiah(period.pendingLossRp)}
                           </td>
-                          <td className="px-4 py-3 text-right text-muted">
+                          <td className="px-4 py-3.5 text-right font-medium text-[var(--mitra-status-ok-fg)]">
                             {formatRupiah(period.completedLossRp)}
                           </td>
-                          <td className="px-5 py-3 text-right font-semibold text-crit-fg">
+                          <td className="px-5 py-3.5 text-right font-display text-sm font-bold text-[var(--mitra-brand)]">
                             {formatRupiah(period.totalLossRp)}
                           </td>
                         </tr>
@@ -5669,18 +5701,18 @@ function StockPanel({
                     </tbody>
                   </table>
                 </div>
-              </section>
+              </MitraCard>
             ) : null}
 
             {/* Riwayat & Status Penarikan */}
-            <section className="dashboard-surface overflow-hidden" aria-label="Daftar dan jadwal penarikan">
-              <div className="border-b border-line p-4 sm:px-5 space-y-3">
+            <section className="space-y-4" aria-label="Daftar dan jadwal penarikan">
+              <MitraCard className="space-y-3.5 p-4 sm:p-5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <h3 className="font-display text-sm font-semibold text-ink-950">
+                  <div className="flex items-center gap-2.5">
+                    <h3 className="font-display text-base font-bold text-[var(--mitra-ink)]">
                       Riwayat Penarikan
                     </h3>
-                    <span className="rounded-full bg-paper px-2 py-0.5 text-[11px] font-semibold text-muted tabular-nums">
+                    <span className="rounded-full bg-[var(--mitra-surface-2)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--mitra-ink-muted)] tabular-nums">
                       {filteredRecalls.length} data
                     </span>
                   </div>
@@ -5692,19 +5724,19 @@ function StockPanel({
                         setRecallRegionFilter('semua')
                         setRecallScheduleFilter('semua')
                       }}
-                      className="text-xs font-semibold text-ink-700 underline underline-offset-2 hover:text-ink-950 cursor-pointer"
+                      className="text-xs font-semibold text-[var(--mitra-brand)] hover:underline cursor-pointer"
                     >
                       Reset filter
                     </button>
                   ) : null}
                 </div>
 
-                <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
-                  {/* Tab Status Pill */}
+                <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                  {/* Segmented Control */}
                   <div
                     role="group"
                     aria-label="Filter status penarikan"
-                    className="inline-flex w-full rounded-lg border border-line bg-paper/60 p-1 lg:w-auto"
+                    className="inline-flex w-full rounded-full border border-[var(--mitra-line)] bg-[var(--mitra-surface-2)] p-1 lg:w-auto"
                   >
                     {(
                       [
@@ -5720,14 +5752,14 @@ function StockPanel({
                           type="button"
                           onClick={() => setRecallStatusFilter(opt.id)}
                           aria-pressed={active}
-                          className={`flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-md px-3 text-xs font-semibold transition-colors cursor-pointer lg:flex-initial ${
+                          className={`mitra-press flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-full px-3.5 text-xs font-semibold transition-colors cursor-pointer lg:flex-initial ${
                             active
-                              ? 'bg-ink-900 text-white'
-                              : 'text-ink-700 hover:text-ink-950'
+                              ? 'bg-[var(--mitra-ink)] text-white'
+                              : 'bg-transparent text-[var(--mitra-ink-muted)] hover:text-[var(--mitra-ink)]'
                           }`}
                         >
                           <span>{opt.label}</span>
-                          <span className={`tabular-nums ${active ? 'text-white/75' : 'text-muted'}`}>
+                          <span className={`tabular-nums ${active ? 'text-white/75' : 'text-[var(--mitra-ink-muted)]'}`}>
                             {opt.count}
                           </span>
                         </button>
@@ -5735,13 +5767,13 @@ function StockPanel({
                     })}
                   </div>
 
-                  {/* Filter Daerah & Tanggal */}
+                  {/* Filter Daerah & Tanggal Pill */}
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:flex lg:items-center">
                     <select
                       aria-label="Filter daerah penarikan"
                       value={recallRegionFilter}
                       onChange={(event) => setRecallRegionFilter(event.target.value)}
-                      className="min-h-10 rounded-lg border border-line bg-surface px-3 text-xs font-medium text-ink-900"
+                      className={`${adminPillSelectClass} text-xs`}
                     >
                       <option value="semua">Semua daerah ({recallRegions.length})</option>
                       {recallRegions.map((region) => (
@@ -5755,7 +5787,7 @@ function StockPanel({
                       aria-label="Filter jadwal tanggal penarikan"
                       value={recallScheduleFilter}
                       onChange={(event) => setRecallScheduleFilter(event.target.value)}
-                      className="min-h-10 rounded-lg border border-line bg-surface px-3 text-xs font-medium text-ink-900"
+                      className={`${adminPillSelectClass} text-xs`}
                     >
                       <option value="semua">Semua tanggal ({scheduleList.length} hari)</option>
                       {scheduleList.map((sch) => (
@@ -5766,88 +5798,77 @@ function StockPanel({
                     </select>
                   </div>
                 </div>
-              </div>
+              </MitraCard>
 
               {recalls.isLoading ? (
-                <div role="status" className="p-8 text-center text-sm text-muted">
-                  Memuat riwayat penarikan...
-                </div>
+                <LoadingState label="Memuat riwayat penarikan..." />
               ) : recalls.isError ? (
                 <ErrorState message={getErrorMessage(recalls.error)} onRetry={() => void recalls.refetch()} />
               ) : allRecalls.length === 0 ? (
-                <div className="p-8 text-center">
-                  <p className="text-sm font-medium text-ink-900">Belum ada riwayat penarikan barang</p>
-                  <p className="mt-1 text-xs text-muted">
-                    Klik tombol Tarik stok mitra di kanan atas untuk menjadwalkan penarikan.
-                  </p>
-                </div>
+                <EmptyState
+                  title="Belum ada riwayat penarikan barang"
+                  description="Klik tombol Tarik stok mitra di kanan atas untuk menjadwalkan penarikan."
+                />
               ) : filteredRecalls.length === 0 ? (
-                <div className="p-6 text-center text-xs text-muted">
-                  Tidak ada data penarikan barang yang cocok dengan filter terpilih.
-                </div>
+                <EmptyState
+                  title="Data tidak ditemukan"
+                  description="Tidak ada data penarikan barang yang cocok dengan filter terpilih."
+                />
               ) : (
-                <div className="divide-y divide-line">
+                <div className="space-y-2.5">
                   {filteredRecalls.map((recall) => {
                     const rowLoss = calculateRecallLoss(recall.items)
                     const isPending = recall.status === 'pending'
                     const regionLabel = extractPartnerRegion(recall.partner_name)
 
                     return (
-                      <button
+                      <article
                         key={recall.id}
-                        type="button"
-                        onClick={() => {
-                          resetPickupProofDraft()
-                          setSelectedRecall(recall)
-                        }}
-                        aria-label={`Buka detail penarikan ${recall.partner_name}, ${formatRecallPeriodLabel(recall.created_at)}`}
-                        className="group flex min-h-[76px] w-full flex-col justify-between gap-2.5 px-4 py-3.5 text-left transition-colors hover:bg-paper/60 focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-ink-900 sm:flex-row sm:items-center sm:px-5 cursor-pointer"
+                        className="mitra-lift rounded-[20px] border border-[var(--mitra-line)] bg-[var(--mitra-surface)] shadow-[var(--mitra-shadow-card)] hover:border-[var(--mitra-brand-soft)]"
                       >
-                        <span className="min-w-0 space-y-1">
-                          <span className="flex flex-wrap items-center gap-2">
-                            <span className="truncate text-sm font-semibold text-ink-950">
-                              {recall.partner_name}
-                            </span>
-                            <span
-                              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-                                isPending
-                                  ? 'bg-warn-bg text-warn-fg'
-                                  : 'bg-ok-bg text-ok-fg'
-                              }`}
-                            >
-                              {isPending ? 'Menunggu penjemputan' : 'Sudah dijemput'}
-                            </span>
-                            {isPending && recall.mitra_ready_at ? (
-                              <span className="inline-flex items-center gap-1 rounded-full bg-ok-bg px-2 py-0.5 text-[11px] font-semibold text-ok-fg">
-                                <CheckCircle2 className="size-3" aria-hidden="true" />
-                                Siap dijemput
+                        <button
+                          type="button"
+                          onClick={() => {
+                            resetPickupProofDraft()
+                            setSelectedRecall(recall)
+                          }}
+                          aria-label={`Buka detail penarikan ${recall.partner_name}, ${formatRecallPeriodLabel(recall.created_at)}`}
+                          className="group flex min-h-[76px] w-full flex-col justify-between gap-3 rounded-[20px] px-4 py-3.5 text-left sm:flex-row sm:items-center sm:px-5 cursor-pointer"
+                        >
+                          <span className="min-w-0 space-y-1.5">
+                            <span className="flex flex-wrap items-center gap-2">
+                              <span className="truncate font-display text-sm font-semibold text-[var(--mitra-ink)] sm:text-base">
+                                {recall.partner_name}
                               </span>
-                            ) : null}
+                              <MitraStatusChip tone={isPending ? 'menipis' : 'aman'} showDot>
+                                {isPending ? 'Menunggu penjemputan' : 'Sudah ditarik ke gudang'}
+                              </MitraStatusChip>
+                            </span>
+                            <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[var(--mitra-ink-muted)]">
+                              <span>{formatRecallPeriodLabel(recall.created_at)}</span>
+                              <span aria-hidden="true">·</span>
+                              <span>{regionLabel}</span>
+                              <span aria-hidden="true">·</span>
+                              <span>{recall.items.length} produk</span>
+                            </span>
                           </span>
-                          <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted">
-                            <span>{formatRecallPeriodLabel(recall.created_at)}</span>
-                            <span aria-hidden="true">·</span>
-                            <span>{regionLabel}</span>
-                            <span aria-hidden="true">·</span>
-                            <span>{recall.items.length} produk</span>
-                          </span>
-                        </span>
 
-                        <span className="flex shrink-0 items-center justify-between gap-3 sm:justify-end">
-                          <span className="text-left sm:text-right">
-                            <span className="block font-display text-sm font-bold text-ink-950 tabular-nums">
-                              {formatRupiah(rowLoss.total_loss_rp)}
+                          <span className="flex shrink-0 items-center justify-between gap-3 border-t border-[var(--mitra-line)]/70 pt-2.5 sm:justify-end sm:border-t-0 sm:pt-0">
+                            <span className="text-left sm:text-right">
+                              <span className="block font-display text-base font-bold text-[var(--mitra-ink)] tabular-nums">
+                                {formatRupiah(rowLoss.total_loss_rp)}
+                              </span>
+                              <span className="block text-xs text-[var(--mitra-ink-muted)] tabular-nums">
+                                {rowLoss.total_qty.toLocaleString('id-ID')} pcs
+                              </span>
                             </span>
-                            <span className="block text-xs text-muted tabular-nums">
-                              {rowLoss.total_qty.toLocaleString('id-ID')} pcs
-                            </span>
+                            <ChevronRight
+                              className="size-4 shrink-0 text-[var(--mitra-ink-muted)] transition-transform group-hover:translate-x-0.5 group-hover:text-[var(--mitra-ink)]"
+                              aria-hidden="true"
+                            />
                           </span>
-                          <ChevronRight
-                            className="size-4 shrink-0 text-muted transition-transform group-hover:translate-x-0.5 group-hover:text-ink-950"
-                            aria-hidden="true"
-                          />
-                        </span>
-                      </button>
+                        </button>
+                      </article>
                     )
                   })}
                 </div>
@@ -5864,20 +5885,20 @@ function StockPanel({
               }}
             >
               <Dialog.Portal>
-                <Dialog.Overlay className="fixed inset-0 z-50 bg-ink-900/55" />
-                <Dialog.Content className="fixed inset-x-3 top-1/2 z-50 mx-auto flex max-h-[calc(100dvh-2rem)] w-auto max-w-xl -translate-y-1/2 flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-2xl focus:outline-none sm:inset-x-6">
+                <Dialog.Overlay className="fixed inset-0 z-50 bg-[var(--mitra-ink)]/40 backdrop-blur-xs" />
+                <Dialog.Content className="admin-modal fixed inset-x-3 top-1/2 z-50 mx-auto flex max-h-[calc(100dvh-2rem)] w-auto max-w-xl -translate-y-1/2 flex-col overflow-hidden rounded-[var(--mitra-radius-modal)] border border-[var(--mitra-line)] bg-[var(--mitra-surface)] shadow-[var(--mitra-shadow-float)] focus:outline-none sm:inset-x-6">
                   {selectedRecall ? (() => {
                     const lossSummary = calculateRecallLoss(selectedRecall.items)
                     const isPending = selectedRecall.status === 'pending'
 
                     return (
                       <>
-                        <div className="flex shrink-0 items-start justify-between gap-3 border-b border-line px-4 py-3.5 sm:px-5">
+                        <div className="flex shrink-0 items-start justify-between gap-3 border-b border-[var(--mitra-line)] bg-[var(--mitra-surface)] px-5 py-4">
                           <div className="min-w-0">
-                            <Dialog.Title className="font-display text-base font-semibold text-ink-950 sm:text-lg">
+                            <Dialog.Title className="font-display text-lg font-bold text-[var(--mitra-ink)]">
                               Detail penarikan barang
                             </Dialog.Title>
-                            <Dialog.Description className="mt-1 truncate text-sm text-muted">
+                            <Dialog.Description className="mt-0.5 truncate text-xs text-[var(--mitra-ink-muted)] sm:text-sm">
                               {selectedRecall.partner_name} · {extractPartnerRegion(selectedRecall.partner_name)}
                             </Dialog.Description>
                           </div>
@@ -5885,14 +5906,14 @@ function StockPanel({
                             <button
                               type="button"
                               aria-label="Tutup detail penarikan"
-                              className="grid size-11 shrink-0 place-items-center rounded-md border border-line text-ink-700 hover:bg-paper focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900 cursor-pointer"
+                              className="mitra-press grid size-11 shrink-0 place-items-center rounded-full border border-[var(--mitra-line)] bg-[var(--mitra-surface)] text-[var(--mitra-ink-muted)] hover:bg-[var(--mitra-surface-2)] hover:text-[var(--mitra-ink)] cursor-pointer"
                             >
                               <X className="size-4" aria-hidden="true" />
                             </button>
                           </Dialog.Close>
                         </div>
 
-                        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4 sm:p-5">
+                        <div className="mitra-scroll-thin min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-5">
                           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                             <div className="rounded-lg border border-line bg-paper/50 p-3">
                               <p className="text-xs font-medium text-muted">Diajukan pada</p>
@@ -5959,62 +5980,14 @@ function StockPanel({
                             </span>
                           </div>
 
-                          <section className="rounded-lg border border-line bg-paper/40 p-3.5">
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <h3 className="text-xs font-semibold text-ink-900">Kesiapan mitra</h3>
-                              <span
-                                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-                                  selectedRecall.mitra_ready_at
-                                    ? 'bg-ok-bg text-ok-fg'
-                                    : 'bg-paper text-muted'
-                                }`}
-                              >
-                                {selectedRecall.mitra_ready_at
-                                  ? 'Barang siap dijemput'
-                                  : 'Belum dikonfirmasi mitra'}
-                              </span>
-                            </div>
-                            {selectedRecall.mitra_ready_at ? (
-                              <div className="mt-2 space-y-2">
-                                <p className="text-xs text-muted">
-                                  Dikonfirmasi {formatRecallDateTimeLabel(selectedRecall.mitra_ready_at)}
-                                </p>
-                                {selectedRecall.mitra_ready_note ? (
-                                  <p className="rounded-md bg-surface px-3 py-2 text-xs text-ink-800 border border-line">
-                                    {selectedRecall.mitra_ready_note}
-                                  </p>
-                                ) : null}
-                                {selectedRecall.mitra_ready_photo_url ? (
-                                  <a
-                                    href={resolveImageUrl(selectedRecall.mitra_ready_photo_url) ?? '#'}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    className="inline-flex items-center gap-2.5 rounded-lg border border-line bg-surface p-2 pr-3 text-xs font-medium text-ink-900 hover:bg-paper"
-                                  >
-                                    <img
-                                      src={resolveImageUrl(selectedRecall.mitra_ready_photo_url) ?? ''}
-                                      alt="Foto kesiapan barang mitra"
-                                      className="size-12 rounded-md object-cover"
-                                    />
-                                    <span>Lihat foto barang siap dijemput</span>
-                                  </a>
-                                ) : null}
-                              </div>
-                            ) : (
-                              <p className="mt-1.5 text-xs text-muted">
-                                Mitra belum menekan tombol konfirmasi barang siap dijemput.
-                              </p>
-                            )}
-                          </section>
-
                           {isPending ? (
                             <section className="space-y-3 rounded-lg border border-line bg-surface p-3.5">
                               <div>
                                 <h3 className="text-xs font-semibold text-ink-900">
-                                  Bukti serah terima penjemputan (opsional)
+                                  Bukti penerimaan fisik di gudang (opsional)
                                 </h3>
                                 <p className="mt-0.5 text-xs text-muted">
-                                  Lampirkan catatan fisik atau foto serah terima sebelum menandai sudah dijemput.
+                                  Lampirkan catatan fisik atau foto serah terima saat barang sudah kembali ke gudang Daisuki Pusat.
                                 </p>
                               </div>
                               <div>
@@ -6125,20 +6098,18 @@ function StockPanel({
                           ) : null}
                         </div>
 
-                        <div className="flex shrink-0 flex-col-reverse gap-2 border-t border-line bg-surface px-4 py-3 sm:flex-row sm:justify-end sm:px-5">
+                        <div className="flex shrink-0 flex-col-reverse gap-2 border-t border-[var(--mitra-line)] bg-[var(--mitra-surface)] px-5 py-3.5 sm:flex-row sm:justify-end">
                           <Dialog.Close asChild>
-                            <button
-                              type="button"
-                              className="min-h-11 rounded-md border border-line px-4 text-sm font-semibold text-ink-900 hover:bg-paper focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900 cursor-pointer"
-                            >
+                            <MitraButton variant="secondary" size="md">
                               Tutup
-                            </button>
+                            </MitraButton>
                           </Dialog.Close>
                           {isPending ? (
-                            <button
-                              type="button"
+                            <MitraButton
+                              variant="primary"
+                              size="md"
                               onClick={() => {
-                                if (window.confirm(`Konfirmasi penjemputan ${lossSummary.total_qty.toLocaleString('id-ID')} pcs dari ${selectedRecall.partner_name}?`)) {
+                                if (window.confirm(`Konfirmasi barang penarikan ${lossSummary.total_qty.toLocaleString('id-ID')} pcs dari ${selectedRecall.partner_name} sudah diterima fisik di gudang?`)) {
                                   completeRecall.mutate({
                                     id: selectedRecall.id,
                                     pickup_note: pickupNote.trim() || undefined,
@@ -6147,11 +6118,10 @@ function StockPanel({
                                 }
                               }}
                               disabled={completeRecall.isPending || isCompressingPickupPhoto}
-                              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-ink-900 px-4 text-sm font-semibold text-white hover:bg-ink-800 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900 cursor-pointer"
                             >
                               <CheckCircle2 className="size-4" aria-hidden="true" />
-                              {completeRecall.isPending ? 'Menyimpan...' : 'Tandai sudah dijemput'}
-                            </button>
+                              {completeRecall.isPending ? 'Menyimpan...' : 'Konfirmasi sudah ditarik ke gudang'}
+                            </MitraButton>
                           ) : null}
                         </div>
                       </>
