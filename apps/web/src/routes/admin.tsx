@@ -2526,26 +2526,39 @@ function AiOverviewCard({
       type="button"
       onClick={onClick}
       aria-label={`${title}: ${value}. ${metric}. Lihat rincian`}
-      className="group flex min-w-0 flex-col rounded-xl border border-line bg-surface shadow-xs p-4 text-left shadow-2xs transition-[border-color,box-shadow,transform] duration-200 ease-out hover:-translate-y-0.5 hover:border-ink-500/40 hover:shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-700 motion-reduce:transform-none sm:p-5"
+      className="mitra-lift mitra-press group flex min-w-0 flex-col rounded-[var(--mitra-radius-card)] border border-[var(--mitra-line)] bg-[var(--mitra-surface)] p-5 text-left shadow-[var(--mitra-shadow-card)] hover:border-[var(--mitra-brand-soft)] cursor-pointer sm:p-6"
     >
       <div className="flex w-full items-start justify-between gap-3">
         <div className="min-w-0">
-          <span className="text-[11px] font-semibold text-ink-700">{eyebrow}</span>
-          <h2 className="mt-1 font-display text-base font-semibold text-ink-900 sm:text-lg">{title}</h2>
+          <span className="mitra-eyebrow !text-[11px]">{eyebrow}</span>
+          <h2 className="mt-1 font-display text-base font-bold text-[var(--mitra-ink)] sm:text-lg">
+            {title}
+          </h2>
         </div>
-        <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-ink-50 text-ink-700 ring-1 ring-line">
-          <Icon className="size-4" aria-hidden="true" />
+        <span
+          className="grid size-10 shrink-0 place-items-center rounded-full bg-[var(--mitra-surface-2)] text-[var(--mitra-ink)]"
+          aria-hidden="true"
+        >
+          <Icon className="size-[18px]" />
         </span>
       </div>
       <div className="mt-5 min-w-0 flex-1">
-        <p className="font-display text-xl font-semibold leading-tight text-ink-900 break-words sm:text-2xl">{value}</p>
-        <p className="num mt-2 text-sm font-semibold tabular-nums text-ink-700">{metric}</p>
+        <p className="break-words font-display text-2xl font-extrabold leading-tight tracking-tight text-[var(--mitra-ink)] sm:text-[28px]">
+          {value}
+        </p>
+        <p className="num mt-2 text-sm font-semibold tabular-nums text-[var(--mitra-brand)]">
+          {metric}
+        </p>
         {visual ? <div className="mt-4">{visual}</div> : null}
       </div>
-      <div className="mt-5 flex w-full items-center justify-between gap-3 border-t border-line pt-3 text-xs">
-        <span className="min-w-0 text-muted">{detail}</span>
-        <span className="inline-flex shrink-0 items-center gap-1.5 font-semibold text-ink-700 group-hover:text-ink-900">
-          Rincian <ArrowRight className="size-3.5 transition-transform duration-200 group-hover:translate-x-0.5 motion-reduce:transform-none" aria-hidden="true" />
+      <div className="mt-5 flex w-full items-center justify-between gap-3 border-t border-[var(--mitra-line)] pt-3.5 text-xs">
+        <span className="min-w-0 truncate text-[var(--mitra-ink-muted)]">{detail}</span>
+        <span className="inline-flex shrink-0 items-center gap-1.5 font-semibold text-[var(--mitra-brand)] group-hover:underline">
+          Rincian{' '}
+          <ArrowRight
+            className="size-3.5 transition-transform duration-200 group-hover:translate-x-0.5 motion-reduce:transform-none"
+            aria-hidden="true"
+          />
         </span>
       </div>
     </button>
@@ -2881,40 +2894,39 @@ function AIInsightsPanel({
   }
 
   return (
-    <section className="dashboard-panel-enter min-w-0 space-y-6" aria-labelledby="ai-insights-title">
-      <div className="flex flex-col gap-4 border-b border-line pb-5 sm:flex-row sm:items-end sm:justify-between">
+    <section className="min-w-0 space-y-6" aria-labelledby="ai-insights-title">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
-          <h1 id="ai-insights-title" className="font-display text-2xl font-semibold text-ink-900 sm:text-3xl">
+          <h1
+            id="ai-insights-title"
+            className="font-display text-2xl font-bold tracking-tight text-[var(--mitra-ink)] sm:text-3xl"
+          >
             AI Insights
           </h1>
-          <p className="mt-1 max-w-xl text-sm leading-5 text-muted">
+          <p className="mt-1 max-w-xl text-sm leading-5 text-[var(--mitra-ink-muted)]">
             Ringkasan konsumsi produk, performa cabang, aktivitas wilayah, dan kepatuhan laporan stok.
           </p>
-          <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted tabular-nums">
-            <span>
+          <div className="mt-3 flex flex-wrap items-center gap-2 text-xs tabular-nums">
+            <span className="rounded-full border border-[var(--mitra-line)] bg-[var(--mitra-surface)] px-3 py-1 font-medium text-[var(--mitra-ink-muted)]">
               {data?.weekly_facts?.metadata.start_date
                 ? `Data aktif: ${data.weekly_facts.metadata.start_date} s/d ${data.weekly_facts.metadata.end_date}`
                 : 'Belum ada data terbit'}
             </span>
             {lastAnalysis ? (
-              <>
-                <span aria-hidden="true">·</span>
-                <span>Diperbarui {formatDetailedDateTime(lastAnalysis)}</span>
-              </>
+              <span className="rounded-full border border-[var(--mitra-line)] bg-[var(--mitra-surface)] px-3 py-1 font-medium text-[var(--mitra-ink-muted)]">
+                Diperbarui {formatDetailedDateTime(lastAnalysis)}
+              </span>
             ) : null}
             {data?.model_evaluation ? (
-              <>
-                <span aria-hidden="true">·</span>
-                <span>
-                  {data.model_evaluation.calibrated
-                    ? `Model AI aktif (${data.model_evaluation.evaluation_samples} data uji)`
-                    : 'Prioritas stok pakai aturan cabang'}
-                </span>
-              </>
+              <span className="rounded-full border border-[var(--mitra-line)] bg-[var(--mitra-surface)] px-3 py-1 font-medium text-[var(--mitra-ink-muted)]">
+                {data.model_evaluation.calibrated
+                  ? `Model AI aktif (${data.model_evaluation.evaluation_samples} data uji)`
+                  : 'Prioritas stok pakai aturan cabang'}
+              </span>
             ) : null}
-          </p>
+          </div>
           {selectedAnalysisRun && selectedAnalysisRun.id !== analysisRuns.data?.active_run_id ? (
-            <p className="mt-2 inline-flex items-center rounded-md border border-line bg-paper px-2.5 py-1 text-xs font-medium text-ink-800 tabular-nums">
+            <p className="mt-2.5 inline-flex items-center rounded-full border border-[var(--mitra-line)] bg-[var(--mitra-surface-2)] px-3 py-1 text-xs font-medium text-[var(--mitra-ink)] tabular-nums">
               {selectedAnalysisRun.status === 'creating'
                 ? `Menyiapkan data ${selectedAnalysisRun.start_date} s/d ${selectedAnalysisRun.end_date}...`
                 : selectedAnalysisRun.status === 'processing'
@@ -2927,11 +2939,11 @@ function AIInsightsPanel({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 sm:shrink-0 sm:justify-end">
-          <button
-            type="button"
+          <MitraButton
+            variant="primary"
+            size="md"
             onClick={() => void handleRunAiAnalysis()}
             disabled={startingAi || runStatus.data?.status === 'running' || loading || !selectedAnalysisRun || !['draft', 'approved'].includes(selectedAnalysisRun.status)}
-            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-ink-900 px-4 text-sm font-semibold text-white transition-colors hover:bg-ink-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {startingAi || runStatus.data?.status === 'running' ? (
               <>
@@ -2944,11 +2956,19 @@ function AIInsightsPanel({
                 <span>Training model</span>
               </>
             )}
-          </button>
+          </MitraButton>
         </div>
       </div>
-      {runStatus.data?.status === 'running' ? <p role="status" className="text-xs text-muted">Analisis berjalan di server. Data akan diperbarui saat selesai.</p> : null}
-      {runStatus.data?.status === 'failed' ? <p role="status" className="text-xs text-crit-fg">Analisis terakhir gagal. Periksa log API.</p> : null}
+      {runStatus.data?.status === 'running' ? (
+        <p role="status" className="text-xs font-medium text-[var(--mitra-ink-muted)]">
+          Analisis berjalan di server. Data akan diperbarui saat selesai.
+        </p>
+      ) : null}
+      {runStatus.data?.status === 'failed' ? (
+        <p role="status" className="text-xs font-semibold text-[var(--mitra-brand-deep)]">
+          Analisis terakhir gagal. Periksa log API.
+        </p>
+      ) : null}
 
       {error ? <ErrorState message={getErrorMessage(error)} onRetry={onRetry} /> : null}
 
@@ -2956,7 +2976,7 @@ function AIInsightsPanel({
         <LoadingState label="Memuat 4 kategori analisis AI..." />
       ) : error ? null : (
         <>
-          <div className="grid min-w-0 gap-4 md:grid-cols-2" aria-label="Ringkasan analisis AI">
+          <div className="grid min-w-0 grid-cols-1 gap-4 md:grid-cols-2" aria-label="Ringkasan analisis AI">
             <AiOverviewCard
               eyebrow="Konsumsi produk"
               title="Konsumsi produk tertinggi"
@@ -2966,11 +2986,23 @@ function AIInsightsPanel({
               Icon={Package}
               onClick={() => setActiveModal('products')}
               visual={totalSoldUnits > 0 ? (
-                <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-ink-100" role="img" aria-label={productSalesList.map((product) => product.product_name + ' ' + product.share_pct + '%').join(', ')}>
+                <div
+                  className="flex h-1.5 w-full gap-0.5 overflow-hidden rounded-full bg-[var(--mitra-surface-2)]"
+                  role="img"
+                  aria-label={productSalesList.map((product) => product.product_name + ' ' + product.share_pct + '%').join(', ')}
+                >
                   {productSalesList.map((product, index) => (
                     <span
                       key={product.product_name}
-                      className={['bg-ink-900', 'bg-ink-700', 'bg-ink-500', 'bg-ink-100'][index]}
+                      className={
+                        index === 0
+                          ? 'bg-[var(--mitra-brand)]'
+                          : index === 1
+                            ? 'bg-[var(--mitra-ink-muted)]/60'
+                            : index === 2
+                              ? 'bg-[var(--mitra-ink-muted)]/35'
+                              : 'bg-[var(--mitra-ink-muted)]/18'
+                      }
                       style={{ width: product.share_pct + '%' }}
                       title={product.product_name + ': ' + product.share_pct + '%'}
                     />
@@ -3090,66 +3122,161 @@ function PartnerAnalysisTable({ analysis }: { analysis?: AIInsights['partner_ana
   const number = (value: number) => Number.isFinite(value) ? value.toLocaleString('id-ID') : '—'
 
   return (
-    <section className="dashboard-surface min-w-0 overflow-hidden" aria-labelledby="partner-analysis-title">
-      <div className="flex flex-col gap-3 border-b border-line p-4 sm:flex-row sm:items-end sm:justify-between">
+    <MitraCard className="min-w-0 overflow-hidden" aria-labelledby="partner-analysis-title">
+      <div className="flex flex-col gap-3 border-b border-[var(--mitra-line)] p-5 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">
-          <h2 id="partner-analysis-title" className="font-display text-lg font-semibold text-ink-900">Analisis seluruh mitra</h2>
-          <p className="mt-1 text-xs text-muted">
+          <h2
+            id="partner-analysis-title"
+            className="font-display text-lg font-bold text-[var(--mitra-ink)]"
+          >
+            Analisis seluruh mitra
+          </h2>
+          <p className="mt-1 text-xs text-[var(--mitra-ink-muted)] tabular-nums">
             {analysis
               ? `${(keyword ? rows.length : analysis.rows.length).toLocaleString('id-ID')} mitra · ${analysis.metadata.start_date}–${analysis.metadata.end_date}`
               : 'Laporan Data Science belum tersedia'}
           </p>
         </div>
-        <label className="block sm:w-64">
+        <label className="relative block sm:w-72">
           <span className="sr-only">Cari mitra atau wilayah</span>
-          <input type="search" value={search} onChange={(event) => setSearch(event.target.value)}
-            placeholder="Cari mitra atau wilayah" className="min-h-11 w-full rounded-md border border-line bg-surface px-3 text-base text-ink-900 sm:text-sm" />
+          <Search
+            className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-[var(--mitra-ink-muted)]"
+            aria-hidden="true"
+          />
+          <input
+            type="search"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Cari mitra atau wilayah"
+            className={`${adminInputClass} pl-10`}
+          />
         </label>
       </div>
+
       {!analysis || analysis.rows.length === 0 ? (
-        <p className="p-4 text-sm text-muted">Belum ada hasil analisis mitra untuk ditampilkan.</p>
+        <p className="p-6 text-sm text-[var(--mitra-ink-muted)]">
+          Belum ada hasil analisis mitra untuk ditampilkan.
+        </p>
       ) : rows.length === 0 ? (
-        <p className="p-4 text-sm text-muted">Tidak ada mitra yang cocok dengan pencarian.</p>
+        <p className="p-6 text-sm text-[var(--mitra-ink-muted)]">
+          Tidak ada mitra yang cocok dengan pencarian.
+        </p>
       ) : (
         <>
-          <p id="partner-analysis-scroll-hint" className="border-b border-line bg-ink-50/60 px-4 py-2 text-xs text-muted lg:hidden">
-            Geser tabel ke samping untuk melihat semua kolom.
-          </p>
-          <div className="max-h-[70vh] overflow-auto overscroll-x-contain" role="region"
-            aria-label="Tabel analisis mitra" aria-describedby="partner-analysis-scroll-hint" tabIndex={0}>
-            <table className="w-full min-w-[880px] border-separate border-spacing-0 bg-surface text-left text-sm">
+          {/* Mobile (<768px): Daftar kartu 2x3 metrik */}
+          <div className="divide-y divide-[var(--mitra-line)] md:hidden">
+            {rows.map((row) => {
+              const regionText =
+                [row.regency_name, row.province_name]
+                  .filter((value) => value && !/^(unknown|tidak diketahui)$/i.test(value))
+                  .join(', ') || '—'
+              return (
+                <article key={row.partner_id} className="space-y-3 p-4">
+                  <div>
+                    <h3 className="font-display text-sm font-bold text-[var(--mitra-ink)]">
+                      {row.partner_name}
+                    </h3>
+                    <p className="mt-0.5 text-xs text-[var(--mitra-ink-muted)]">{regionText}</p>
+                  </div>
+                  <dl className="grid grid-cols-2 gap-2 rounded-[16px] bg-[var(--mitra-surface-2)]/70 p-3 sm:grid-cols-3">
+                    {PARTNER_COLUMNS.map((column) => {
+                      const value = row[column.key]
+                      const alert = ALERT_COLUMNS.has(column.key) && value > 0
+                      return (
+                        <div key={column.key} className="min-w-0">
+                          <dt className="truncate text-[10px] font-semibold uppercase tracking-wide text-[var(--mitra-ink-muted)]">
+                            {column.label}
+                          </dt>
+                          <dd
+                            className={`mt-0.5 font-display text-sm tabular-nums ${
+                              alert
+                                ? 'font-bold text-[var(--mitra-brand)]'
+                                : value === 0
+                                  ? 'font-medium text-[var(--mitra-ink-muted)]'
+                                  : 'font-bold text-[var(--mitra-ink)]'
+                            }`}
+                          >
+                            {number(value)}
+                          </dd>
+                        </div>
+                      )
+                    })}
+                  </dl>
+                </article>
+              )
+            })}
+            <div className="bg-[var(--mitra-surface-2)] p-4">
+              <p className="mitra-eyebrow !text-[11px]">
+                Total {rows.length.toLocaleString('id-ID')} mitra
+              </p>
+              <dl className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                {PARTNER_COLUMNS.map((column) => (
+                  <div key={column.key} className="min-w-0">
+                    <dt className="truncate text-[10px] font-semibold uppercase tracking-wide text-[var(--mitra-ink-muted)]">
+                      {column.label}
+                    </dt>
+                    <dd className="mt-0.5 font-display text-sm font-bold tabular-nums text-[var(--mitra-ink)]">
+                      {number(totals[column.key])}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+          </div>
+
+          {/* Desktop (>=768px): Tabel bersih tanpa scroll vertikal bersarang dan tanpa zebra biru */}
+          <div className="mitra-scroll-thin hidden overflow-x-auto md:block" role="region" aria-label="Tabel analisis mitra" tabIndex={0}>
+            <table className="w-full min-w-[780px] border-collapse bg-[var(--mitra-surface)] text-left text-sm">
               <caption className="sr-only">
                 Analisis mingguan setiap mitra: konsumsi, hari pelaporan, log stok, kejadian kritis, stok habis, dan permintaan restock.
               </caption>
               <thead>
-                <tr>
-                  <th scope="col" className="sticky top-0 left-0 z-30 border-r border-b border-line bg-ink-50 px-3 py-2.5 text-xs font-semibold whitespace-nowrap text-ink-700 sm:px-4">Mitra</th>
-                  <th scope="col" className="sticky top-0 z-20 border-r border-b border-line bg-ink-50 px-3 py-2.5 text-xs font-semibold whitespace-nowrap text-ink-700 sm:px-4">Wilayah</th>
+                <tr className="border-b border-[var(--mitra-line)] bg-[var(--mitra-surface-2)]">
+                  <th scope="col" className="mitra-eyebrow sticky top-0 z-20 bg-[var(--mitra-surface-2)] px-5 py-3.5 whitespace-nowrap !text-[11px]">
+                    Mitra
+                  </th>
+                  <th scope="col" className="mitra-eyebrow sticky top-0 z-20 bg-[var(--mitra-surface-2)] px-4 py-3.5 whitespace-nowrap !text-[11px]">
+                    Wilayah
+                  </th>
                   {PARTNER_COLUMNS.map((column) => (
-                    <th key={column.key} scope="col"
-                      className="sticky top-0 z-20 border-r border-b border-line bg-ink-50 px-3 py-2.5 text-right text-xs font-semibold whitespace-nowrap text-ink-700 sm:px-4">
+                    <th
+                      key={column.key}
+                      scope="col"
+                      className="mitra-eyebrow sticky top-0 z-20 bg-[var(--mitra-surface-2)] px-4 py-3.5 text-right whitespace-nowrap !text-[11px]"
+                    >
                       {column.label}
                     </th>
                   ))}
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="divide-y divide-[var(--mitra-line)]">
                 {rows.map((row) => (
-                  <tr key={row.partner_id} className="odd:bg-ink-50 hover:bg-ink-100">
-                    <th scope="row" className="sticky left-0 z-10 border-r border-b border-line bg-inherit px-3 py-2.5 font-medium text-ink-900 sm:px-4">
+                  <tr
+                    key={row.partner_id}
+                    className="transition-colors hover:bg-[var(--mitra-surface-2)]/60"
+                  >
+                    <th scope="row" className="px-5 py-3.5 font-display text-sm font-semibold text-[var(--mitra-ink)]">
                       {row.partner_name}
                     </th>
-                    <td className="border-r border-b border-line px-3 py-2.5 text-ink-700 sm:px-4">
-                      {[row.regency_name, row.province_name].filter((value) => value && !/^(unknown|tidak diketahui)$/i.test(value)).join(', ') || '—'}
+                    <td className="px-4 py-3.5 text-xs text-[var(--mitra-ink-muted)]">
+                      {[row.regency_name, row.province_name]
+                        .filter((value) => value && !/^(unknown|tidak diketahui)$/i.test(value))
+                        .join(', ') || '—'}
                     </td>
                     {PARTNER_COLUMNS.map((column) => {
                       const value = row[column.key]
                       const alert = ALERT_COLUMNS.has(column.key) && value > 0
                       return (
-                        <td key={column.key}
-                          className={`border-r border-b border-line px-3 py-2.5 text-right tabular-nums sm:px-4 ${
-                            alert ? 'font-semibold text-crit-fg' : value === 0 ? 'text-muted' : 'text-ink-900'
-                          }`}>
+                        <td
+                          key={column.key}
+                          className={`px-4 py-3.5 text-right font-display tabular-nums ${
+                            alert
+                              ? 'font-bold text-[var(--mitra-brand)]'
+                              : value === 0
+                                ? 'font-normal text-[var(--mitra-ink-muted)]'
+                                : 'font-semibold text-[var(--mitra-ink)]'
+                          }`}
+                        >
                           {number(value)}
                         </td>
                       )
@@ -3158,14 +3285,21 @@ function PartnerAnalysisTable({ analysis }: { analysis?: AIInsights['partner_ana
                 ))}
               </tbody>
               <tfoot>
-                <tr>
-                  <th scope="row" className="sticky bottom-0 left-0 z-30 border-r border-t-2 border-line bg-ink-100 px-3 py-2.5 text-xs font-semibold whitespace-nowrap text-ink-900 sm:px-4">
+                <tr className="border-t-2 border-[var(--mitra-line)] bg-[var(--mitra-surface-2)]">
+                  <th
+                    scope="row"
+                    className="sticky bottom-0 z-20 bg-[var(--mitra-surface-2)] px-5 py-3.5 font-display text-xs font-bold whitespace-nowrap text-[var(--mitra-ink)]"
+                  >
                     Total {rows.length.toLocaleString('id-ID')} mitra
                   </th>
-                  <td className="sticky bottom-0 z-20 border-r border-t-2 border-line bg-ink-100 px-3 py-2.5 text-xs text-muted sm:px-4">—</td>
+                  <td className="sticky bottom-0 z-20 bg-[var(--mitra-surface-2)] px-4 py-3.5 text-xs text-[var(--mitra-ink-muted)]">
+                    —
+                  </td>
                   {PARTNER_COLUMNS.map((column) => (
-                    <td key={column.key}
-                      className="sticky bottom-0 z-20 border-r border-t-2 border-line bg-ink-100 px-3 py-2.5 text-right text-xs font-semibold tabular-nums text-ink-900 sm:px-4">
+                    <td
+                      key={column.key}
+                      className="sticky bottom-0 z-20 bg-[var(--mitra-surface-2)] px-4 py-3.5 text-right font-display text-xs font-bold tabular-nums text-[var(--mitra-ink)]"
+                    >
                       {number(totals[column.key])}
                     </td>
                   ))}
@@ -3175,7 +3309,7 @@ function PartnerAnalysisTable({ analysis }: { analysis?: AIInsights['partner_ana
           </div>
         </>
       )}
-    </section>
+    </MitraCard>
   )
 }
 
