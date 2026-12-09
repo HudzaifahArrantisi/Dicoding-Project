@@ -244,7 +244,7 @@ export function MitraDesktopPillNav({
     <div className="pointer-events-none fixed right-6 top-1/2 z-30 hidden -translate-y-1/2 flex-col items-center gap-2.5 lg:flex">
       <nav
         aria-label="Menu mitra"
-        className="pointer-events-auto flex w-[72px] flex-col items-center gap-1.5 rounded-[20px] border border-[var(--border)] bg-[var(--surface)] p-2 shadow-[var(--shadow-card)]"
+        className="pointer-events-auto flex w-[84px] flex-col items-center gap-1.5 rounded-[20px] border border-[var(--border)] bg-[var(--surface)] p-2 shadow-[var(--shadow-card)]"
       >
         {DESKTOP_ITEMS.map(({ id, label, shortLabel, Icon }) => {
           const isActive = activeTab === id
@@ -258,7 +258,7 @@ export function MitraDesktopPillNav({
               aria-label={label}
               title={label}
               className={cn(
-                'group relative flex size-14 shrink-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-[14px] px-1 transition-colors duration-150 ease-out',
+                'group relative flex h-14 w-[68px] shrink-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-[14px] px-1 transition-colors duration-150 ease-out',
                 isActive
                   ? 'bg-[var(--brand)] font-semibold text-white'
                   : 'font-medium text-[var(--ink-muted)] hover:bg-[var(--surface-muted)] hover:text-[var(--ink)]',
@@ -300,7 +300,7 @@ export function MitraDesktopPillNav({
         onClick={onLogout}
         aria-label="Keluar dari akun"
         title="Keluar"
-        className="pointer-events-auto group relative flex h-[64px] w-[72px] shrink-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-[20px] border border-[var(--border)] bg-[var(--surface)] px-1 text-[var(--ink-muted)] shadow-[var(--shadow-card)] transition-colors duration-150 ease-out hover:bg-[var(--danger-soft)] hover:text-[var(--danger)]"
+        className="pointer-events-auto group relative flex h-[64px] w-[84px] shrink-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-[20px] border border-[var(--border)] bg-[var(--surface)] px-1 text-[var(--ink-muted)] shadow-[var(--shadow-card)] transition-colors duration-150 ease-out hover:bg-[var(--danger-soft)] hover:text-[var(--danger)]"
       >
         <LogOut className="size-5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
         <span className="text-[12px] leading-[14px] font-medium">Keluar</span>

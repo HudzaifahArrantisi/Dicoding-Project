@@ -1096,7 +1096,7 @@ function StocksPanel({
       ) : null}
 
       {/* 2. Stok Gudang Pusat Daisuki (1 Kartu Putih Netral) */}
-      <SurfaceCard data-tour="central-stock-card">
+      <SurfaceCard data-tour="central-stock-card" className="p-4 sm:p-5">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-[15px] leading-[22px] font-semibold text-[var(--ink)]">
             Stok gudang pusat Daisuki
@@ -1540,10 +1540,10 @@ function OrderForm({
                   key={stock.product_id}
                   className={
                     isExceeded
-                      ? 'border-[var(--warning)] ring-1 ring-[var(--warning)]'
+                      ? 'p-4 sm:p-5 border-[var(--warning)] ring-1 ring-[var(--warning)]'
                       : isSelected
-                        ? 'border-[var(--brand)] ring-1 ring-[var(--brand)]'
-                        : undefined
+                        ? 'p-4 sm:p-5 border-[var(--brand)] ring-1 ring-[var(--brand)]'
+                        : 'p-4 sm:p-5'
                   }
                 >
                   <div className="flex h-full flex-col justify-between gap-4">
@@ -1726,7 +1726,7 @@ function OrderForm({
       ) : null}
 
       {/* Section Catatan untuk admin (opsional) */}
-      <SurfaceCard>
+      <SurfaceCard className="p-4 sm:p-5">
         <div className="space-y-3">
           {hasAnyExceeded ? (
             <div className="flex items-start gap-2 rounded-[var(--r-control)] bg-[var(--warning-soft)] px-3.5 py-2.5 text-[13px] leading-[18px] text-[var(--warning)]">
@@ -2948,7 +2948,7 @@ function ProfilePanel({
         {/* Section 1: Foto profil */}
         <section className="space-y-4">
           <SectionHeader title="Foto profil" />
-          <SurfaceCard>
+          <SurfaceCard className="p-4 sm:p-6">
             <div className="flex flex-wrap items-center gap-4">
               {photo ? (
                 <img
@@ -3028,7 +3028,7 @@ function ProfilePanel({
         {/* Section 2: Data mitra */}
         <section className="space-y-4">
           <SectionHeader title="Data mitra" />
-          <SurfaceCard>
+          <SurfaceCard className="p-4 sm:p-6">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
               <div data-tour="profile-section" className="space-y-1.5">
                 <label
@@ -3112,7 +3112,7 @@ function ProfilePanel({
         {/* Section 3: Wilayah */}
         <section className="space-y-4">
           <SectionHeader title="Wilayah" />
-          <SurfaceCard>
+          <SurfaceCard className="p-4 sm:p-6">
             <RegionPicker
               idPrefix="profile-region"
               value={region}
@@ -3171,7 +3171,7 @@ function ProfilePanel({
           title="Akun"
           description="Keluar dari sesi portal mitra pada perangkat ini."
         />
-        <SurfaceCard>
+        <SurfaceCard className="p-4 sm:p-6">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="min-w-0">
               <p className="text-[14px] leading-[20px] font-semibold text-[var(--ink)]">
@@ -3700,7 +3700,7 @@ function MitraLogsPanel({ query, partnerName }: MitraLogsPanelProps) {
           description="Catatan perubahan stok fisik harian dan konfirmasi penerimaan pesanan restock akan otomatis tercatat di sini."
         />
       ) : viewMode === 'calendar' ? (
-        <SurfaceCard className="space-y-5">
+        <SurfaceCard className="space-y-5 p-4 sm:p-6">
           {/* Header Navigasi Minggu */}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-[15px] leading-[22px] font-semibold tabular-nums text-[var(--ink)]">
@@ -3775,15 +3775,19 @@ function MitraLogsPanel({ query, partnerName }: MitraLogsPanelProps) {
                 activeDateLogs.length > 0 ? (
                   <div className="flex flex-wrap items-center gap-2">
                     {totalDayConsumed > 0 ? (
-                      <StatusBadge tone="neutral" hideDot>
-                        <ArrowUp className="size-3.5 shrink-0" aria-hidden="true" />
-                        <span>Keluar {totalDayConsumed.toLocaleString('id-ID')} pcs</span>
+                      <StatusBadge
+                        tone="danger"
+                        icon={<ArrowUp className="size-3.5" />}
+                      >
+                        Terjual {totalDayConsumed.toLocaleString('id-ID')} pcs
                       </StatusBadge>
                     ) : null}
                     {totalDayRestocked > 0 ? (
-                      <StatusBadge tone="success" hideDot>
-                        <ArrowDown className="size-3.5 shrink-0" aria-hidden="true" />
-                        <span>Masuk {totalDayRestocked.toLocaleString('id-ID')} pcs</span>
+                      <StatusBadge
+                        tone="success"
+                        icon={<ArrowDown className="size-3.5" />}
+                      >
+                        Masuk {totalDayRestocked.toLocaleString('id-ID')} pcs
                       </StatusBadge>
                     ) : null}
                   </div>
