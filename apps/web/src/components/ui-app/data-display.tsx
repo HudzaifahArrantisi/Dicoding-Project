@@ -168,10 +168,14 @@ export function AdminModal({
         <Dialog.Overlay className="fixed inset-0 z-50 bg-[var(--ink)]/40 backdrop-blur-[2px]" />
         <Dialog.Content
           className={cn(
-            'admin-modal fixed inset-x-0 bottom-0 z-50 flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-[var(--r-card)] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-modal)] focus:outline-none sm:inset-auto sm:left-1/2 sm:top-1/2 sm:max-h-[88vh] sm:w-[calc(100%-2rem)] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-[var(--r-card)]',
+            'admin-modal mitra-modal fixed inset-x-0 bottom-0 z-50 flex max-h-[90dvh] w-full flex-col overflow-hidden rounded-t-[20px] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-modal)] focus:outline-none sm:inset-auto sm:left-1/2 sm:top-1/2 sm:max-h-[88vh] sm:w-[calc(100%-2rem)] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-[var(--r-card)]',
             maxWidthClass,
           )}
         >
+          {/* Mobile bottom-sheet handle */}
+          <div className="flex justify-center pt-2.5 sm:hidden" aria-hidden="true">
+            <span className="h-1 w-10 rounded-full bg-[var(--border)]" />
+          </div>
           {/* Sticky Header */}
           <div className="shrink-0 border-b border-[var(--border)] bg-[var(--surface)] px-4 py-4 sm:px-6">
             <div className="flex items-start justify-between gap-3">
