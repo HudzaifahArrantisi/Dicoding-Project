@@ -16,10 +16,12 @@ import {
   NumberStepper,
   PageHeader,
   PageShell,
+  SalesAreaChart,
   SectionHeader,
   StatCard,
   StatusBadge,
   SurfaceCard,
+  type SalesAreaChartPoint,
   adminInputClass as uiAdminInputClass,
   adminSelectClass as uiAdminSelectClass,
 } from '@/components/ui-admin'
@@ -91,7 +93,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { toast } from 'sonner'
-import { getFinanceDailyHistory, getFinanceSummary, getFinanceWeeklyHistory, type FinanceDailyHistory, type FinanceSummary, type FinanceWeeklyHistory } from '@/lib/api/orders'
+import { getFinanceDailyHistory, getFinanceMonthlyHistory, getFinanceSummary, getFinanceWeeklyHistory, type FinanceDailyHistory, type FinanceMonthlyHistory, type FinanceSummary, type FinanceWeeklyHistory } from '@/lib/api/orders'
 import { formatWeekCalendarRange, getWeekProgressInfo } from '@/lib/week-progress'
 import {
   EmptyState,
@@ -3382,6 +3384,8 @@ function AdminDashboard() {
   const [dailyHistoryOpen, setDailyHistoryOpen] = useState(false)
   const [weeklyHistoryOpen, setWeeklyHistoryOpen] = useState(false)
   const [weeklyHistoryMonth, setWeeklyHistoryMonth] = useState<string | null>(null)
+  const [monthlyHistoryOpen, setMonthlyHistoryOpen] = useState(false)
+  const [monthlyHistoryYear, setMonthlyHistoryYear] = useState<number | null>(null)
 
   useEffect(() => {
     if (chat) {
@@ -3487,6 +3491,12 @@ function AdminDashboard() {
     queryKey: ['admin-finance-weekly-history', weeklyHistoryMonth],
     queryFn: () => getFinanceWeeklyHistory(weeklyHistoryMonth ?? undefined),
     enabled: user?.role === 'admin' && weeklyHistoryOpen,
+    staleTime: 60_000,
+  })
+  const monthlyHistory = useQuery<FinanceMonthlyHistory>({
+    queryKey: ['admin-finance-monthly-history', monthlyHistoryYear],
+    queryFn: () => getFinanceMonthlyHistory(monthlyHistoryYear ?? undefined),
+    enabled: user?.role === 'admin' && monthlyHistoryOpen,
     staleTime: 60_000,
   })
   const stocks = useQuery<StockItem[]>({
@@ -3862,7 +3872,12 @@ function AdminDashboard() {
 
                 <StatCard
                   label="Estimasi 30 hari"
-                  icon={<BarChart3 className="size-4" />}
+                  onClick={() => setMonthlyHistoryOpen(true)}
+                  cornerAction={
+                    <span className="inline-flex items-center gap-1 text-[12px] leading-[16px] font-semibold text-[var(--brand)]">
+                      Detail bulanan <ArrowRight className="size-3.5" aria-hidden="true" />
+                    </span>
+                  }
                   value={Number(finance.data.sales_estimate_30d).toLocaleString('id-ID', {
                     style: 'currency',
                     currency: 'IDR',
@@ -3890,6 +3905,16 @@ function AdminDashboard() {
             month={weeklyHistoryMonth}
             onMonthChange={setWeeklyHistoryMonth}
             onRetry={() => void weeklyHistory.refetch()}
+          />
+          <MonthlySalesHistoryModal
+            open={monthlyHistoryOpen}
+            onOpenChange={(open) => { setMonthlyHistoryOpen(open); if (!open) setMonthlyHistoryYear(null) }}
+            data={monthlyHistory.data}
+            loading={monthlyHistory.isLoading}
+            error={monthlyHistory.error}
+            year={monthlyHistoryYear}
+            onYearChange={setMonthlyHistoryYear}
+            onRetry={() => void monthlyHistory.refetch()}
           />
           {tab === 'stocks' && finance.isError ? (
             <AdminErrorState message={getErrorMessage(finance.error)} onRetry={() => void finance.refetch()} />
@@ -4103,94 +4128,110 @@ function DailySalesHistoryModal({
   const startDay = data ? Number(data.start_date.slice(8)) : null
   const endDay = data ? Number(data.end_date.slice(8)) : null
 
+  const chartPoints = useMemo<SalesAreaChartPoint[]>(() => {
+    if (!data) return []
+    const [year, monthNumber] = data.month.split('-').map(Number)
+    const sDay = Number(data.start_date.slice(8))
+    const eDay = Number(data.end_date.slice(8))
+    const byDate = new Map(data.days.map((d) => [d.date, d]))
+    const shortWeekdayFmt = new Intl.DateTimeFormat('id-ID', { weekday: 'short', timeZone: 'UTC' })
+    const fullDayFmt = new Intl.DateTimeFormat('id-ID', { weekday: 'long', day: 'numeric', month: 'short', timeZone: 'UTC' })
+
+    const list: SalesAreaChartPoint[] = []
+    for (let day = sDay; day <= eDay; day += 1) {
+      const dateStr = `${data.month}-${String(day).padStart(2, '0')}`
+      const entry = byDate.get(dateStr)
+      const refDate = new Date(Date.UTC(year, monthNumber - 1, day))
+      const shortWeekday = shortWeekdayFmt.format(refDate).replace(/\.$/, '')
+      list.push({
+        id: dateStr,
+        shortLabel: shortWeekday,
+        fullLabel: entry?.day_label ?? fullDayFmt.format(refDate),
+        value: Number(entry?.gross ?? 0),
+        units: entry?.units ?? 0,
+        partnerCount: entry?.partner_count ?? 0,
+        isCurrent: entry?.is_today ?? false,
+        isFuture: day > data.today_day,
+      })
+    }
+    return list
+  }, [data])
+
   return (
-    <Dialog.Root open={open} onOpenChange={onOpenChange}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-ink-900/45 backdrop-blur-xs" />
-        <Dialog.Content className="fixed left-1/2 top-1/2 z-50 max-h-[88vh] w-[calc(100%-1.25rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-line bg-surface shadow-2xl focus:outline-none">
-          <div className="sticky top-0 z-10 border-b border-line bg-surface/95 px-4 py-3.5 backdrop-blur-md sm:px-5">
-            <div className="flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <Dialog.Title className="font-display text-base font-bold text-ink-900 sm:text-lg">
-                  Penjualan Harian
-                </Dialog.Title>
-                <Dialog.Description className="mt-0.5 text-xs text-muted">
-                  {data
-                    ? `Minggu ${data.week} (${startDay}–${endDay} ${data.month_label}) · Hari ${data.day_in_week}/${data.total_days_in_week}`
-                    : 'Rincian estimasi penjualan harian pada minggu berjalan.'}
-                </Dialog.Description>
+    <AdminModal
+      open={open}
+      onOpenChange={onOpenChange}
+      maxWidthClass="sm:max-w-xl"
+      closeLabel="Tutup rincian harian"
+      title="Penjualan harian"
+      description={
+        data
+          ? `Minggu ${data.week} (${startDay}–${endDay} ${data.month_label}) · Hari ${data.day_in_week}/${data.total_days_in_week}`
+          : 'Rincian estimasi penjualan harian pada minggu berjalan.'
+      }
+    >
+      <div className="space-y-4">
+        {loading ? (
+          <AdminSkeleton label="Memuat rincian harian..." rows={3} />
+        ) : error ? (
+          <AdminErrorState message={getErrorMessage(error)} onRetry={onRetry} />
+        ) : data ? (
+          <>
+            <div className="flex items-baseline justify-between gap-3 rounded-[var(--r-control)] border border-[var(--border)] bg-[var(--surface-muted)] px-4 py-3">
+              <div>
+                <p className="text-xs font-medium text-[var(--ink-muted)]">
+                  Total Minggu {data.week} (Hari 1–{data.day_in_week})
+                </p>
+                <strong className="mt-0.5 block text-xl font-bold tabular-nums text-[var(--ink)]">
+                  {currency(data.total_gross)}
+                </strong>
               </div>
-              <Dialog.Close asChild>
-                <button
-                  type="button"
-                  aria-label="Tutup rincian harian"
-                  className="inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-muted transition-colors hover:bg-ink-50 hover:text-ink-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-700"
-                >
-                  <X className="size-5" aria-hidden="true" />
-                </button>
-              </Dialog.Close>
+              <span className="shrink-0 text-xs font-semibold tabular-nums text-[var(--ink-muted)]">
+                {data.total_units.toLocaleString('id-ID')} pcs
+              </span>
             </div>
-          </div>
 
-          <div className="space-y-3 px-4 py-4 sm:px-5">
-            {loading ? (
-              <LoadingState label="Memuat rincian harian..." />
-            ) : error ? (
-              <ErrorState message={getErrorMessage(error)} onRetry={onRetry} />
-            ) : data ? (
-              <>
-                <div className="flex items-baseline justify-between gap-3 rounded-xl border border-line bg-ink-50/60 px-3.5 py-3">
-                  <div>
-                    <p className="text-[11px] font-medium text-muted">
-                      Total Minggu {data.week} (Hari 1–{data.day_in_week})
-                    </p>
-                    <strong className="num mt-0.5 block font-display text-xl font-bold tabular-nums text-ink-900">
-                      {currency(data.total_gross)}
-                    </strong>
+            <SalesAreaChart
+              points={chartPoints}
+              ariaLabel={`Grafik penjualan harian Minggu ${data.week} ${data.month_label}`}
+            />
+
+            <ul className="divide-y divide-[var(--border)] overflow-hidden rounded-[var(--r-card)] border border-[var(--border)] bg-[var(--surface)]">
+              {data.days.map((day) => (
+                <li
+                  key={day.date}
+                  className={`px-4 py-3 ${day.is_today ? 'bg-[var(--surface-muted)]/70' : ''}`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span className="text-xs font-semibold text-[var(--ink)]">
+                        Hari {day.day_in_week}
+                      </span>
+                      <span className="truncate text-xs text-[var(--ink-muted)]">
+                        {day.day_label}
+                      </span>
+                    </div>
+                    {day.is_today ? (
+                      <StatusBadge tone="neutral" hideDot>
+                        Hari ini
+                      </StatusBadge>
+                    ) : null}
                   </div>
-                  <span className="num shrink-0 text-xs font-semibold tabular-nums text-ink-700">
-                    {data.total_units.toLocaleString('id-ID')} pcs
-                  </span>
-                </div>
-
-                <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
-                  {data.days.map((day) => (
-                    <li
-                      key={day.date}
-                      className={`px-3.5 py-3 ${day.is_today ? 'bg-ink-50/80' : ''}`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex min-w-0 items-center gap-2">
-                          <span className="text-xs font-bold text-ink-900">
-                            Hari {day.day_in_week}
-                          </span>
-                          <span className="truncate text-xs text-muted">
-                            {day.day_label}
-                          </span>
-                        </div>
-                        {day.is_today ? (
-                          <span className="shrink-0 rounded-full bg-ink-900 px-2 py-0.5 text-[10px] font-semibold text-white">
-                            Hari ini
-                          </span>
-                        ) : null}
-                      </div>
-                      <div className="mt-1 flex items-baseline justify-between gap-3">
-                        <strong className="num font-display text-base font-bold tabular-nums text-ink-900 sm:text-lg">
-                          {currency(day.gross)}
-                        </strong>
-                        <span className="num shrink-0 text-xs tabular-nums text-muted">
-                          {day.units.toLocaleString('id-ID')} pcs · {day.partner_count} mitra
-                        </span>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              </>
-            ) : null}
-          </div>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+                  <div className="mt-1 flex items-baseline justify-between gap-3">
+                    <strong className="text-base font-bold tabular-nums text-[var(--ink)]">
+                      {currency(day.gross)}
+                    </strong>
+                    <span className="shrink-0 text-xs tabular-nums text-[var(--ink-muted)]">
+                      {day.units.toLocaleString('id-ID')} pcs · {day.partner_count} mitra
+                    </span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : null}
+      </div>
+    </AdminModal>
   )
 }
 
@@ -4217,114 +4258,251 @@ function WeeklySalesHistoryModal({
   const currency = (value: string | number) =>
     Number(value).toLocaleString('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 })
 
+  const chartPoints = useMemo<SalesAreaChartPoint[]>(() => {
+    if (!data) return []
+    return data.weeks.map((week) => ({
+      id: `week-${week.week}`,
+      shortLabel: `M${week.week}`,
+      fullLabel: `Minggu ${week.week} (${formatWeekCalendarRange(week.start_date, week.end_date)})`,
+      value: Number(week.gross),
+      units: week.units,
+      partnerCount: week.partner_count,
+      isCurrent: week.is_current,
+      isFuture: week.is_future,
+    }))
+  }, [data])
+
   return (
-    <Dialog.Root open={open} onOpenChange={onOpenChange}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-ink-900/45 backdrop-blur-xs" />
-        <Dialog.Content className="fixed left-1/2 top-1/2 z-50 max-h-[88vh] w-[calc(100%-1.25rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-line bg-surface shadow-2xl focus:outline-none">
-          <div className="sticky top-0 z-10 border-b border-line bg-surface/95 px-4 py-3.5 backdrop-blur-md sm:px-5">
-            <div className="flex items-center justify-between gap-3">
+    <AdminModal
+      open={open}
+      onOpenChange={onOpenChange}
+      maxWidthClass="sm:max-w-xl"
+      closeLabel="Tutup riwayat mingguan"
+      title="Penjualan mingguan"
+      description="Ringkasan estimasi penjualan mingguan dari log stok keluar mitra."
+    >
+      <div className="space-y-4">
+        <div className="flex items-center justify-between gap-2">
+          <AdminButton
+            variant="outline"
+            size="sm"
+            onClick={() => onMonthChange(shiftMonthKey(baseMonth, -1))}
+            aria-label="Bulan sebelumnya"
+          >
+            <ChevronLeft className="size-4" aria-hidden="true" />
+            <span className="hidden sm:inline">Sebelumnya</span>
+          </AdminButton>
+          <span className="text-sm font-semibold text-[var(--ink)]">
+            {data?.month_label ?? baseMonth}
+          </span>
+          <AdminButton
+            variant="outline"
+            size="sm"
+            onClick={() => onMonthChange(shiftMonthKey(baseMonth, 1))}
+            aria-label="Bulan berikutnya"
+          >
+            <span className="hidden sm:inline">Berikutnya</span>
+            <ChevronRight className="size-4" aria-hidden="true" />
+          </AdminButton>
+        </div>
+
+        {loading ? (
+          <AdminSkeleton label="Memuat riwayat mingguan..." rows={3} />
+        ) : error ? (
+          <AdminErrorState message={getErrorMessage(error)} onRetry={onRetry} />
+        ) : data ? (
+          <>
+            <div className="flex items-baseline justify-between gap-3 rounded-[var(--r-control)] border border-[var(--border)] bg-[var(--surface-muted)] px-4 py-3">
               <div>
-                <Dialog.Title className="font-display text-base font-bold text-ink-900 sm:text-lg">
-                  Penjualan Mingguan
-                </Dialog.Title>
-                <Dialog.Description className="sr-only">
-                  Ringkasan estimasi penjualan mingguan dari log stok keluar mitra.
-                </Dialog.Description>
+                <p className="text-xs font-medium text-[var(--ink-muted)]">
+                  {data.is_current_month ? 'Total bulan berjalan' : 'Total bulan'}
+                </p>
+                <strong className="mt-0.5 block text-xl font-bold tabular-nums text-[var(--ink)]">
+                  {currency(data.total_gross)}
+                </strong>
               </div>
-              <Dialog.Close asChild>
-                <button
-                  type="button"
-                  aria-label="Tutup riwayat mingguan"
-                  className="inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-muted transition-colors hover:bg-ink-50 hover:text-ink-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-700"
+              <span className="shrink-0 text-xs font-semibold tabular-nums text-[var(--ink-muted)]">
+                {data.total_units.toLocaleString('id-ID')} pcs
+              </span>
+            </div>
+
+            <SalesAreaChart
+              points={chartPoints}
+              ariaLabel={`Grafik penjualan mingguan ${data.month_label}`}
+            />
+
+            <ul className="divide-y divide-[var(--border)] overflow-hidden rounded-[var(--r-card)] border border-[var(--border)] bg-[var(--surface)]">
+              {data.weeks.map((week) => {
+                const weekProgress = week.is_current
+                  ? getWeekProgressInfo(week.start_date, week.end_date, data.today_day)
+                  : null
+                return (
+                  <li
+                    key={week.week}
+                    className={`px-4 py-3 ${week.is_current ? 'bg-[var(--surface-muted)]/70' : ''} ${week.is_future ? 'opacity-50' : ''}`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <span className="text-xs font-semibold text-[var(--ink)]">
+                          Minggu {week.week}
+                        </span>
+                        <span className="text-xs tabular-nums text-[var(--ink-muted)]">
+                          {formatWeekCalendarRange(week.start_date, week.end_date)}
+                        </span>
+                      </div>
+                      {weekProgress ? (
+                        <StatusBadge tone="neutral" hideDot>
+                          Hari {weekProgress.dayInWeek}/{weekProgress.totalDays}
+                        </StatusBadge>
+                      ) : null}
+                    </div>
+                    <div className="mt-1 flex items-baseline justify-between gap-3">
+                      <strong className="text-base font-bold tabular-nums text-[var(--ink)]">
+                        {currency(week.gross)}
+                      </strong>
+                      <span className="shrink-0 text-xs tabular-nums text-[var(--ink-muted)]">
+                        {week.units.toLocaleString('id-ID')} pcs · {week.partner_count} mitra
+                      </span>
+                    </div>
+                  </li>
+                )
+              })}
+            </ul>
+          </>
+        ) : null}
+      </div>
+    </AdminModal>
+  )
+}
+
+function MonthlySalesHistoryModal({
+  open,
+  onOpenChange,
+  data,
+  loading,
+  error,
+  year,
+  onYearChange,
+  onRetry,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  data?: FinanceMonthlyHistory
+  loading: boolean
+  error: Error | null
+  year: number | null
+  onYearChange: (year: number | null) => void
+  onRetry: () => void
+}) {
+  const currentWibYear = new Date(Date.now() + 7 * 60 * 60 * 1000).getUTCFullYear()
+  const baseYear = data?.year ?? year ?? currentWibYear
+  const currency = (value: string | number) =>
+    Number(value).toLocaleString('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 })
+
+  const chartPoints = useMemo<SalesAreaChartPoint[]>(() => {
+    if (!data) return []
+    return data.months.map((m) => ({
+      id: m.month,
+      shortLabel: m.short_label,
+      fullLabel: `${m.month_label} ${data.year}`,
+      value: Number(m.gross),
+      units: m.units,
+      partnerCount: m.partner_count,
+      isCurrent: m.is_current,
+      isFuture: m.is_future,
+    }))
+  }, [data])
+
+  return (
+    <AdminModal
+      open={open}
+      onOpenChange={onOpenChange}
+      maxWidthClass="sm:max-w-xl"
+      closeLabel="Tutup riwayat bulanan"
+      title="Penjualan bulanan"
+      description="Total omzet estimasi penjualan selama 12 bulan (Januari – Desember)."
+    >
+      <div className="space-y-4">
+        <div className="flex items-center justify-between gap-2">
+          <AdminButton
+            variant="outline"
+            size="sm"
+            onClick={() => onYearChange(baseYear - 1)}
+            aria-label="Tahun sebelumnya"
+          >
+            <ChevronLeft className="size-4" aria-hidden="true" />
+            <span className="hidden sm:inline">Sebelumnya</span>
+          </AdminButton>
+          <span className="text-sm font-semibold tabular-nums text-[var(--ink)]">
+            Tahun {baseYear}
+          </span>
+          <AdminButton
+            variant="outline"
+            size="sm"
+            onClick={() => onYearChange(baseYear + 1)}
+            aria-label="Tahun berikutnya"
+          >
+            <span className="hidden sm:inline">Berikutnya</span>
+            <ChevronRight className="size-4" aria-hidden="true" />
+          </AdminButton>
+        </div>
+
+        {loading ? (
+          <AdminSkeleton label="Memuat riwayat bulanan..." rows={4} />
+        ) : error ? (
+          <AdminErrorState message={getErrorMessage(error)} onRetry={onRetry} />
+        ) : data ? (
+          <>
+            <div className="flex items-baseline justify-between gap-3 rounded-[var(--r-control)] border border-[var(--border)] bg-[var(--surface-muted)] px-4 py-3">
+              <div>
+                <p className="text-xs font-medium text-[var(--ink-muted)]">
+                  Total tahun {data.year}
+                </p>
+                <strong className="mt-0.5 block text-xl font-bold tabular-nums text-[var(--ink)]">
+                  {currency(data.total_gross)}
+                </strong>
+              </div>
+              <span className="shrink-0 text-xs font-semibold tabular-nums text-[var(--ink-muted)]">
+                {data.total_units.toLocaleString('id-ID')} pcs
+              </span>
+            </div>
+
+            <SalesAreaChart
+              points={chartPoints}
+              ariaLabel={`Grafik penjualan bulanan tahun ${data.year}`}
+            />
+
+            <ul className="divide-y divide-[var(--border)] overflow-hidden rounded-[var(--r-card)] border border-[var(--border)] bg-[var(--surface)]">
+              {data.months.map((m) => (
+                <li
+                  key={m.month}
+                  className={`px-4 py-3 ${m.is_current ? 'bg-[var(--surface-muted)]/70' : ''} ${m.is_future ? 'opacity-50' : ''}`}
                 >
-                  <X className="size-5" aria-hidden="true" />
-                </button>
-              </Dialog.Close>
-            </div>
-            <div className="mt-2.5 flex items-center justify-between gap-2">
-              <button
-                type="button"
-                onClick={() => onMonthChange(shiftMonthKey(baseMonth, -1))}
-                aria-label="Bulan sebelumnya"
-                className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-lg border border-line px-2.5 text-xs font-semibold text-ink-800 transition-colors hover:bg-ink-50 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900 sm:min-h-9"
-              >
-                <ChevronLeft className="size-4" aria-hidden="true" />
-                <span className="hidden sm:inline">Sebelumnya</span>
-              </button>
-              <span className="font-display text-sm font-bold text-ink-900">{data?.month_label ?? baseMonth}</span>
-              <button
-                type="button"
-                onClick={() => onMonthChange(shiftMonthKey(baseMonth, 1))}
-                aria-label="Bulan berikutnya"
-                className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-lg border border-line px-2.5 text-xs font-semibold text-ink-800 transition-colors hover:bg-ink-50 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900 sm:min-h-9"
-              >
-                <span className="hidden sm:inline">Berikutnya</span>
-                <ChevronRight className="size-4" aria-hidden="true" />
-              </button>
-            </div>
-          </div>
-          <div className="space-y-3 px-4 py-4 sm:px-5">
-            {loading ? (
-              <LoadingState label="Memuat riwayat..." />
-            ) : error ? (
-              <ErrorState message={getErrorMessage(error)} onRetry={onRetry} />
-            ) : data ? (
-              <>
-                <div className="flex items-baseline justify-between gap-3 rounded-xl border border-line bg-ink-50/60 px-3.5 py-3">
-                  <div>
-                    <p className="text-[11px] font-medium text-muted">
-                      {data.is_current_month ? 'Total bulan berjalan' : 'Total bulan'}
-                    </p>
-                    <strong className="num mt-0.5 block font-display text-xl font-bold tabular-nums text-ink-900">
-                      {currency(data.total_gross)}
-                    </strong>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-[var(--ink)]">
+                      {m.month_label}
+                    </span>
+                    {m.is_current ? (
+                      <StatusBadge tone="neutral" hideDot>
+                        Bulan ini
+                      </StatusBadge>
+                    ) : null}
                   </div>
-                  <span className="num shrink-0 text-xs font-semibold tabular-nums text-ink-700">
-                    {data.total_units.toLocaleString('id-ID')} pcs
-                  </span>
-                </div>
-                <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
-                  {data.weeks.map((week) => {
-                    const weekProgress = week.is_current
-                      ? getWeekProgressInfo(week.start_date, week.end_date, data.today_day)
-                      : null
-                    return (
-                      <li
-                        key={week.week}
-                        className={`px-3.5 py-3 ${week.is_current ? 'bg-ink-50/80' : ''} ${week.is_future ? 'opacity-50' : ''}`}
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="flex min-w-0 items-center gap-2">
-                            <span className="text-xs font-bold text-ink-900">Minggu {week.week}</span>
-                            <span className="num text-xs text-muted">
-                              {formatWeekCalendarRange(week.start_date, week.end_date)}
-                            </span>
-                          </div>
-                          {weekProgress ? (
-                            <span className="shrink-0 rounded-full bg-ink-900 px-2 py-0.5 text-[10px] font-semibold tabular-nums text-white">
-                              Hari {weekProgress.dayInWeek}/{weekProgress.totalDays}
-                            </span>
-                          ) : null}
-                        </div>
-                        <div className="mt-1 flex items-baseline justify-between gap-3">
-                          <strong className="num font-display text-base font-bold tabular-nums text-ink-900 sm:text-lg">
-                            {currency(week.gross)}
-                          </strong>
-                          <span className="num shrink-0 text-xs tabular-nums text-muted">
-                            {week.units.toLocaleString('id-ID')} pcs · {week.partner_count} mitra
-                          </span>
-                        </div>
-                      </li>
-                    )
-                  })}
-                </ul>
-              </>
-            ) : null}
-          </div>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+                  <div className="mt-1 flex items-baseline justify-between gap-3">
+                    <strong className="text-base font-bold tabular-nums text-[var(--ink)]">
+                      {currency(m.gross)}
+                    </strong>
+                    <span className="shrink-0 text-xs tabular-nums text-[var(--ink-muted)]">
+                      {m.units.toLocaleString('id-ID')} pcs · {m.partner_count} mitra
+                    </span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : null}
+      </div>
+    </AdminModal>
   )
 }
 

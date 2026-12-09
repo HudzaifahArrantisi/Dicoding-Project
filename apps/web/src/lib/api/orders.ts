@@ -86,6 +86,33 @@ export async function getFinanceDailyHistory(): Promise<FinanceDailyHistory> {
   return response.data
 }
 
+export interface FinanceMonthlyHistoryMonth {
+  month_number: number
+  month: string
+  month_label: string
+  short_label: string
+  units: number
+  gross: string
+  partner_count: number
+  is_current: boolean
+  is_future: boolean
+}
+
+export interface FinanceMonthlyHistory {
+  year: number
+  is_current_year: boolean
+  current_month_number: number | null
+  months: FinanceMonthlyHistoryMonth[]
+  total_units: number
+  total_gross: string
+}
+
+export async function getFinanceMonthlyHistory(year?: number): Promise<FinanceMonthlyHistory> {
+  const qs = year !== undefined ? `?year=${encodeURIComponent(String(year))}` : ''
+  const response = await apiClient.get<{ data: FinanceMonthlyHistory }>(`/orders/finance/monthly-history${qs}`)
+  return response.data
+}
+
 export interface CreateOrderPayload {
   items: CreateOrderItemPayload[]
   note?: string

@@ -384,6 +384,73 @@ export const ordersModule = new Elysia({ prefix: "/orders" })
       },
     };
   })
+  .get("/finance/monthly-history", async ({ headers, query, set }) => {
+    const user = await getAuthUser(headers);
+    if (!user) { set.status = 401; return { error: "Unauthorized" }; }
+    if (user.role !== "admin") { set.status = 403; return { error: "Hanya admin yang dapat melihat riwayat bulanan" }; }
+
+    const nowWib = new Date(Date.now() + 7 * 60 * 60 * 1000);
+    const currentYear = nowWib.getUTCFullYear();
+    const currentMonthNumber = nowWib.getUTCMonth() + 1;
+    const yearStr = query.year ?? String(currentYear);
+    if (!/^\d{4}$/.test(yearStr)) {
+      set.status = 400;
+      return { error: "Format tahun harus YYYY" };
+    }
+    const year = Number(yearStr);
+    const startIso = `${year}-01-01T00:00:00+07:00`;
+    const endIso = `${year + 1}-01-01T00:00:00+07:00`;
+
+    const rows = await db.execute<{ month_number: number; units: number; gross: string; partner_count: number }>(sql`
+      SELECT
+        EXTRACT(MONTH FROM (sl.created_at AT TIME ZONE 'Asia/Jakarta'))::int AS month_number,
+        COALESCE(SUM(sl.qty_before - sl.qty_after), 0)::int AS units,
+        COALESCE(SUM((sl.qty_before - sl.qty_after) *
+          CASE WHEN pr.sku = 'DSK-SB-001' THEN ${RETAIL_PRICE_SEBLAK}::bigint ELSE ${RETAIL_PRICE_OTHER}::bigint END), 0)::text AS gross,
+        COUNT(DISTINCT sl.partner_id)::int AS partner_count
+      FROM stock_logs sl
+      JOIN products pr ON pr.id = sl.product_id
+      WHERE sl.source = 'manual_update'
+        AND sl.qty_before > sl.qty_after
+        AND sl.created_at >= ${startIso}::timestamptz
+        AND sl.created_at < ${endIso}::timestamptz
+        AND pr.sku IN ('DSK-SB-001', 'DSK-BR-002', 'DSK-MK-003', 'DSK-KP-004')
+      GROUP BY 1
+    `);
+
+    const byMonth = new Map(rows.map((row) => [Number(row.month_number), row]));
+    const fullFormatter = new Intl.DateTimeFormat("id-ID", { month: "long", timeZone: "UTC" });
+    const shortFormatter = new Intl.DateTimeFormat("id-ID", { month: "short", timeZone: "UTC" });
+    const isCurrentYear = year === currentYear;
+
+    const months = Array.from({ length: 12 }, (_, idx) => {
+      const monthNumber = idx + 1;
+      const row = byMonth.get(monthNumber);
+      const refDate = new Date(Date.UTC(year, idx, 1));
+      return {
+        month_number: monthNumber,
+        month: `${year}-${String(monthNumber).padStart(2, "0")}`,
+        month_label: fullFormatter.format(refDate),
+        short_label: shortFormatter.format(refDate),
+        units: Number(row?.units ?? 0),
+        gross: row?.gross ?? "0",
+        partner_count: Number(row?.partner_count ?? 0),
+        is_current: isCurrentYear && monthNumber === currentMonthNumber,
+        is_future: year > currentYear || (isCurrentYear && monthNumber > currentMonthNumber),
+      };
+    });
+
+    return {
+      data: {
+        year,
+        is_current_year: isCurrentYear,
+        current_month_number: isCurrentYear ? currentMonthNumber : null,
+        months,
+        total_units: months.reduce((total, m) => total + m.units, 0),
+        total_gross: months.reduce((total, m) => total + Number(m.gross), 0).toString(),
+      },
+    };
+  }, { query: t.Object({ year: t.Optional(t.String()) }) })
   .post(
     "/",
     async ({ headers, body, set }) => {

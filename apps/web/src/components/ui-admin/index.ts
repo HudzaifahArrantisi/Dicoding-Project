@@ -34,3 +34,8 @@ export {
   AdminSkeleton,
   type DataTableColumn,
 } from './data-display'
+
+export {
+  SalesAreaChart,
+  type SalesAreaChartPoint,
+} from './sales-area-chart'

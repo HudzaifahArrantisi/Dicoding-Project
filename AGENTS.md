@@ -169,6 +169,9 @@ Before starting, ask the user when antislop applies: during the work, or after i
 ### Catatan Perubahan Harian (Daily Changelog)
 
 #### 2026-12-09
+- **Grafik Area Chart Penjualan Harian, Mingguan, & Modal Bulanan 12 Bulan di Dashboard Admin (`apps/api/src/modules/orders/index.ts`, `apps/web/src/lib/api/orders.ts`, `apps/web/src/components/ui-admin/sales-area-chart.tsx`, `apps/web/src/components/ui-admin/index.ts`, `apps/web/src/routes/admin.tsx`)**:
+  - Menambahkan endpoint backend `GET /orders/finance/monthly-history?year=YYYY` untuk mengagregasi omzet estimasi, unit keluar (`pcs`), dan jumlah mitra aktif per bulan selama 12 bulan (**Januari – Desember**) pada zona waktu WIB.
+  - Membangun komponen `SalesAreaChart` interaktif (kurva area SVG responsif dengan hover/tap tooltip omzet, unit, dan mitra) dan menampilkannya pada modal **Penjualan Harian** (Senin–Minggu), **Penjualan Mingguan** (Minggu 1–5 per bulan), serta modal baru **Penjualan Bulanan** (Januari–Desember dengan navigasi tahun) yang dibuka saat kartu **Estimasi 30 hari** (`Detail bulanan →`) diklik.
 - **Navigasi Mobile Admin Bergaya Floating Pill Nav Scrollable Tanpa Topbar & Drawer (`apps/web/src/components/admin/navigation.tsx`, `apps/web/src/routes/admin.tsx`, `apps/web/src/components/ui-admin/layout.tsx`)**:
   - Menghapus top navbar (`AdminMobileTopBar`) dan drawer sidebar mobile (`AdminMobileDrawer`) pada tampilan mobile (`/admin`), serta mengganti bottom bar kotak dengan kapsul mengambang (*floating pill nav*) bergaya portal Mitra yang menampilkan seluruh menu tab Admin (*Stok*, *Tarik*, *Pesanan*, *Kirim*, *Data*, *Insights*, *Chat AI*, *Mitra*, *Notifikasi*, dan *Keluar*) dengan gulir horizontal (*swipeable*) dan auto-scroll ke item aktif.
 - **Fitur Kirim Ulang (Retry) & Edit Prompt pada Chat AI Mitra & Admin (`apps/web/src/components/inventory/mitra-chat-room.tsx`, `apps/web/src/components/inventory/admin-chat-room.tsx`)**:
