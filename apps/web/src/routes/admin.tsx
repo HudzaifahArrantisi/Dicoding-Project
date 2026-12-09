@@ -10,6 +10,7 @@ import {
   AdminButton,
   AdminEmptyState,
   AdminErrorState,
+  AdminModal,
   AdminSkeleton,
   DataTable,
   FilterChipGroup,
@@ -33,7 +34,6 @@ import {
   MitraButton,
   MitraCard,
   MitraSectionHeader,
-  MitraStatusChip,
 } from '@/components/mitra/ui'
 import {
   useCallback,
@@ -70,6 +70,7 @@ import {
   Bell,
   Building2,
   Calendar,
+  Camera,
   Check,
   CheckCheck,
   CheckCircle2,
@@ -132,7 +133,6 @@ import {
   type PartnerActivityItem,
 } from '@/components/inventory/ai-insights-modals'
 import { AdminChatRoom } from '@/components/inventory/admin-chat-room'
-import { OrderStatusBadge } from '@/components/inventory/status-badge'
 import { buildAdminOrderStatusBadges } from '@/lib/admin-order-badges'
 import {
   getAdminMetrics,
@@ -286,51 +286,45 @@ function ShipmentLogPanel({
   const totalPages = Math.max(1, Math.ceil((result?.total ?? 0) / (result?.page_size ?? 20)))
 
   return (
-    <section className="space-y-5" aria-labelledby="shipment-log-title">
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <h1
-            id="shipment-log-title"
-            className="font-display text-2xl font-bold tracking-tight text-[var(--mitra-ink)] sm:text-3xl"
+    <section className="space-y-6" aria-labelledby="shipment-log-title">
+      <PageHeader
+        title="Log pengiriman"
+        titleId="shipment-log-title"
+        description="Pantau riwayat pengiriman barang ke cabang mitra beserta bukti penerimaan."
+        count={result?.total ? `${result.total} kiriman` : undefined}
+        actions={
+          <AdminButton
+            variant="outline"
+            size="md"
+            onClick={() => void query.refetch()}
+            disabled={query.isFetching}
           >
-            Log pengiriman
-          </h1>
-          {result?.total ? (
-            <span className="rounded-full bg-[var(--mitra-surface-2)] px-3 py-1 text-xs font-semibold tabular-nums text-[var(--mitra-ink-muted)]">
-              {result.total} kiriman
-            </span>
-          ) : null}
-        </div>
-        <MitraButton
-          variant="secondary"
-          size="md"
-          onClick={() => void query.refetch()}
-          disabled={query.isFetching}
-        >
-          <RotateCcw
-            className={`size-4 ${query.isFetching ? 'animate-spin' : ''}`}
-            aria-hidden="true"
-          />
-          <span>Segarkan</span>
-        </MitraButton>
-      </div>
+            <RotateCcw
+              className={`size-4 ${query.isFetching ? 'animate-spin' : ''}`}
+              aria-hidden="true"
+            />
+            <span>Segarkan</span>
+          </AdminButton>
+        }
+      />
 
       {query.isError ? (
-        <ErrorState
+        <AdminErrorState
           message={getErrorMessage(query.error)}
           onRetry={() => void query.refetch()}
         />
       ) : null}
-      {query.isLoading ? <LoadingState label="Memuat log pengiriman..." /> : null}
+      {query.isLoading ? <AdminSkeleton label="Memuat log pengiriman..." rows={4} /> : null}
       {!query.isLoading && !query.isError && result?.data.length === 0 ? (
-        <EmptyState
+        <AdminEmptyState
+          icon={<Truck className="size-5" />}
           title="Belum ada pengiriman"
-          description="Log muncul setelah pesanan ditandai dalam pengiriman."
+          description="Log pengiriman akan muncul setelah pesanan ditandai dalam pengiriman."
         />
       ) : null}
 
       {result?.data.length ? (
-        <ul className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
+        <ul className="grid grid-cols-1 gap-3 sm:gap-4 md:grid-cols-2">
           {result.data.map((entry) => {
             const sentAt = new Intl.DateTimeFormat('id-ID', {
               day: 'numeric',
@@ -349,72 +343,81 @@ function ShipmentLogPanel({
                 ? resolveImageUrl(entry.receipt_photo_data_url)
                 : null
 
+            const handleOpenOrder = () =>
+              onViewOrder(
+                entry.id,
+                received ? 'selesai' : 'dalam_pengiriman',
+              )
+
             return (
-              <li
-                key={entry.id}
-                className="mitra-lift flex min-w-0 flex-col gap-3.5 rounded-[var(--mitra-radius-card)] border border-[var(--mitra-line)] bg-[var(--mitra-surface)] p-5 shadow-[var(--mitra-shadow-card)] hover:border-[var(--mitra-brand-soft)]"
-              >
-                <div className="flex min-w-0 items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <h2 className="truncate font-display text-base font-bold text-[var(--mitra-ink)]">
-                      {entry.partner_name}
-                    </h2>
-                    <p className="mt-1 truncate text-xs tabular-nums text-[var(--mitra-ink-muted)]">
-                      {sentAt} WIB ·{' '}
-                      <span className="font-mono">{entry.order_no}</span>
-                    </p>
-                  </div>
-                  <MitraStatusChip
-                    tone={received ? 'aman' : 'pengiriman'}
-                    icon={<Truck className="size-3" />}
-                    className="shrink-0"
-                  >
-                    {received ? 'Diterima' : 'Dikirim'}
-                  </MitraStatusChip>
-                </div>
-
-                <p className="text-sm text-[var(--mitra-ink-muted)]">
-                  <span className="font-display font-bold tabular-nums text-[var(--mitra-ink)]">
-                    {totalQty} pcs
-                  </span>
-                  <span> · {entry.items.length} produk</span>
-                </p>
-
-                <div className="mt-auto flex items-center gap-2.5 border-t border-[var(--mitra-line)] pt-3.5">
-                  {proofUrl ? (
-                    <a
-                      href={proofUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      onClick={(event) => {
-                        if (!proofUrl.startsWith('data:')) return
-                        event.preventDefault()
-                        const win = window.open('')
-                        if (!win) return
-                        win.document.write(
-                          `<!DOCTYPE html><html><head><title>Bukti ${entry.order_no}</title><meta name="viewport" content="width=device-width, initial-scale=1.0"><style>body{margin:0;background:#0f172a;display:flex;justify-content:center;align-items:center;min-height:100vh;}img{max-width:95vw;max-height:95vh;object-fit:contain;border-radius:8px;}</style></head><body><img src="${proofUrl}" alt="Bukti penerimaan" /></body></html>`,
-                        )
-                        win.document.close()
-                      }}
-                      className="mitra-press inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full border border-[var(--mitra-line)] bg-[var(--mitra-surface)] px-4 text-xs font-semibold text-[var(--mitra-ink)] transition-colors hover:border-[var(--mitra-brand-soft)] hover:bg-[var(--mitra-surface-2)]"
-                    >
-                      <ExternalLink className="size-3.5" aria-hidden="true" />
-                      <span>Bukti foto</span>
-                    </a>
-                  ) : null}
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onViewOrder(
-                        entry.id,
-                        received ? 'selesai' : 'dalam_pengiriman',
-                      )
+              <li key={entry.id} className="min-w-0">
+                <div
+                  role="button"
+                  tabIndex={0}
+                  onClick={handleOpenOrder}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                      event.preventDefault()
+                      handleOpenOrder()
                     }
-                    className="mitra-press inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full border border-[var(--mitra-line)] bg-[var(--mitra-surface)] px-4 text-xs font-semibold text-[var(--mitra-ink)] transition-colors hover:border-[var(--mitra-brand-soft)] hover:bg-[var(--mitra-surface-2)] cursor-pointer"
-                  >
-                    <span>Lihat pesanan</span>
-                    <ChevronRight className="size-3.5" aria-hidden="true" />
-                  </button>
+                  }}
+                  aria-label={`Lihat pesanan ${entry.partner_name} (${entry.order_no})`}
+                  className="group flex h-full min-w-0 cursor-pointer flex-col justify-between gap-4 rounded-[var(--r-card)] border border-[var(--border)] bg-[var(--surface)] p-4 shadow-[var(--shadow-card)] transition-colors duration-150 hover:bg-[var(--surface-muted)]/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand)] sm:p-5"
+                >
+                  <div className="flex min-w-0 items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <h2 className="truncate text-[15px] font-semibold leading-[22px] text-[var(--ink)]">
+                        {entry.partner_name}
+                      </h2>
+                      <p className="mt-1 truncate text-[13px] leading-[18px] tabular-nums text-[var(--ink-muted)]">
+                        {sentAt} WIB
+                      </p>
+                      <p className="mt-0.5 truncate font-mono text-xs leading-4 text-[var(--ink-muted)]">
+                        {entry.order_no}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      {!received ? (
+                        <StatusBadge tone="warning">Dikirim</StatusBadge>
+                      ) : null}
+                      <ChevronRight
+                        className="size-4 text-[var(--ink-muted)] transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-[var(--ink)]"
+                        aria-hidden="true"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-3 border-t border-[var(--border)] pt-3">
+                    <p className="text-sm tabular-nums text-[var(--ink-muted)]">
+                      <span className="font-semibold text-[var(--ink)]">
+                        {totalQty} pcs
+                      </span>
+                      <span> · {entry.items.length} produk</span>
+                    </p>
+                    {proofUrl ? (
+                      <a
+                        href={proofUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label={`Lihat bukti foto penerimaan ${entry.partner_name}`}
+                        title="Bukti foto"
+                        onClick={(event) => {
+                          event.stopPropagation()
+                          if (!proofUrl.startsWith('data:')) return
+                          event.preventDefault()
+                          const win = window.open('')
+                          if (!win) return
+                          win.document.write(
+                            `<!DOCTYPE html><html><head><title>Bukti ${entry.order_no}</title><meta name="viewport" content="width=device-width, initial-scale=1.0"><style>body{margin:0;background:#0f172a;display:flex;justify-content:center;align-items:center;min-height:100vh;}img{max-width:95vw;max-height:95vh;object-fit:contain;border-radius:8px;}</style></head><body><img src="${proofUrl}" alt="Bukti penerimaan" /></body></html>`,
+                          )
+                          win.document.close()
+                        }}
+                        className="inline-flex size-11 shrink-0 items-center justify-center rounded-[var(--r-control)] border border-[var(--border)] bg-[var(--surface)] text-[var(--ink-muted)] transition-colors duration-150 hover:bg-[var(--surface-muted)] hover:text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand)] sm:size-9"
+                      >
+                        <Camera className="size-4" aria-hidden="true" />
+                      </a>
+                    ) : null}
+                  </div>
                 </div>
               </li>
             )
@@ -427,25 +430,25 @@ function ShipmentLogPanel({
           className="flex items-center justify-between gap-3 pt-1"
           aria-label="Halaman log pengiriman"
         >
-          <MitraButton
-            variant="secondary"
+          <AdminButton
+            variant="outline"
             size="md"
             disabled={page <= 1}
             onClick={() => onPageChange(page - 1)}
           >
             Sebelumnya
-          </MitraButton>
-          <span className="text-xs font-medium tabular-nums text-[var(--mitra-ink-muted)]">
+          </AdminButton>
+          <span className="text-[13px] font-medium tabular-nums text-[var(--ink-muted)]">
             Halaman {page} dari {totalPages}
           </span>
-          <MitraButton
-            variant="secondary"
+          <AdminButton
+            variant="outline"
             size="md"
             disabled={page >= totalPages}
             onClick={() => onPageChange(page + 1)}
           >
             Berikutnya
-          </MitraButton>
+          </AdminButton>
         </nav>
       ) : null}
     </section>
@@ -6874,274 +6877,188 @@ function OrderPanel({
     id: OrderCategoryTab
     label: string
     count: number
-    Icon: LucideIcon
+    icon: ReactNode
   }> = [
     {
       id: 'menunggu',
-      label: 'Menunggu Persetujuan',
+      label: 'Menunggu persetujuan',
       count: pendingCount,
-      Icon: Clock,
+      icon: <Clock className="size-4" />,
     },
     {
       id: 'disetujui',
       label: 'Disetujui',
       count: approvedCount,
-      Icon: Package,
+      icon: <Package className="size-4" />,
     },
     {
       id: 'dalam_pengiriman',
-      label: 'Dalam Pengiriman',
+      label: 'Dalam pengiriman',
       count: shippingCount,
-      Icon: Truck,
+      icon: <Truck className="size-4" />,
     },
     {
       id: 'selesai',
       label: 'Selesai',
       count: completedCount,
-      Icon: CheckCircle2,
+      icon: <CheckCircle2 className="size-4" />,
     },
     {
       id: 'ditolak',
       label: 'Ditolak',
       count: rejectedCount,
-      Icon: XCircle,
+      icon: <XCircle className="size-4" />,
     },
   ]
 
   return (
-    <section aria-labelledby="orders-title" className="space-y-5">
-      <MitraSectionHeader
-        eyebrow="PESANAN MITRA"
-        title="Approval dan pengiriman"
+    <section aria-labelledby="orders-title" className="space-y-6">
+      <PageHeader
+        title="Persetujuan pesanan"
         titleId="orders-title"
+        description="Tinjau permintaan restock mitra, setujui alokasi gudang, dan pantau pengiriman."
+        count={allOrders.length ? `${allOrders.length} pesanan` : undefined}
       />
 
-      <nav
-        className="mitra-no-scrollbar -mx-1 flex max-w-full flex-nowrap items-center gap-2 overflow-x-auto px-1 pb-1 sm:flex-wrap"
-        aria-label="Kategori status pesanan"
-      >
-        {categoryTabs.map((item) => {
-          const isActive = activeCategory === item.id
-          const TabIcon = item.Icon
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => setActiveCategory(item.id)}
-              className={`mitra-press inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold transition-colors cursor-pointer sm:text-sm ${
-                isActive
-                  ? 'bg-[var(--mitra-ink)] text-white'
-                  : 'border border-[var(--mitra-line)] bg-[var(--mitra-surface)] text-[var(--mitra-ink-muted)] hover:border-[var(--mitra-brand-soft)] hover:text-[var(--mitra-ink)]'
-              }`}
-            >
-              <TabIcon
-                className={`size-4 shrink-0 ${isActive ? 'text-white' : 'text-[var(--mitra-ink-muted)]'}`}
-                aria-hidden="true"
-              />
-              <span className="whitespace-nowrap">{item.label}</span>
-              {item.count > 0 ? (
-                <span
-                  className={`grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-[11px] font-bold leading-none tabular-nums ${
-                    isActive
-                      ? 'bg-white/20 text-white'
-                      : 'bg-[var(--mitra-surface-2)] text-[var(--mitra-ink-muted)]'
-                  }`}
-                >
-                  {item.count}
-                </span>
-              ) : null}
-            </button>
-          )
-        })}
-      </nav>
+      <FilterChipGroup
+        ariaLabel="Kategori status pesanan"
+        value={activeCategory}
+        onChange={setActiveCategory}
+        items={categoryTabs}
+      />
 
-      {query.isLoading ? <LoadingState label="Memuat pesanan..." /> : null}
+      {query.isLoading ? <AdminSkeleton label="Memuat pesanan..." rows={5} /> : null}
       {query.isError ? (
-        <div className="mt-4">
-          <ErrorState
-            message={getErrorMessage(query.error)}
-            onRetry={() => void query.refetch()}
-          />
-        </div>
+        <AdminErrorState
+          message={getErrorMessage(query.error)}
+          onRetry={() => void query.refetch()}
+        />
       ) : null}
       {!query.isLoading && !query.isError && filteredOrders.length === 0 ? (
-        <div className="mt-4">
-          <EmptyState
-            title={
-              activeCategory === 'menunggu'
-                ? 'Tidak ada pesanan menunggu persetujuan'
-                : activeCategory === 'disetujui'
-                  ? 'Belum ada pesanan disetujui'
-                  : activeCategory === 'dalam_pengiriman'
-                    ? 'Tidak ada pesanan dalam pengiriman'
-                    : activeCategory === 'selesai'
-                      ? 'Belum ada pesanan selesai'
-                      : 'Tidak ada pesanan yang ditolak'
-            }
-            description={
-              activeCategory === 'menunggu'
-                ? 'Semua permintaan restock dari mitra cabang telah diproses.'
-                : activeCategory === 'disetujui'
-                  ? 'Pesanan yang telah disetujui dan siap dikemas atau dikirim akan tampil di sini.'
-                  : activeCategory === 'dalam_pengiriman'
-                    ? 'Saat ini belum ada armada logistik atau pengiriman barang yang sedang menuju cabang.'
-                    : activeCategory === 'selesai'
-                      ? 'Pesanan yang telah diterima dan dikonfirmasi oleh mitra cabang akan tampil di sini.'
-                      : 'Ubah kategori tab di atas untuk memeriksa daftar pesanan lainnya.'
-            }
-          />
+        <AdminEmptyState
+          icon={<ClipboardCheck className="size-5" />}
+          title={
+            activeCategory === 'menunggu'
+              ? 'Tidak ada pesanan menunggu persetujuan'
+              : activeCategory === 'disetujui'
+                ? 'Belum ada pesanan disetujui'
+                : activeCategory === 'dalam_pengiriman'
+                  ? 'Tidak ada pesanan dalam pengiriman'
+                  : activeCategory === 'selesai'
+                    ? 'Belum ada pesanan selesai'
+                    : 'Tidak ada pesanan yang ditolak'
+          }
+          description={
+            activeCategory === 'menunggu'
+              ? 'Semua permintaan restock dari mitra cabang telah diproses.'
+              : activeCategory === 'disetujui'
+                ? 'Pesanan yang telah disetujui dan siap dikemas atau dikirim akan tampil di sini.'
+                : activeCategory === 'dalam_pengiriman'
+                  ? 'Saat ini belum ada armada logistik atau pengiriman barang yang sedang menuju cabang.'
+                  : activeCategory === 'selesai'
+                    ? 'Pesanan yang telah diterima dan dikonfirmasi oleh mitra cabang akan tampil di sini.'
+                    : 'Ubah kategori tab di atas untuk memeriksa daftar pesanan lainnya.'
+          }
+        />
+      ) : null}
+
+      {filteredOrders.length > 0 ? (
+        <div className="space-y-2.5">
+          {filteredOrders.slice(0, visibleOrders).map((order) => {
+            const totalRequested = order.items.reduce(
+              (sum, item) => sum + item.qty_requested,
+              0,
+            )
+            const totalApproved = order.items.reduce(
+              (sum, item) => sum + (item.qty_approved ?? item.qty_requested),
+              0,
+            )
+            const partnerTypeLabel =
+              order.partner_type === 'kafe'
+                ? 'Kafe'
+                : order.partner_type === 'hotel'
+                  ? 'Hotel'
+                  : order.partner_type === 'restoran'
+                    ? 'Restoran'
+                    : order.partner_type === 'minimarket'
+                      ? 'Minimarket'
+                      : order.partner_type
+
+            const usesApprovedQty =
+              order.status === 'disetujui' ||
+              order.status === 'dipacking' ||
+              order.status === 'dalam_pengiriman' ||
+              order.status === 'selesai'
+            const orderQty = usesApprovedQty ? totalApproved : totalRequested
+
+            const badgeElement =
+              order.status === 'selesai' ? (
+                order.receipt_photo_present ? (
+                  <StatusBadge tone="success">Bukti ada</StatusBadge>
+                ) : (
+                  <StatusBadge tone="warning">
+                    {order.receipt_proof_requested_at ? 'Bukti diminta' : 'Tanpa foto'}
+                  </StatusBadge>
+                )
+              ) : order.status === 'dipacking' ? (
+                <StatusBadge tone="neutral">Siap kirim</StatusBadge>
+              ) : order.status === 'disetujui' ? (
+                <StatusBadge tone="success">Perlu packing</StatusBadge>
+              ) : order.status === 'dalam_pengiriman' ? (
+                <StatusBadge tone="warning">Dikirim</StatusBadge>
+              ) : order.status === 'ditunda' ? (
+                <StatusBadge tone="warning">Menunggu stok</StatusBadge>
+              ) : order.status === 'ditolak' ? (
+                <StatusBadge tone="danger">Ditolak</StatusBadge>
+              ) : order.status === 'dibatalkan' ? (
+                <StatusBadge tone="neutral">Dibatalkan</StatusBadge>
+              ) : (
+                <StatusBadge tone="neutral">Perlu tinjau</StatusBadge>
+              )
+
+            return (
+              <ListRow
+                key={order.id}
+                buttonRef={(element) => {
+                  orderTriggerRefs.current[order.id] = element
+                }}
+                title={order.partner_name}
+                badge={
+                  partnerTypeLabel ? (
+                    <StatusBadge tone="neutral" hideDot>
+                      {partnerTypeLabel}
+                    </StatusBadge>
+                  ) : undefined
+                }
+                meta={
+                  <span className="tabular-nums">
+                    <span>{order.items.length} produk</span>
+                    {usesApprovedQty && totalApproved !== totalRequested ? (
+                      <span> · diminta {totalRequested}</span>
+                    ) : null}
+                    <span> · {formatDetailedDateTime(order.created_at)}</span>
+                    <span> · </span>
+                    <span className="font-mono text-xs">{order.order_no}</span>
+                  </span>
+                }
+                rightPrimary={`${orderQty.toLocaleString('id-ID')} pcs`}
+                rightSecondary={badgeElement}
+                onClick={() => setSelectedOrderId(order.id)}
+              />
+            )
+          })}
+          {filteredOrders.length > visibleOrders ? (
+            <AdminButton
+              variant="outline"
+              size="md"
+              onClick={() => setVisibleOrders((current) => current + 30)}
+              className="w-full"
+            >
+              Tampilkan pesanan lainnya
+            </AdminButton>
+          ) : null}
         </div>
       ) : null}
-      <div className="space-y-2">
-        {filteredOrders.slice(0, visibleOrders).map((order) => {
-          const totalRequested = order.items.reduce(
-            (sum, item) => sum + item.qty_requested,
-            0,
-          )
-          const totalApproved = order.items.reduce(
-            (sum, item) => sum + (item.qty_approved ?? item.qty_requested),
-            0,
-          )
-          const partnerTypeLabel =
-            order.partner_type === 'kafe'
-              ? 'Kafe'
-              : order.partner_type === 'hotel'
-                ? 'Hotel'
-                : order.partner_type === 'restoran'
-                  ? 'Restoran'
-                  : order.partner_type === 'minimarket'
-                    ? 'Minimarket'
-                    : order.partner_type
-
-          const usesApprovedQty =
-            order.status === 'disetujui' ||
-            order.status === 'dipacking' ||
-            order.status === 'dalam_pengiriman' ||
-            order.status === 'selesai'
-          const orderQty = usesApprovedQty ? totalApproved : totalRequested
-
-          const statusCue =
-            order.status === 'selesai'
-              ? order.receipt_photo_present
-                ? { label: 'Bukti ada', tone: 'ok' as const }
-                : {
-                    label: order.receipt_proof_requested_at
-                      ? 'Bukti diminta'
-                      : 'Tanpa foto',
-                    tone: 'warn' as const,
-                  }
-              : order.status === 'dipacking'
-                ? { label: 'Siap kirim', tone: 'info' as const }
-                : order.status === 'disetujui'
-                  ? { label: 'Perlu packing', tone: 'info' as const }
-                  : order.status === 'dalam_pengiriman'
-                    ? { label: 'Dikirim', tone: 'warn' as const }
-                    : order.status === 'ditunda'
-                      ? { label: 'Menunggu stok', tone: 'warn' as const }
-                      : order.status === 'ditolak'
-                        ? { label: 'Ditolak', tone: 'crit' as const }
-                        : order.status === 'dibatalkan'
-                          ? { label: 'Dibatalkan', tone: 'muted' as const }
-                          : { label: 'Perlu tinjau', tone: 'muted' as const }
-
-          return (
-            <button
-              key={order.id}
-              ref={(element) => {
-                orderTriggerRefs.current[order.id] = element
-              }}
-              type="button"
-              onClick={() => setSelectedOrderId(order.id)}
-              className="mitra-lift group flex w-full flex-col gap-2 rounded-[20px] border border-[var(--mitra-line)] bg-[var(--mitra-surface)] px-4 py-3.5 text-left shadow-[var(--mitra-shadow-card)] hover:border-[var(--mitra-brand-soft)] cursor-pointer sm:px-5 sm:py-4"
-            >
-              {/* Baris 1: Nama Mitra + Chip Tipe + Total Kuantitas & Panah Detail */}
-              <div className="flex w-full items-center justify-between gap-3">
-                <div className="flex min-w-0 items-center gap-2">
-                  <h3 className="min-w-0 truncate font-display text-sm font-semibold text-[var(--mitra-ink)] sm:text-base">
-                    {order.partner_name}
-                  </h3>
-                  {partnerTypeLabel ? (
-                    <span className="shrink-0 rounded-full bg-[var(--mitra-surface-2)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--mitra-ink-muted)]">
-                      {partnerTypeLabel}
-                    </span>
-                  ) : null}
-                </div>
-                <span className="inline-flex shrink-0 items-center gap-1.5 font-display text-sm font-bold tabular-nums text-[var(--mitra-ink)] sm:text-base">
-                  <span>{orderQty} pcs</span>
-                  <ChevronRight
-                    className="size-4 text-[var(--mitra-ink-muted)] transition-transform group-hover:translate-x-0.5 group-hover:text-[var(--mitra-ink)]"
-                    aria-hidden="true"
-                  />
-                </span>
-              </div>
-
-              {/* Baris 2: No PO (mono 12px), Ringkasan Produk, Tanggal & Status Ringkas */}
-              <div className="flex w-full flex-wrap items-center justify-between gap-2 text-xs">
-                <span className="min-w-0 truncate text-[var(--mitra-ink-muted)] tabular-nums">
-                  <span className="font-mono text-xs">{order.order_no}</span>
-                  <span> · {order.items.length} produk</span>
-                  {usesApprovedQty && totalApproved !== totalRequested ? (
-                    <span> · diminta {totalRequested}</span>
-                  ) : null}
-                  <span className="hidden sm:inline">
-                    {' '}· {formatDetailedDateTime(order.created_at)}
-                  </span>
-                </span>
-
-                {statusCue.tone === 'ok' ? (
-                  <span className="inline-flex shrink-0 items-center gap-1.5 text-xs font-medium text-[var(--mitra-ink-muted)]">
-                    <CheckCircle2
-                      className="size-3.5 shrink-0 text-[var(--mitra-status-ok-fg)]"
-                      aria-hidden="true"
-                    />
-                    <span>{statusCue.label}</span>
-                  </span>
-                ) : statusCue.label === 'Tanpa foto' || statusCue.label === 'Bukti diminta' ? (
-                  <MitraStatusChip
-                    tone="menipis"
-                    icon={<AlertTriangle className="size-3" />}
-                    className="shrink-0"
-                  >
-                    {statusCue.label}
-                  </MitraStatusChip>
-                ) : (
-                  <span
-                    className={`inline-flex shrink-0 items-center gap-1.5 text-xs font-semibold ${
-                      statusCue.tone === 'warn'
-                        ? 'text-[var(--mitra-status-warn-fg)]'
-                        : statusCue.tone === 'crit'
-                          ? 'text-[var(--mitra-brand-deep)]'
-                          : 'text-[var(--mitra-ink-muted)]'
-                    }`}
-                  >
-                    <span
-                      className={`size-1.5 rounded-full ${
-                        statusCue.tone === 'warn'
-                          ? 'bg-[var(--mitra-status-warn-dot)]'
-                          : statusCue.tone === 'crit'
-                            ? 'bg-[var(--mitra-brand)]'
-                            : 'bg-[var(--mitra-ink-muted)]'
-                      }`}
-                      aria-hidden="true"
-                    />
-                    <span>{statusCue.label}</span>
-                  </span>
-                )}
-              </div>
-            </button>
-          )
-        })}
-        {filteredOrders.length > visibleOrders ? (
-          <MitraButton
-            variant="secondary"
-            size="md"
-            onClick={() => setVisibleOrders((current) => current + 30)}
-            className="w-full"
-          >
-            Tampilkan  pesanan lainnya
-          </MitraButton>
-        ) : null}
-      </div>
 
       <ApprovalDialog
         order={selectedOrder ?? null}
@@ -7278,9 +7195,6 @@ function ApprovalDialog({
     const max = Math.min(item.qty_requested, availableForOrder)
 
     const projectedQty = currentQty + qty
-    const projectedStatus: StockStatus | null = parLevel
-      ? getStockStatus(projectedQty, parLevel)
-      : null
 
     return {
       item,
@@ -7290,7 +7204,6 @@ function ApprovalDialog({
       currentQty,
       stockStatus,
       projectedQty,
-      projectedStatus,
     }
   })
 
@@ -7348,829 +7261,739 @@ function ApprovalDialog({
     }
   }
 
+  const orderStatusBadge = (() => {
+    switch (order.status) {
+      case 'selesai':
+        return <StatusBadge tone="success">Selesai</StatusBadge>
+      case 'disetujui':
+        return <StatusBadge tone="success">Disetujui</StatusBadge>
+      case 'dipacking':
+        return <StatusBadge tone="neutral">Dipacking</StatusBadge>
+      case 'dalam_pengiriman':
+        return <StatusBadge tone="warning">Dalam pengiriman</StatusBadge>
+      case 'ditunda':
+        return <StatusBadge tone="warning">Menunggu pasokan</StatusBadge>
+      case 'ditolak':
+        return <StatusBadge tone="danger">Ditolak</StatusBadge>
+      case 'dibatalkan':
+        return <StatusBadge tone="neutral">Dibatalkan</StatusBadge>
+      default:
+        return <StatusBadge tone="neutral">Menunggu persetujuan</StatusBadge>
+    }
+  })()
+
+  const hasFooterActions =
+    (order.status === 'dalam_pengiriman' &&
+      Boolean(order.delivery_code && order.delivery_qr_token)) ||
+    order.status === 'diproses' ||
+    order.status === 'disetujui' ||
+    (order.status === 'dipacking' && !shippingConfirmMode)
+
+  const footerContent = hasFooterActions ? (
+    <>
+      {order.status === 'dalam_pengiriman' && order.delivery_code && order.delivery_qr_token ? (
+        <AdminButton variant="outline" size="md" onClick={() => setPrintOpen(true)}>
+          Cetak resi / surat jalan
+        </AdminButton>
+      ) : null}
+      {order.status === 'diproses' && rejectionMode ? (
+        <>
+          <AdminButton variant="outline" size="md" onClick={() => setRejectionMode(false)}>
+            Batal penolakan
+          </AdminButton>
+          <AdminButton
+            variant="danger"
+            size="md"
+            disabled={pending || !rejectionReason.trim()}
+            onClick={() =>
+              void runAction(() =>
+                onReject(order.id, rejectionReason.trim()),
+              )
+            }
+          >
+            {pending ? <Loader2 className="size-4 animate-spin" /> : <XCircle className="size-4" />}
+            <span>Konfirmasi tolak permintaan</span>
+          </AdminButton>
+        </>
+      ) : null}
+      {order.status === 'diproses' && !rejectionMode ? (
+        <AdminButton
+          variant="danger-soft"
+          size="md"
+          disabled={pending}
+          onClick={() => setRejectionMode(true)}
+        >
+          Tolak permintaan
+        </AdminButton>
+      ) : null}
+      {order.status === 'diproses' && !rejectionMode ? (
+        <AdminButton
+          variant="primary"
+          size="md"
+          disabled={approvalDisabled}
+          onClick={() => void runAction(() => onApprove(order), false)}
+        >
+          {pending ? <Loader2 className="size-4 animate-spin" /> : <CheckCircle2 className="size-4" />}
+          <span>Setujui permintaan</span>
+        </AdminButton>
+      ) : null}
+      {order.status === 'disetujui' ? (
+        <>
+          {hasChanges ? (
+            <AdminButton
+              variant="outline"
+              size="md"
+              disabled={approvalDisabled}
+              onClick={() =>
+                void runAction(() => onApprove(order), false)
+              }
+            >
+              Simpan revisi
+            </AdminButton>
+          ) : null}
+          {!shippingConfirmMode ? (
+            <>
+              <Dialog.Close asChild>
+                <AdminButton variant="outline" size="md">
+                  Siapkan nanti
+                </AdminButton>
+              </Dialog.Close>
+              <AdminButton
+                variant="primary"
+                size="md"
+                disabled={pending || hasChanges}
+                onClick={() => void runAction(() => onPack(order.id), false)}
+              >
+                <Truck className="size-4" aria-hidden="true" />
+                <span>Mulai packing</span>
+              </AdminButton>
+            </>
+          ) : null}
+        </>
+      ) : null}
+      {order.status === 'dipacking' && !shippingConfirmMode ? (
+        <AdminButton
+          variant="primary"
+          size="md"
+          disabled={pending}
+          onClick={() => setShippingConfirmMode(true)}
+        >
+          Kirim sekarang ke mitra
+        </AdminButton>
+      ) : null}
+    </>
+  ) : undefined
+
   return (
     <>
-    <Dialog.Root open={open} onOpenChange={onOpenChange}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-[var(--mitra-ink)]/40 backdrop-blur-xs" />
-        <Dialog.Content className="admin-modal fixed inset-x-0 bottom-0 z-50 flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-[28px] border border-[var(--mitra-line)] bg-[var(--mitra-surface)] shadow-[var(--mitra-shadow-float)] focus:outline-none sm:inset-auto sm:left-1/2 sm:top-1/2 sm:max-h-[90dvh] sm:w-[calc(100%-2rem)] sm:max-w-4xl sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-[var(--mitra-radius-modal)] xl:max-w-5xl">
-          {/* Sticky Header Dialog */}
-          <div className="shrink-0 border-b border-[var(--mitra-line)] bg-[var(--mitra-surface)] px-4 py-4 sm:px-6 sm:py-5">
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <Dialog.Title className="truncate font-display text-lg font-bold text-[var(--mitra-ink)] sm:text-2xl">
-                    {order.partner_name}
-                  </Dialog.Title>
-                  {partnerTypeLabel ? (
-                    <span className="inline-flex shrink-0 items-center rounded-full bg-[var(--mitra-surface-2)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--mitra-ink-muted)]">
-                      {partnerTypeLabel}
-                    </span>
-                  ) : null}
-                </div>
-                <Dialog.Description className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[var(--mitra-ink-muted)]">
-                  <span className="font-mono font-semibold text-[var(--mitra-ink)]">{order.order_no}</span>
-                  <span>·</span>
-                  <span>
-                    {new Date(order.created_at).toLocaleString('id-ID', {
-                      dateStyle: 'medium',
-                      timeStyle: 'short',
-                    })}
-                  </span>
-                  <span className="hidden sm:inline">·</span>
-                  <span className="hidden font-medium text-[var(--mitra-ink)] sm:inline">
-                    {order.items.length} Jenis Produk
-                  </span>
-                </Dialog.Description>
-              </div>
-
-              <Dialog.Close asChild>
-                <button
-                  type="button"
-                  aria-label="Tutup detail permintaan"
-                  className="mitra-press inline-flex size-11 shrink-0 items-center justify-center rounded-full border border-[var(--mitra-line)] bg-[var(--mitra-surface)] text-[var(--mitra-ink-muted)] transition-colors hover:bg-[var(--mitra-surface-2)] hover:text-[var(--mitra-ink)] cursor-pointer"
-                >
-                  <X className="size-4.5" aria-hidden="true" />
-                </button>
-              </Dialog.Close>
-            </div>
-
-            {/* Sub-bar Status & Ringkasan Alokasi (Satu baris rapi) */}
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--mitra-line)] pt-3">
-              <div className="flex flex-wrap items-center gap-2">
-                <OrderStatusBadge status={order.status} />
-                {order.status === 'dalam_pengiriman' ? (
-                  <span className="hidden text-xs font-medium text-[var(--mitra-ink-muted)] sm:inline">
-                    Barang sedang dalam perjalanan ekspedisi ke cabang
-                  </span>
-                ) : null}
-                {order.status === 'selesai' ? (
-                  <span className="hidden text-xs font-medium text-[var(--mitra-ink-muted)] sm:inline">
-                    Pesanan selesai · Barang telah diterima mitra & stok cabang bertambah
-                  </span>
-                ) : null}
-              </div>
-
-              <div className="flex items-center gap-2.5 text-xs sm:gap-3 sm:text-sm">
-                <span className="text-[var(--mitra-ink-muted)]">
-                  Diminta{' '}
-                  <strong className="font-display font-bold tabular-nums text-[var(--mitra-ink)]">
-                    {totalRequested} pcs
-                  </strong>
-                </span>
-                {editable || order.status === 'selesai' || order.status === 'dalam_pengiriman' || order.status === 'dipacking' ? (
-                  <span className="text-[var(--mitra-ink-muted)]">
-                    · Disetujui{' '}
-                    <strong
-                      className={`font-display font-bold tabular-nums ${
-                        totalApproved > 0 ? 'text-[var(--mitra-ink)]' : 'text-[var(--mitra-brand-deep)]'
-                      }`}
-                    >
-                      {totalApproved} pcs
-                    </strong>
-                  </span>
-                ) : null}
-              </div>
-            </div>
+    <AdminModal
+      open={open}
+      onOpenChange={onOpenChange}
+      maxWidthClass="sm:max-w-4xl xl:max-w-5xl"
+      closeLabel="Tutup detail permintaan"
+      title={
+        <span className="flex flex-wrap items-center gap-2">
+          <span className="truncate">{order.partner_name}</span>
+          {partnerTypeLabel ? (
+            <StatusBadge tone="neutral" hideDot>
+              {partnerTypeLabel}
+            </StatusBadge>
+          ) : null}
+        </span>
+      }
+      description={
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 tabular-nums">
+          <span className="font-mono font-semibold text-[var(--ink)]">{order.order_no}</span>
+          <span>·</span>
+          <span>
+            {new Date(order.created_at).toLocaleString('id-ID', {
+              dateStyle: 'medium',
+              timeStyle: 'short',
+            })}
+          </span>
+          <span>·</span>
+          <span>{order.items.length} jenis produk</span>
+        </span>
+      }
+      footer={footerContent}
+    >
+      <div className="space-y-5">
+        {/* Baris status & ringkasan alokasi */}
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--r-control)] border border-[var(--border)] bg-[var(--surface-muted)] px-4 py-3">
+          <div className="flex flex-wrap items-center gap-2">
+            {orderStatusBadge}
+            {order.status === 'dalam_pengiriman' ? (
+              <span className="text-[13px] text-[var(--ink-muted)]">
+                Barang sedang dalam perjalanan ke cabang
+              </span>
+            ) : null}
+            {order.status === 'selesai' ? (
+              <span className="text-[13px] text-[var(--ink-muted)]">
+                Barang diterima mitra & stok cabang bertambah
+              </span>
+            ) : null}
           </div>
 
-          <div className="mitra-scroll-thin flex-1 space-y-4 overflow-y-auto overscroll-contain p-4 sm:space-y-5 sm:p-6">
-            {order.status === 'ditunda' ? (
-              <div className="rounded-[20px] border border-dashed border-[var(--mitra-line)] bg-[var(--mitra-surface)] p-4 text-sm text-[var(--mitra-ink)]">
-                <div className="flex items-center gap-2">
-                  <Clock className="size-4 shrink-0 text-[var(--mitra-status-warn-fg)]" aria-hidden="true" />
-                  <p className="font-semibold">Menunggu pasokan pabrik</p>
-                </div>
-                <p className="mt-1 text-xs leading-relaxed text-[var(--mitra-ink-muted)]">
-                  Pesanan diproses otomatis sesuai urutan pengajuan ketika stok pusat ditambah. Estimasi pre-order hingga dua minggu perlu dikonfirmasi ke pabrik.
+          <div className="flex items-center gap-3 text-[13px] tabular-nums">
+            <span className="text-[var(--ink-muted)]">
+              Diminta{' '}
+              <strong className="font-semibold text-[var(--ink)]">
+                {totalRequested.toLocaleString('id-ID')} pcs
+              </strong>
+            </span>
+            {editable || order.status === 'selesai' || order.status === 'dalam_pengiriman' || order.status === 'dipacking' ? (
+              <span className="text-[var(--ink-muted)]">
+                · Disetujui{' '}
+                <strong
+                  className={`font-semibold ${
+                    totalApproved > 0 ? 'text-[var(--ink)]' : 'text-[var(--danger)]'
+                  }`}
+                >
+                  {totalApproved.toLocaleString('id-ID')} pcs
+                </strong>
+              </span>
+            ) : null}
+          </div>
+        </div>
+
+        {order.status === 'ditunda' ? (
+          <div className="rounded-[var(--r-control)] border border-[var(--warning)]/30 bg-[var(--warning-soft)] p-4 text-sm text-[var(--ink)]">
+            <div className="flex items-center gap-2 font-semibold text-[var(--warning)]">
+              <Clock className="size-4 shrink-0" aria-hidden="true" />
+              <span>Menunggu pasokan pabrik</span>
+            </div>
+            <p className="mt-1 text-[13px] leading-[18px] text-[var(--ink-muted)]">
+              Pesanan diproses otomatis sesuai urutan pengajuan ketika stok pusat ditambah. Estimasi pre-order hingga dua minggu perlu dikonfirmasi ke pabrik.
+            </p>
+            {order.items.map((item) => (
+              <p key={item.id} className="mt-1.5 text-[13px] font-medium tabular-nums text-[var(--ink)]">
+                {item.product_name}: {item.qty_reserved} dari {item.qty_requested} pcs sudah direservasi
+              </p>
+            ))}
+          </div>
+        ) : null}
+
+        {order.status === 'disetujui' ? (
+          <div className="rounded-[var(--r-control)] border border-[var(--success)]/25 bg-[var(--success-soft)] p-4 text-sm text-[var(--ink)]">
+            <div className="flex items-center gap-2 font-semibold text-[var(--success)]">
+              <CheckCircle2 className="size-4 shrink-0" aria-hidden="true" />
+              <span>Permintaan restock telah disetujui</span>
+            </div>
+            <p className="mt-1 text-[13px] leading-[18px] text-[var(--ink-muted)]">
+              Stok pusat sudah direservasi saat pengajuan. Klik <strong className="text-[var(--ink)]">Mulai packing</strong> saat gudang menyiapkan barang, lalu kirim ke mitra setelah packing selesai.
+            </p>
+          </div>
+        ) : null}
+
+        {order.status === 'dalam_pengiriman' ? (
+          <div className="rounded-[var(--r-control)] border border-[var(--border)] bg-[var(--surface-muted)] p-4 text-sm text-[var(--ink)]">
+            <p className="flex items-center gap-2 font-semibold text-[var(--ink)]">
+              <Truck className="size-4 text-[var(--warning)]" aria-hidden="true" />
+              <span>Dalam pengiriman</span>
+            </p>
+            <p className="mt-1 text-[13px] leading-[18px] text-[var(--ink-muted)]">
+              Barang kiriman sedang dalam perjalanan. Menunggu konfirmasi penerimaan fisik dari PIC cabang mitra.
+            </p>
+          </div>
+        ) : null}
+
+        {order.status === 'selesai' ? (
+          <section
+            className={`rounded-[var(--r-control)] border p-4 ${
+              order.receipt_photo_present
+                ? 'border-[var(--border)] bg-[var(--surface-muted)]'
+                : 'border-[var(--warning)]/35 bg-[var(--warning-soft)]'
+            }`}
+            aria-label="Bukti penerimaan barang"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                {!order.receipt_photo_present ? (
+                  <AlertTriangle
+                    className="size-4 shrink-0 text-[var(--warning)]"
+                    aria-hidden="true"
+                  />
+                ) : null}
+                <h3 className="text-[15px] font-semibold text-[var(--ink)]">
+                  Bukti penerimaan barang
+                </h3>
+              </div>
+              {order.receipt_photo_present ? (
+                <StatusBadge tone="success">Foto terlampir</StatusBadge>
+              ) : null}
+            </div>
+            {order.receipt_photo_present ? (
+              <div className="mt-3 space-y-3">
+                {receiptProof.isLoading ? <AdminSkeleton label="Memuat foto bukti..." rows={1} /> : null}
+                {receiptProof.isError ? (
+                  <AdminErrorState
+                    message={getErrorMessage(receiptProof.error)}
+                    onRetry={() => void receiptProof.refetch()}
+                  />
+                ) : null}
+                {(() => {
+                  const proofUrl = receiptProof.data?.photo_data_url
+                  if (!proofUrl) return null
+                  const resolved = resolveImageUrl(proofUrl) ?? ''
+                  return (
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-center overflow-hidden rounded-[var(--r-control)] border border-[var(--border)] bg-[var(--surface)] p-2">
+                        <img
+                          src={resolved}
+                          alt={`Foto bukti penerimaan pesanan ${order.order_no}`}
+                          className="max-h-[380px] w-auto max-w-full rounded-[var(--r-control)] bg-[var(--surface)] object-contain"
+                          loading="lazy"
+                        />
+                      </div>
+                      <div className="flex items-center justify-between text-xs text-[var(--ink-muted)]">
+                        <span>Disimpan aman di server</span>
+                        <a
+                          href={resolved}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--brand)] hover:underline"
+                        >
+                          <ExternalLink className="size-3.5" aria-hidden="true" />
+                          <span>Lihat foto penuh</span>
+                        </a>
+                      </div>
+                    </div>
+                  )
+                })()}
+              </div>
+            ) : (
+              <div className="mt-2">
+                <p className="text-[13px] leading-[18px] text-[var(--ink-muted)]">
+                  Barang ditandai diterima, tetapi Mitra belum mengunggah foto bukti.
                 </p>
-                {order.items.map((item) => (
-                  <p key={item.id} className="mt-1.5 text-xs font-medium tabular-nums text-[var(--mitra-ink)]">
-                    {item.product_name}: {item.qty_reserved} dari {item.qty_requested} pcs sudah direservasi
+                {order.receipt_proof_requested_at ? (
+                  <p className="mt-2 text-xs font-semibold text-[var(--warning)]">
+                    Permintaan foto bukti sudah dikirim ke Mitra.
                   </p>
+                ) : (
+                  <AdminButton
+                    variant="outline"
+                    size="md"
+                    onClick={() => requestReceiptProof.mutate(order.id)}
+                    disabled={requestReceiptProof.isPending}
+                    className="mt-3"
+                  >
+                    {requestReceiptProof.isPending ? 'Mengirim permintaan...' : 'Minta foto bukti ke Mitra'}
+                  </AdminButton>
+                )}
+              </div>
+            )}
+          </section>
+        ) : null}
+
+        {order.note ? (
+          <div className="flex items-start gap-2.5 rounded-[var(--r-control)] border border-[var(--border)] bg-[var(--surface-muted)] px-4 py-3 text-[13px] text-[var(--ink)]">
+            <MessageSquare className="mt-0.5 size-4 shrink-0 text-[var(--ink-muted)]" aria-hidden="true" />
+            <div>
+              <span className="font-semibold text-[var(--ink)]">Catatan dari Mitra:</span>{' '}
+              <span className="text-[var(--ink-muted)]">"{order.note}"</span>
+            </div>
+          </div>
+        ) : null}
+
+        {/* Rincian produk (tanpa lingkaran bernomor) */}
+        <div className="space-y-3">
+          <h3 className="text-[15px] font-semibold leading-[22px] text-[var(--ink)]">
+            Rincian produk ({order.items.length})
+          </h3>
+
+          <div className="space-y-2.5">
+            {values.map(
+              ({
+                item,
+                qty,
+                max,
+                availableForOrder,
+                currentQty,
+                stockStatus,
+                projectedQty,
+              }) => {
+                const invalid =
+                  !Number.isInteger(qty) || qty < 0 || qty > max
+                const isFull = qty === item.qty_requested
+                const isZero = qty === 0
+
+                const stockBadge =
+                  stockStatus === 'kritis' ? (
+                    <StatusBadge tone="danger">Kritis</StatusBadge>
+                  ) : stockStatus === 'waspada' ? (
+                    <StatusBadge tone="warning">Waspada</StatusBadge>
+                  ) : stockStatus === 'aman' ? (
+                    <StatusBadge tone="success">Aman</StatusBadge>
+                  ) : null
+
+                return (
+                  <div
+                    key={item.id}
+                    className="rounded-[var(--r-control)] border border-[var(--border)] bg-[var(--surface-muted)] p-4"
+                  >
+                    <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+                      <div className="min-w-0 flex-1 space-y-3">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h4 className="text-[15px] font-semibold leading-[22px] text-[var(--ink)]">
+                            {item.product_name}
+                          </h4>
+                          {stockBadge}
+                        </div>
+
+                        <div className="grid grid-cols-3 gap-3">
+                          <div className="min-w-0">
+                            <p className="text-xs font-medium text-[var(--ink-muted)]">Cabang</p>
+                            <p className="mt-0.5 text-sm font-semibold tabular-nums text-[var(--ink)]">
+                              {currentQty} {item.product_unit}
+                            </p>
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-xs font-medium text-[var(--ink-muted)]">Pusat</p>
+                            <p className="mt-0.5 text-sm font-semibold tabular-nums text-[var(--ink)]">
+                              {item.central_stock.toLocaleString('id-ID')} {item.product_unit}
+                              {availableForOrder >= item.qty_requested ? (
+                                <span className="ml-1 text-xs font-semibold text-[var(--success)]">
+                                  (Cukup)
+                                </span>
+                              ) : (
+                                <span className="ml-1 text-xs font-semibold text-[var(--danger)]">
+                                  (Sisa {availableForOrder})
+                                </span>
+                              )}
+                            </p>
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-xs font-medium text-[var(--ink-muted)]">Estimasi tiba</p>
+                            <p className="mt-0.5 text-sm font-semibold tabular-nums text-[var(--ink)]">
+                              {projectedQty} {item.product_unit}
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+
+                      {editable ? (
+                        <div className="flex flex-col gap-2.5 border-t border-[var(--border)] pt-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4 lg:border-t-0 lg:pt-0 shrink-0">
+                          <div className="flex items-center justify-between gap-2 sm:block sm:text-right">
+                            <span className="text-xs font-medium text-[var(--ink-muted)] sm:block">
+                              Diminta
+                            </span>
+                            <span className="text-base font-bold tabular-nums text-[var(--ink)]">
+                              +{item.qty_requested}{' '}
+                              <span className="text-xs font-normal text-[var(--ink-muted)]">
+                                {item.product_unit}
+                              </span>
+                            </span>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2">
+                            <div className="inline-flex items-center rounded-[var(--r-control)] border border-[var(--border)] bg-[var(--surface)]">
+                              <button
+                                type="button"
+                                aria-label={`Kurangi kuantitas ${item.product_name}`}
+                                disabled={qty <= 0}
+                                onClick={() =>
+                                  onApprovedChange(
+                                    order.id,
+                                    item.product_id,
+                                    Math.max(0, qty - 1),
+                                  )
+                                }
+                                className="inline-flex h-11 w-10 shrink-0 cursor-pointer items-center justify-center text-[var(--ink)] transition-colors hover:bg-[var(--surface-muted)] disabled:cursor-not-allowed disabled:opacity-35 sm:h-10"
+                              >
+                                <Minus className="size-4" aria-hidden="true" />
+                              </button>
+                              <input
+                                id={`approval-${order.id}-${item.product_id}`}
+                                type="number"
+                                min={0}
+                                max={max}
+                                step={1}
+                                value={qty}
+                                aria-invalid={invalid}
+                                onChange={(event) =>
+                                  onApprovedChange(
+                                    order.id,
+                                    item.product_id,
+                                    Number.parseInt(event.target.value, 10) || 0,
+                                  )
+                                }
+                                className="h-11 w-14 shrink-0 border-x border-[var(--border)] bg-transparent px-1 text-center text-sm font-bold tabular-nums text-[var(--ink)] focus:outline-none sm:h-10"
+                              />
+                              <button
+                                type="button"
+                                aria-label={`Tambah kuantitas ${item.product_name}`}
+                                disabled={qty >= max}
+                                onClick={() =>
+                                  onApprovedChange(
+                                    order.id,
+                                    item.product_id,
+                                    Math.min(max, qty + 1),
+                                  )
+                                }
+                                className="inline-flex h-11 w-10 shrink-0 cursor-pointer items-center justify-center text-[var(--ink)] transition-colors hover:bg-[var(--surface-muted)] disabled:cursor-not-allowed disabled:opacity-35 sm:h-10"
+                              >
+                                <Plus className="size-4" aria-hidden="true" />
+                              </button>
+                            </div>
+
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onApprovedChange(order.id, item.product_id, max)
+                                }
+                                title={`Setujui penuh (${max} ${item.product_unit})`}
+                                className={`min-h-11 rounded-[var(--r-control)] px-3 text-xs font-semibold transition-colors cursor-pointer sm:min-h-10 ${
+                                  isFull
+                                    ? 'bg-[var(--ink)] text-white'
+                                    : 'border border-[var(--border)] bg-[var(--surface)] text-[var(--ink)] hover:bg-[var(--surface-muted)]'
+                                }`}
+                              >
+                                Penuh
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onApprovedChange(order.id, item.product_id, 0)
+                                }
+                                title="Tolak item ini (0)"
+                                className={`min-h-11 min-w-10 rounded-[var(--r-control)] px-2.5 text-xs font-semibold transition-colors cursor-pointer sm:min-h-10 ${
+                                  isZero
+                                    ? 'bg-[var(--danger)] text-white'
+                                    : 'border border-[var(--danger)]/25 bg-[var(--danger-soft)] text-[var(--danger)] hover:bg-[var(--danger)]/15'
+                                }`}
+                              >
+                                0
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="flex items-center justify-between gap-6 border-t border-[var(--border)] pt-3 lg:border-t-0 lg:pt-0 shrink-0">
+                          <div className="sm:text-right">
+                            <span className="block text-xs font-medium text-[var(--ink-muted)]">
+                              Diminta
+                            </span>
+                            <span className="mt-0.5 block text-base font-bold tabular-nums text-[var(--ink)]">
+                              {item.qty_requested}{' '}
+                              <span className="text-xs font-normal text-[var(--ink-muted)]">
+                                {item.product_unit}
+                              </span>
+                            </span>
+                          </div>
+                          <div className="sm:text-right">
+                            <span className="block text-xs font-medium text-[var(--ink-muted)]">
+                              Disetujui
+                            </span>
+                            <span className="mt-0.5 block text-base font-bold tabular-nums text-[var(--ink)]">
+                              {item.qty_approved ?? 0}{' '}
+                              <span className="text-xs font-normal text-[var(--ink-muted)]">
+                                {item.product_unit}
+                              </span>
+                            </span>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    {invalid ? (
+                      <p className="mt-2 text-xs font-semibold text-[var(--danger)]" role="alert">
+                        Kuantitas harus antara 0 sampai {max} {item.product_unit} (stok pusat tersedia).
+                      </p>
+                    ) : null}
+                  </div>
+                )
+              },
+            )}
+          </div>
+        </div>
+
+        {/* Input Catatan Admin & Template Cepat */}
+        {editable && !rejectionMode ? (
+          <SurfaceCard>
+            <label
+              htmlFor={`approval-note-${order.id}`}
+              className="block text-sm font-semibold text-[var(--ink)]"
+            >
+              Catatan admin{' '}
+              {hasAdjustment ? (
+                <span className="text-[var(--danger)]">(wajib diisi karena kuantitas disesuaikan)</span>
+              ) : (
+                <span className="font-normal text-[var(--ink-muted)]">(opsional)</span>
+              )}
+            </label>
+
+            {hasAdjustment ? (
+              <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                <span className="text-xs font-medium text-[var(--ink-muted)]">
+                  Template cepat:
+                </span>
+                {quickNoteTemplates.map((template) => (
+                  <button
+                    key={template}
+                    type="button"
+                    onClick={() => onAdminNoteChange(order.id, template)}
+                    className="rounded-[var(--r-control)] border border-[var(--border)] bg-[var(--surface-muted)] px-2.5 py-1.5 text-xs font-medium text-[var(--ink)] transition-colors hover:bg-[var(--surface)] cursor-pointer"
+                  >
+                    {template}
+                  </button>
                 ))}
               </div>
             ) : null}
-            {/* Banner Status Persetujuan & Informasi Kesiapan Pengiriman */}
-            {order.status === 'disetujui' ? (
-              <div className="rounded-[20px] border border-[var(--mitra-line)] bg-[var(--mitra-surface-2)]/70 p-4 text-sm text-[var(--mitra-ink)]">
-                <div className="flex items-center gap-2 font-semibold text-[var(--mitra-status-ok-fg)]">
-                  <CheckCircle2 className="size-4 shrink-0" />
-                  <span>Permintaan Restock Telah Disetujui</span>
-                </div>
-                <p className="mt-1 text-xs leading-relaxed text-[var(--mitra-ink-muted)]">
-                  Stok pusat sudah direservasi saat pengajuan. Klik <strong className="text-[var(--mitra-ink)]">Mulai packing</strong> saat gudang menyiapkan barang, lalu kirim ke mitra setelah packing selesai.
+
+            <textarea
+              id={`approval-note-${order.id}`}
+              rows={3}
+              maxLength={1000}
+              value={currentNote}
+              aria-invalid={noteRequired}
+              onChange={(event) =>
+                onAdminNoteChange(order.id, event.target.value)
+              }
+              className={`mt-2.5 w-full rounded-[var(--r-control)] border bg-[var(--surface)] p-3 text-sm text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:outline-none ${
+                noteRequired
+                  ? 'border-[var(--danger)] focus:ring-2 focus:ring-[var(--danger-soft)]'
+                  : 'border-[var(--border)] focus:border-[var(--brand)] focus:ring-2 focus:ring-[var(--brand-soft)]'
+              }`}
+              placeholder="Contoh: Stok gudang pusat dialokasikan sebagian, sisa akan dikirim batch berikutnya..."
+            />
+          </SurfaceCard>
+        ) : order.admin_note && !rejectionMode ? (
+          <div className="rounded-[var(--r-control)] border border-[var(--border)] bg-[var(--surface-muted)] p-4 text-sm">
+            <p className="text-xs font-semibold text-[var(--ink-muted)]">
+              Catatan admin
+            </p>
+            <p className="mt-1 font-medium text-[var(--ink)]">{order.admin_note}</p>
+          </div>
+        ) : null}
+
+        {order.status === 'ditolak' && order.rejected_reason ? (
+          <div className="rounded-[var(--r-control)] border border-[var(--danger)]/25 bg-[var(--danger-soft)] p-4 text-sm">
+            <p className="text-xs font-semibold text-[var(--danger)]">
+              Alasan penolakan
+            </p>
+            <p className="mt-1 font-medium text-[var(--ink)]">{order.rejected_reason}</p>
+          </div>
+        ) : null}
+
+        {/* Form Penolakan Pesanan */}
+        {rejectionMode && order.status === 'diproses' ? (
+          <div
+            ref={rejectionFormRef}
+            className="rounded-[var(--r-card)] border border-[var(--danger)]/30 bg-[var(--danger-soft)] p-4 sm:p-5"
+          >
+            <div className="flex items-start gap-3">
+              <div className="grid size-9 shrink-0 place-items-center rounded-[var(--r-control)] bg-[var(--danger)]/15 text-[var(--danger)]">
+                <XCircle className="size-5" aria-hidden="true" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <h4 className="text-[15px] font-semibold text-[var(--ink)]">
+                  Formulir penolakan permintaan restock
+                </h4>
+                <p className="mt-1 text-[13px] leading-[18px] text-[var(--ink-muted)]">
+                  Permintaan restock akan ditolak dan alokasi stok pusat yang sempat direservasi akan dikembalikan ke stok tersedia. Mitra cabang akan menerima notifikasi beserta alasan penolakan ini.
                 </p>
-              </div>
-            ) : null}
-
-            {/* Banner Informasi Pengiriman */}
-            {order.status === 'dalam_pengiriman' ? (
-              <div className="rounded-[20px] border border-[var(--mitra-line)] bg-[var(--mitra-surface-2)]/70 p-4 text-sm text-[var(--mitra-ink)]">
-                <p className="flex items-center gap-2 font-semibold text-[var(--mitra-ink)]">
-                  <Truck className="size-4 text-[var(--mitra-status-warn-fg)]" aria-hidden="true" />
-                  <span>Dalam Pengiriman</span>
-                </p>
-                <p className="mt-1 text-xs text-[var(--mitra-ink-muted)]">
-                  Barang kiriman sedang dalam perjalanan. Menunggu konfirmasi penerimaan fisik dari PIC cabang mitra.
-                </p>
-              </div>
-            ) : null}
-
-            {order.status === 'selesai' ? (
-              <section
-                className={`rounded-[20px] border p-4 ${
-                  order.receipt_photo_present
-                    ? 'border-[var(--mitra-line)] bg-[var(--mitra-surface-2)]/50'
-                    : 'border-dashed border-[var(--mitra-line)] bg-[var(--mitra-surface)]'
-                }`}
-                aria-label="Bukti penerimaan barang"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    {!order.receipt_photo_present ? (
-                      <AlertTriangle
-                        className="size-4 shrink-0 text-[var(--mitra-status-warn-fg)]"
-                        aria-hidden="true"
-                      />
-                    ) : null}
-                    <h3 className="font-display text-sm font-bold text-[var(--mitra-ink)]">
-                      Bukti penerimaan barang
-                    </h3>
-                  </div>
-                  {order.receipt_photo_present ? (
-                    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--mitra-ink-muted)]">
-                      <CheckCircle2
-                        className="size-3.5 text-[var(--mitra-status-ok-fg)]"
-                        aria-hidden="true"
-                      />
-                      <span>Foto Terlampir</span>
-                    </span>
-                  ) : null}
-                </div>
-                {order.receipt_photo_present ? (
-                  <div className="mt-3 space-y-3">
-                    {receiptProof.isLoading ? <LoadingState label="Memuat foto bukti..." /> : null}
-                    {receiptProof.isError ? (
-                      <ErrorState message={getErrorMessage(receiptProof.error)} onRetry={() => void receiptProof.refetch()} />
-                    ) : null}
-                    {(() => {
-                      const proofUrl = receiptProof.data?.photo_data_url
-                      if (!proofUrl) return null
-                      const resolved = resolveImageUrl(proofUrl) ?? ''
-                      return (
-                        <div className="space-y-2">
-                          <div className="relative group flex items-center justify-center overflow-hidden rounded-[16px] border border-[var(--mitra-line)] bg-[var(--mitra-surface)] p-1.5">
-                            <img
-                              src={resolved}
-                              alt={`Foto bukti penerimaan pesanan ${order.order_no}`}
-                              className="max-h-[380px] w-auto max-w-full rounded-xl bg-[var(--mitra-surface)] object-contain"
-                              loading="lazy"
-                            />
-                          </div>
-                          <div className="flex items-center justify-between text-xs text-[var(--mitra-ink-muted)]">
-                            <span className="text-[11px]">Disimpan aman di server</span>
-                            <a
-                              href={resolved}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--mitra-brand)] hover:underline"
-                            >
-                              <ExternalLink className="size-3" aria-hidden="true" />
-                              <span>Lihat foto penuh</span>
-                            </a>
-                          </div>
-                        </div>
-                      )
-                    })()}
-                  </div>
-                ) : (
-                  <div className="mt-2">
-                    <p className="text-xs leading-relaxed text-[var(--mitra-ink-muted)] sm:text-sm">
-                      Barang ditandai diterima, tetapi Mitra belum mengunggah foto bukti.
-                    </p>
-                    {order.receipt_proof_requested_at ? (
-                      <p className="mt-2 text-xs font-semibold text-[var(--mitra-status-warn-fg)]">
-                        Permintaan foto bukti sudah dikirim ke Mitra.
-                      </p>
-                    ) : (
-                      <MitraButton
-                        variant="secondary"
-                        size="md"
-                        onClick={() => requestReceiptProof.mutate(order.id)}
-                        disabled={requestReceiptProof.isPending}
-                        className="mt-3"
-                      >
-                        {requestReceiptProof.isPending ? 'Mengirim permintaan...' : 'Minta foto bukti ke Mitra'}
-                      </MitraButton>
-                    )}
-                  </div>
-                )}
-              </section>
-            ) : null}
-
-            {/* Catatan dari Mitra */}
-            {order.note ? (
-              <div className="flex items-start gap-2.5 rounded-[16px] border border-[var(--mitra-line)] bg-[var(--mitra-surface-2)]/60 px-3.5 py-2.5 text-xs text-[var(--mitra-ink)]">
-                <MessageSquare className="mt-0.5 size-4 shrink-0 text-[var(--mitra-ink-muted)]" aria-hidden="true" />
-                <div>
-                  <span className="font-semibold text-[var(--mitra-ink)]">Catatan dari Mitra:</span>{' '}
-                  <span className="italic text-[var(--mitra-ink-muted)]">"{order.note}"</span>
-                </div>
-              </div>
-            ) : null}
-
-            {/* Daftar Produk Permintaan Restock */}
-            <div className="space-y-2.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="font-display text-sm font-bold text-[var(--mitra-ink)] sm:text-base">
-                  Rincian Produk ({order.items.length})
-                </h3>
-              </div>
-
-              <div className="divide-y divide-[var(--mitra-line)] overflow-hidden rounded-[20px] border border-[var(--mitra-line)] bg-[var(--mitra-surface-2)]/60">
-                {values.map(
-                  (
-                    {
-                      item,
-                      qty,
-                      max,
-                      availableForOrder,
-                      currentQty,
-                      stockStatus,
-                      projectedQty,
-                      projectedStatus,
-                    },
-                    index,
-                  ) => {
-                    const invalid =
-                      !Number.isInteger(qty) || qty < 0 || qty > max
-                    const isFull = qty === item.qty_requested
-                    const isZero = qty === 0
-
-                    return (
-                      <div key={item.id} className="p-4">
-                        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-                          {/* Info Produk & Kondisi Stok */}
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-start justify-between gap-2 sm:items-center sm:justify-start">
-                              <div className="flex min-w-0 items-center gap-2.5">
-                                <span className="grid size-7 shrink-0 place-items-center rounded-full border border-[var(--mitra-line)] bg-[var(--mitra-surface)] font-display text-xs font-bold tabular-nums text-[var(--mitra-ink)]">
-                                  {index + 1}
-                                </span>
-                                <h4 className="font-display text-sm font-bold leading-snug text-[var(--mitra-ink)] sm:truncate sm:text-base">
-                                  {item.product_name}
-                                </h4>
-                              </div>
-                              {stockStatus ? (
-                                <span
-                                  role="img"
-                                  aria-label={`Status stok: ${
-                                    stockStatus === 'aman'
-                                      ? 'Aman'
-                                      : stockStatus === 'waspada'
-                                        ? 'Waspada'
-                                        : 'Kritis'
-                                  }`}
-                                  title={`Status stok: ${
-                                    stockStatus === 'aman'
-                                      ? 'Aman'
-                                      : stockStatus === 'waspada'
-                                        ? 'Waspada'
-                                        : 'Kritis'
-                                  }`}
-                                  className={`inline-block size-2.5 shrink-0 rounded-full ${
-                                    stockStatus === 'aman'
-                                      ? 'bg-[var(--mitra-status-ok-dot)]'
-                                      : stockStatus === 'waspada'
-                                        ? 'bg-[var(--mitra-status-warn-dot)]'
-                                        : 'bg-[var(--mitra-status-crit-dot)]'
-                                  }`}
-                                />
-                              ) : null}
-                            </div>
-
-                            {/* Ringkasan Fakta Stok */}
-                            <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--mitra-ink-muted)] sm:pl-9">
-                              <span>
-                                Cabang:{' '}
-                                <strong className="font-semibold tabular-nums text-[var(--mitra-ink)]">
-                                  {currentQty} {item.product_unit}
-                                </strong>
-                              </span>
-                              <span>
-                                Pusat:{' '}
-                                <strong className="font-semibold tabular-nums text-[var(--mitra-ink)]">
-                                  {item.central_stock.toLocaleString('id-ID')} {item.product_unit}
-                                </strong>
-                                {availableForOrder >= item.qty_requested ? (
-                                  <span className="ml-1 font-semibold text-[var(--mitra-status-ok-fg)]">
-                                    (Cukup)
-                                  </span>
-                                ) : (
-                                  <span className="ml-1 font-semibold text-[var(--mitra-brand-deep)]">
-                                    (Sisa {availableForOrder})
-                                  </span>
-                                )}
-                              </span>
-                              <span className="inline-flex items-center gap-1.5">
-                                <span>
-                                  Estimasi tiba:{' '}
-                                  <strong className="font-semibold tabular-nums text-[var(--mitra-ink)]">
-                                    {projectedQty} {item.product_unit}
-                                  </strong>
-                                </span>
-                                {projectedStatus ? (
-                                  <span
-                                    role="img"
-                                    aria-label={`Estimasi status: ${
-                                      projectedStatus === 'aman'
-                                        ? 'Aman'
-                                        : projectedStatus === 'waspada'
-                                          ? 'Waspada'
-                                          : 'Kritis'
-                                    }`}
-                                    title={`Estimasi status: ${
-                                      projectedStatus === 'aman'
-                                        ? 'Aman'
-                                        : projectedStatus === 'waspada'
-                                          ? 'Waspada'
-                                          : 'Kritis'
-                                    }`}
-                                    className={`inline-block size-2 shrink-0 rounded-full ${
-                                      projectedStatus === 'kritis'
-                                        ? 'bg-[var(--mitra-status-crit-dot)]'
-                                        : projectedStatus === 'waspada'
-                                          ? 'bg-[var(--mitra-status-warn-dot)]'
-                                          : 'bg-[var(--mitra-status-ok-dot)]'
-                                    }`}
-                                  />
-                                ) : null}
-                              </span>
-                            </div>
-                          </div>
-
-                          {/* Area Keputusan: Diminta Mitra & Kontrol Persetujuan Admin */}
-                          {editable ? (
-                            <div className="flex flex-col gap-2 border-t border-[var(--mitra-line)] pt-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4 lg:border-t-0 lg:pt-0 shrink-0">
-                              <div className="flex items-center justify-between gap-2 sm:block sm:text-right">
-                                <span className="mitra-eyebrow !text-[10px] sm:block">
-                                  Diminta
-                                </span>
-                                <span className="font-display text-sm font-bold tabular-nums text-[var(--mitra-ink)] sm:text-lg">
-                                  +{item.qty_requested}{' '}
-                                  <span className="text-xs font-normal text-[var(--mitra-ink-muted)]">
-                                    {item.product_unit}
-                                  </span>
-                                </span>
-                              </div>
-
-                              <div className="hidden text-sm font-bold text-[var(--mitra-ink-muted)]/50 sm:block">→</div>
-
-                              <div className="flex items-center justify-between gap-2">
-                                <div className="inline-flex items-center rounded-full border border-[var(--mitra-line)] bg-[var(--mitra-surface)] p-0.5">
-                                  <button
-                                    type="button"
-                                    aria-label="Kurangi kuantitas"
-                                    disabled={qty <= 0}
-                                    onClick={() =>
-                                      onApprovedChange(
-                                        order.id,
-                                        item.product_id,
-                                        Math.max(0, qty - 1),
-                                      )
-                                    }
-                                    className="mitra-press inline-flex size-9 shrink-0 items-center justify-center rounded-full text-[var(--mitra-ink)] hover:bg-[var(--mitra-surface-2)] disabled:opacity-30 cursor-pointer sm:size-8"
-                                  >
-                                    <Minus className="size-3.5" />
-                                  </button>
-                                  <input
-                                    id={`approval-${order.id}-${item.product_id}`}
-                                    type="number"
-                                    min={0}
-                                    max={max}
-                                    step={1}
-                                    value={qty}
-                                    aria-invalid={invalid}
-                                    onChange={(event) =>
-                                      onApprovedChange(
-                                        order.id,
-                                        item.product_id,
-                                        Number.parseInt(event.target.value, 10) || 0,
-                                      )
-                                    }
-                                    className="h-9 w-14 shrink-0 bg-transparent px-1 text-center font-display text-sm font-bold tabular-nums text-[var(--mitra-ink)] focus:outline-none sm:h-8"
-                                  />
-                                  <button
-                                    type="button"
-                                    aria-label="Tambah kuantitas"
-                                    disabled={qty >= max}
-                                    onClick={() =>
-                                      onApprovedChange(
-                                        order.id,
-                                        item.product_id,
-                                        Math.min(max, qty + 1),
-                                      )
-                                    }
-                                    className="mitra-press inline-flex size-9 shrink-0 items-center justify-center rounded-full text-[var(--mitra-ink)] hover:bg-[var(--mitra-surface-2)] disabled:opacity-30 cursor-pointer sm:size-8"
-                                  >
-                                    <Plus className="size-3.5" />
-                                  </button>
-                                </div>
-
-                                {/* Tombol Cepat: Penuh & 0 */}
-                                <div className="flex items-center gap-1.5">
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      onApprovedChange(order.id, item.product_id, max)
-                                    }
-                                    title={`Setujui penuh (${max} ${item.product_unit})`}
-                                    className={`mitra-press min-h-9 rounded-full px-3 text-xs font-semibold transition-colors cursor-pointer sm:min-h-8 sm:px-2.5 ${
-                                      isFull
-                                        ? 'bg-[var(--mitra-ink)] text-white'
-                                        : 'border border-[var(--mitra-line)] bg-[var(--mitra-surface)] text-[var(--mitra-ink)] hover:bg-[var(--mitra-surface-2)]'
-                                    }`}
-                                  >
-                                    Penuh
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      onApprovedChange(order.id, item.product_id, 0)
-                                    }
-                                    title="Tolak item ini (0)"
-                                    className={`mitra-press min-h-9 min-w-9 rounded-full px-2.5 text-xs font-semibold transition-colors cursor-pointer sm:min-h-8 sm:min-w-8 sm:px-2 ${
-                                      isZero
-                                        ? 'bg-[var(--mitra-brand)] text-white'
-                                        : 'border border-[var(--mitra-brand)]/25 bg-[var(--mitra-brand-soft)] text-[var(--mitra-brand-deep)] hover:bg-[var(--mitra-brand)]/15'
-                                    }`}
-                                  >
-                                    0
-                                  </button>
-                                </div>
-                              </div>
-                            </div>
-                          ) : (
-                            <div className="flex items-center justify-between gap-5 rounded-[14px] bg-[var(--mitra-surface)] px-3.5 py-2 text-xs lg:bg-transparent lg:p-0 shrink-0">
-                              <div className="flex items-baseline gap-1.5 sm:block sm:text-right">
-                                <span className="mitra-eyebrow !text-[10px] sm:block">
-                                  Diminta
-                                </span>
-                                <span className="font-display text-sm font-bold tabular-nums text-[var(--mitra-ink)] sm:text-lg">
-                                  {item.qty_requested}{' '}
-                                  <span className="text-xs font-normal text-[var(--mitra-ink-muted)]">
-                                    {item.product_unit}
-                                  </span>
-                                </span>
-                              </div>
-                              <div className="flex items-baseline gap-1.5 sm:block sm:text-right">
-                                <span className="mitra-eyebrow !text-[10px] sm:block">
-                                  Disetujui
-                                </span>
-                                <span className="font-display text-sm font-bold tabular-nums text-[var(--mitra-ink)] sm:text-lg">
-                                  {item.qty_approved ?? 0}{' '}
-                                  <span className="text-xs font-normal text-[var(--mitra-ink-muted)]">
-                                    {item.product_unit}
-                                  </span>
-                                </span>
-                              </div>
-                            </div>
-                          )}
-                        </div>
-
-                        {/* Peringatan jika kuantitas di luar batas */}
-                        {invalid ? (
-                          <p className="mt-2 text-xs font-semibold text-[var(--mitra-brand-deep)]" role="alert">
-                            Kuantitas harus antara 0 sampai {max} {item.product_unit} (stok pusat tersedia).
-                          </p>
-                        ) : null}
-                      </div>
-                    )
-                  },
-                )}
               </div>
             </div>
 
-            {/* Input Catatan Admin & Template Cepat (Hanya tampil saat mode persetujuan, bukan mode penolakan) */}
-            {editable && !rejectionMode ? (
-              <div className="rounded-xl border border-line bg-surface shadow-xs p-4 sm:p-5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <label
-                    htmlFor={`approval-note-${order.id}`}
-                    className="text-sm font-bold text-ink-900"
-                  >
-                    Catatan Admin{' '}
-                    {hasAdjustment ? (
-                      <span className="text-crit">(Wajib Diisi Karena Kuantitas Disesuaikan)</span>
-                    ) : (
-                      <span className="font-normal text-muted">(Opsional)</span>
-                    )}
-                  </label>
-                </div>
-
-                {/* Template Cepat */}
-                {hasAdjustment ? (
-                  <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-                    <span className="text-xs font-medium text-muted">
-                      Template cepat:
-                    </span>
-                    {quickNoteTemplates.map((template) => (
-                      <button
-                        key={template}
-                        type="button"
-                        onClick={() => onAdminNoteChange(order.id, template)}
-                        className="rounded-md border border-line bg-ink-50 px-2 py-1 text-xs font-medium text-ink-800 transition-colors hover:border-ink-700 hover:bg-surface cursor-pointer"
-                      >
-                        {template}
-                      </button>
-                    ))}
-                  </div>
-                ) : null}
-
-                <textarea
-                  id={`approval-note-${order.id}`}
-                  rows={3}
-                  maxLength={1000}
-                  value={currentNote}
-                  aria-invalid={noteRequired}
-                  onChange={(event) =>
-                    onAdminNoteChange(order.id, event.target.value)
-                  }
-                  className={`mt-2.5 w-full rounded-lg border p-3 text-sm text-ink-900 focus:outline-none focus:ring-1 ${noteRequired
-                      ? 'border-crit focus:border-crit focus:ring-crit'
-                      : 'border-line focus:border-ink-700 focus:ring-ink-700'
-                    }`}
-                  placeholder="Contoh: Stok gudang pusat dialokasikan sebagian, sisa akan dikirim batch berikutnya..."
-                />
-              </div>
-            ) : order.admin_note && !rejectionMode ? (
-              <div className="rounded-xl border border-line bg-ink-50 p-4 text-sm">
-                <p className="text-xs font-bold uppercase tracking-wider text-muted">
-                  Catatan Admin
-                </p>
-                <p className="mt-1.5 font-medium text-ink-900">{order.admin_note}</p>
-              </div>
-            ) : null}
-
-            {order.status === 'ditolak' && order.rejected_reason ? (
-              <div className="rounded-xl border border-crit/30 bg-crit-bg/30 p-4 text-sm">
-                <p className="text-xs font-bold uppercase tracking-wider text-crit">
-                  Alasan Penolakan
-                </p>
-                <p className="mt-1.5 font-medium text-ink-900">{order.rejected_reason}</p>
-              </div>
-            ) : null}
-
-            {/* Form Penolakan Pesanan yang Rapi & Terfokus */}
-            {rejectionMode && order.status === 'diproses' ? (
-              <div
-                ref={rejectionFormRef}
-                className="rounded-xl border-2 border-crit/30 bg-crit-bg/25 p-4 sm:p-5 shadow-xs"
-              >
-                <div className="flex items-start gap-3">
-                  <div className="grid size-9 shrink-0 place-items-center rounded-lg bg-crit/15 text-crit">
-                    <XCircle className="size-5" aria-hidden="true" />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <h4 className="font-display text-base font-bold text-ink-900">
-                      Formulir Penolakan Permintaan Restock
-                    </h4>
-                    <p className="mt-1 text-xs text-ink-700 leading-relaxed">
-                      Permintaan restock akan ditolak dan alokasi stok pusat yang sempat direservasi akan dikembalikan ke stok tersedia. Mitra cabang akan menerima notifikasi beserta alasan penolakan ini.
-                    </p>
-                  </div>
-                </div>
-
-                {/* Template Cepat Alasan Penolakan */}
-                <div className="mt-4 space-y-1.5">
-                  <span className="text-xs font-semibold text-ink-800">
-                    Template alasan cepat:
-                  </span>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {quickRejectionTemplates.map((template) => (
-                      <button
-                        key={template}
-                        type="button"
-                        onClick={() => setRejectionReason(template)}
-                        className="rounded-md border border-crit/25 bg-surface px-2.5 py-1 text-xs font-medium text-ink-800 transition hover:border-crit hover:bg-crit-bg/40 hover:text-crit active:scale-95 cursor-pointer"
-                      >
-                        {template}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Input Textarea Alasan Penolakan */}
-                <div className="mt-3.5 space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <label
-                      htmlFor={`rejection-reason-${order.id}`}
-                      className="text-xs font-bold text-ink-900"
-                    >
-                      Alasan Penolakan <span className="text-crit">* (Wajib diisi)</span>
-                    </label>
-                    <span className="text-[11px] tabular-nums text-muted">
-                      {rejectionReason.length}/1000
-                    </span>
-                  </div>
-                  <textarea
-                    id={`rejection-reason-${order.id}`}
-                    rows={3}
-                    maxLength={1000}
-                    value={rejectionReason}
-                    onChange={(event) => setRejectionReason(event.target.value)}
-                    className="w-full rounded-lg border border-line bg-surface shadow-xs p-3 text-sm text-ink-900 shadow-2xs placeholder:text-muted focus:border-crit focus:outline-none focus:ring-1 focus:ring-crit"
-                    placeholder="Tuliskan alasan penolakan pesanan ini yang dapat dipahami mitra..."
-                  />
-                  {!rejectionReason.trim() ? (
-                    <p className="text-[11px] text-crit">
-                      * Alasan penolakan wajib diisi sebelum mengonfirmasi penolakan.
-                    </p>
-                  ) : null}
-                </div>
-
-                {/* Tombol Aksi di Dalam Form */}
-                <div className="mt-4 flex flex-col gap-2 border-t border-crit/20 pt-3 sm:flex-row sm:justify-end">
+            <div className="mt-4 space-y-1.5">
+              <span className="text-xs font-semibold text-[var(--ink)]">
+                Template alasan cepat:
+              </span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {quickRejectionTemplates.map((template) => (
                   <button
+                    key={template}
                     type="button"
-                    onClick={() => setRejectionMode(false)}
-                    className="min-h-10 rounded-md border border-line bg-surface px-4 text-xs font-semibold text-ink-700 hover:bg-paper cursor-pointer"
+                    onClick={() => setRejectionReason(template)}
+                    className="rounded-[var(--r-control)] border border-[var(--danger)]/25 bg-[var(--surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--ink)] transition-colors hover:border-[var(--danger)] hover:text-[var(--danger)] cursor-pointer"
                   >
-                    Batal Penolakan
+                    {template}
                   </button>
-                  <button
-                    type="button"
-                    disabled={pending || !rejectionReason.trim()}
-                    onClick={() =>
-                      void runAction(() =>
-                        onReject(order.id, rejectionReason.trim()),
-                      )
-                    }
-                    className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-md bg-crit px-4 text-xs font-bold text-white hover:bg-crit/90 shadow-2xs disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
-                  >
-                    {pending ? (
-                      <Loader2 className="size-3.5 animate-spin" />
-                    ) : (
-                      <XCircle className="size-3.5" />
-                    )}
-                    <span>Konfirmasi Tolak Permintaan</span>
-                  </button>
-                </div>
+                ))}
               </div>
-            ) : null}
+            </div>
 
-            {totalApproved < 1 && editable && !rejectionMode ? (
-              <p className="text-sm font-medium text-crit" role="alert">
-                Minimal satu barang harus disetujui.
-              </p>
-            ) : null}
-            {actionError ? (
-              <p
-                className="rounded-md border border-crit/30 bg-crit-bg/30 p-3 text-sm text-crit-fg"
-                role="alert"
-              >
-                {actionError}
-              </p>
-            ) : null}
-
-            {/* Box Konfirmasi Kesiapan Pengiriman ke Mitra */}
-            {order.status === 'dipacking' && shippingConfirmMode ? (
-              <div className="rounded-lg border-2 border-order-pengiriman bg-order-pengiriman-bg/40 p-4 space-y-3">
-                <div className="flex items-start gap-3">
-                  <div className="grid size-10 shrink-0 place-items-center rounded-lg bg-order-pengiriman text-white shadow-xs">
-                    <Truck className="size-5" />
-                  </div>
-                  <div>
-                    <h4 className="font-display font-bold text-ink-900 text-sm sm:text-base">
-                      Kirim Sekarang ke {order.partner_name}?
-                    </h4>
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-line/60">
-                  <button
-                    type="button"
-                    onClick={() => setShippingConfirmMode(false)}
-                    className="min-h-10 rounded-md border border-line bg-surface px-4 text-xs font-semibold text-ink-700 hover:bg-paper cursor-pointer"
-                  >
-                    Tahan dulu (Belum siap)
-                  </button>
-                  <button
-                    type="button"
-                    disabled={pending}
-                    onClick={() => void runAction(() => onShip(order.id), true)}
-                    className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-md bg-order-pengiriman px-4 text-xs font-bold text-white hover:bg-order-pengiriman/90 shadow-2xs disabled:opacity-50 cursor-pointer"
-                  >
-                    {pending ? <Loader2 className="size-3.5 animate-spin" /> : <Truck className="size-3.5" />}
-                    <span>Ya, Sudah Siap & Kirim Sekarang</span>
-                  </button>
-                </div>
-              </div>
-            ) : null}
-          </div>
-
-          <div className="shrink-0 flex flex-col gap-2 border-t border-[var(--mitra-line)] bg-[var(--mitra-surface)] px-4 py-3.5 sm:flex-row sm:justify-end sm:px-6 sm:py-4">
-            {order.status === 'dalam_pengiriman' && order.delivery_code && order.delivery_qr_token ? (
-              <MitraButton variant="secondary" size="md" onClick={() => setPrintOpen(true)}>
-                Cetak Resi / Surat Jalan
-              </MitraButton>
-            ) : null}
-            {order.status === 'diproses' && rejectionMode ? (
-              <>
-                <MitraButton variant="secondary" size="md" onClick={() => setRejectionMode(false)}>
-                  Batal Penolakan
-                </MitraButton>
-                <MitraButton
-                  variant="primary"
-                  size="md"
-                  disabled={pending || !rejectionReason.trim()}
-                  onClick={() =>
-                    void runAction(() =>
-                      onReject(order.id, rejectionReason.trim()),
-                    )
-                  }
+            <div className="mt-3.5 space-y-1.5">
+              <div className="flex items-center justify-between">
+                <label
+                  htmlFor={`rejection-reason-${order.id}`}
+                  className="text-xs font-semibold text-[var(--ink)]"
                 >
-                  {pending ? <Loader2 className="size-4 animate-spin" /> : <XCircle className="size-4" />}
-                  <span>Konfirmasi Tolak Permintaan</span>
-                </MitraButton>
-              </>
-            ) : null}
-            {order.status === 'diproses' && !rejectionMode ? (
-              <AdminDangerButton
-                size="md"
-                disabled={pending}
-                onClick={() => setRejectionMode(true)}
-              >
-                Tolak permintaan
-              </AdminDangerButton>
-            ) : null}
-            {order.status === 'diproses' && !rejectionMode ? (
-              <MitraButton
-                variant="primary"
-                size="md"
-                disabled={approvalDisabled}
-                onClick={() => void runAction(() => onApprove(order), false)}
-              >
-                {pending ? <Loader2 className="size-4 animate-spin" /> : <CheckCircle2 className="size-4" />}
-                <span>Setujui Permintaan</span>
-              </MitraButton>
-            ) : null}
-            {order.status === 'disetujui' ? (
-              <>
-                {hasChanges ? (
-                  <MitraButton
-                    variant="secondary"
-                    size="md"
-                    disabled={approvalDisabled}
-                    onClick={() =>
-                      void runAction(() => onApprove(order), false)
-                    }
-                  >
-                    Simpan revisi
-                  </MitraButton>
-                ) : null}
-                {!shippingConfirmMode ? (
-                  <>
-                    <Dialog.Close asChild>
-                      <MitraButton variant="secondary" size="md">
-                        Siapkan nanti
-                      </MitraButton>
-                    </Dialog.Close>
-                    <MitraButton
-                      variant="primary"
-                      size="md"
-                      disabled={pending || hasChanges}
-                      onClick={() => void runAction(() => onPack(order.id), false)}
-                    >
-                      <Truck className="size-4" aria-hidden="true" />
-                      <span>Mulai packing</span>
-                    </MitraButton>
-                  </>
-                ) : null}
-              </>
-            ) : null}
-            {order.status === 'dipacking' && !shippingConfirmMode ? (
-              <MitraButton
-                variant="primary"
-                size="md"
-                disabled={pending}
-                onClick={() => setShippingConfirmMode(true)}
-              >
-                Kirim sekarang ke mitra
-              </MitraButton>
-            ) : null}
-            {!editable ? (
-              <Dialog.Close asChild>
-                <MitraButton variant="secondary" size="md">
-                  Tutup
-                </MitraButton>
-              </Dialog.Close>
-            ) : null}
+                  Alasan penolakan <span className="text-[var(--danger)]">* (wajib diisi)</span>
+                </label>
+                <span className="text-xs tabular-nums text-[var(--ink-muted)]">
+                  {rejectionReason.length}/1000
+                </span>
+              </div>
+              <textarea
+                id={`rejection-reason-${order.id}`}
+                rows={3}
+                maxLength={1000}
+                value={rejectionReason}
+                onChange={(event) => setRejectionReason(event.target.value)}
+                className="w-full rounded-[var(--r-control)] border border-[var(--border)] bg-[var(--surface)] p-3 text-sm text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:border-[var(--danger)] focus:outline-none focus:ring-2 focus:ring-[var(--danger-soft)]"
+                placeholder="Tuliskan alasan penolakan pesanan ini yang dapat dipahami mitra..."
+              />
+              {!rejectionReason.trim() ? (
+                <p className="text-xs text-[var(--danger)]">
+                  * Alasan penolakan wajib diisi sebelum mengonfirmasi penolakan.
+                </p>
+              ) : null}
+            </div>
           </div>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+        ) : null}
+
+        {totalApproved < 1 && editable && !rejectionMode ? (
+          <p className="text-sm font-medium text-[var(--danger)]" role="alert">
+            Minimal satu barang harus disetujui.
+          </p>
+        ) : null}
+        {actionError ? (
+          <p
+            className="rounded-[var(--r-control)] border border-[var(--danger)]/30 bg-[var(--danger-soft)] p-3 text-sm text-[var(--danger)]"
+            role="alert"
+          >
+            {actionError}
+          </p>
+        ) : null}
+
+        {order.status === 'dipacking' && shippingConfirmMode ? (
+          <div className="space-y-3 rounded-[var(--r-card)] border border-[var(--warning)]/35 bg-[var(--warning-soft)] p-4">
+            <div className="flex items-start gap-3">
+              <div className="grid size-10 shrink-0 place-items-center rounded-[var(--r-control)] bg-[var(--warning)] text-white">
+                <Truck className="size-5" aria-hidden="true" />
+              </div>
+              <div>
+                <h4 className="text-[15px] font-semibold text-[var(--ink)]">
+                  Kirim sekarang ke {order.partner_name}?
+                </h4>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[var(--warning)]/20 pt-3">
+              <AdminButton
+                variant="outline"
+                size="md"
+                onClick={() => setShippingConfirmMode(false)}
+              >
+                Tahan dulu (belum siap)
+              </AdminButton>
+              <AdminButton
+                variant="primary"
+                size="md"
+                disabled={pending}
+                onClick={() => void runAction(() => onShip(order.id), true)}
+              >
+                {pending ? <Loader2 className="size-4 animate-spin" /> : <Truck className="size-4" />}
+                <span>Ya, sudah siap & kirim sekarang</span>
+              </AdminButton>
+            </div>
+          </div>
+        ) : null}
+      </div>
+    </AdminModal>
     {order.delivery_code && order.delivery_qr_token ? <DeliveryReceiptModal order={order} open={printOpen} onOpenChange={setPrintOpen} /> : null}
     </>
   )
