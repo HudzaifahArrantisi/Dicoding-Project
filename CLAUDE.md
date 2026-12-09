@@ -167,6 +167,9 @@ daisuki-inventory/
 ## Catatan Perubahan Harian (Daily Changelog)
 
 ### 2026-12-09
+- **Indikator Titik Warna Tanpa Teks Status pada Stok Cabang Mitra Admin (`apps/web/src/routes/admin.tsx`)**: Mengganti chip teks status (`Aman`/`Waspada`/`Kritis`) pada daftar **Stok cabang mitra** menjadi titik warna bulat dengan ring halus tanpa tulisan status (`aria-label`/`title` tetap ada).
+- **Penyederhanaan & Perapian Modal Notifikasi Admin (`apps/web/src/routes/admin.tsx`)**: Menyederhanakan `NotificationModal` menjadi *flat hairline feed* (`divide-y`) yang bersih di mobile (bottom sheet + drag handle) & desktop (`max-w-xl`), menggunakan ikon semantik sesuai tipe, titik brand untuk unread, waktu ringkas, metadata tanpa pill berlebih, dan tombol aksi inline.
+- **Warna Pastel Kemasan pada Kartu Stok Gudang Pusat Mitra (`apps/web/src/routes/mitra.tsx`)**: Menambahkan warna latar & border pastel lembut per produk (*Basreng* rose, *Keripik Pisang* sky-blue, *Makaroni* oranye, *Seblak* dusty-maroon) pada 4 kartu **Stok gudang pusat Daisuki**.
 - **Penghapusan Bar Mengambang "Simpan Sekarang" di Stok Mitra (`apps/web/src/routes/mitra.tsx`)**: Menghapus floating sticky bar `X produk diubah · Simpan Sekarang` saat Mitra mengubah stok fisik, sehingga hanya tombol utama **Simpan Laporan Stok Fisik** di tengah yang digunakan.
 
 ### 2026-12-08

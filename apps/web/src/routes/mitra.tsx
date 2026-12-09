@@ -1313,6 +1313,23 @@ interface StocksPanelProps {
   hasHero?: boolean
 }
 
+function getCentralStockPastelClass(productName: string): string {
+  const lower = productName.toLowerCase()
+  if (lower.includes('basreng')) {
+    return 'bg-[#FDEAEA] border-[#F5C2C2]'
+  }
+  if (lower.includes('keripik') || lower.includes('pisang')) {
+    return 'bg-[#EAF5FE] border-[#C2E0FA]'
+  }
+  if (lower.includes('makaroni')) {
+    return 'bg-[#FFF3DF] border-[#FAD9A5]'
+  }
+  if (lower.includes('seblak')) {
+    return 'bg-[#F5EAE7] border-[#DFC0B7]'
+  }
+  return 'bg-[var(--mitra-surface-2)] border-[var(--mitra-line)]'
+}
+
 function StocksPanel({
   query,
   centralProductsQuery,
@@ -1440,7 +1457,7 @@ function StocksPanel({
         ) : null}
         <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-3">
           {centralProductsQuery.data?.map((product, idx) => {
-            const tintKey = getMitraProductTint(product.name)
+            const pastelClass = getCentralStockPastelClass(product.name)
             return (
               <div
                 key={product.id}
@@ -1452,7 +1469,7 @@ function StocksPanel({
                       : idx === 2
                         ? 'mitra-stagger-3'
                         : 'mitra-stagger-4'
-                } min-w-0 rounded-[var(--mitra-radius-card)] px-3.5 py-3 sm:px-4 ${MITRA_TINT_BG[tintKey]}`}
+                } min-w-0 rounded-[var(--mitra-radius-card)] border px-3.5 py-3 sm:px-4 ${pastelClass}`}
               >
                 <p
                   className="truncate text-[11px] font-semibold text-[var(--mitra-ink)]/75"

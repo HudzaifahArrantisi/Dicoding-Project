@@ -169,6 +169,12 @@ Before starting, ask the user when antislop applies: during the work, or after i
 ### Catatan Perubahan Harian (Daily Changelog)
 
 #### 2026-12-09
+- **Indikator Titik Warna Tanpa Teks Status pada Daftar Stok Cabang Mitra Admin (`apps/web/src/routes/admin.tsx`)**:
+  - Mengganti chip teks status (`Aman` / `Waspada` / `Kritis`) pada setiap baris **Stok cabang mitra** menjadi indikator titik warna bulat (`size-2.5 rounded-full ring-4`) tanpa tulisan status, dengan `aria-label` dan `title` tetap terjaga untuk aksesibilitas.
+- **Penyederhanaan & Perapian Modal Notifikasi Admin (`apps/web/src/routes/admin.tsx`)**:
+  - Mengubah `NotificationModal` dari kartu bertumpuk + tombol bertingkat di kanan menjadi daftar *flat hairline* (`divide-y`) yang bersih dan lega di mobile (bottom sheet + drag handle) maupun desktop (`max-w-xl`), dengan ikon semantik sesuai tipe, indikator titik brand untuk notifikasi belum dibaca, waktu ringkas (`9 Des, 17.54`), metadata teks halus, serta aksi inline (*Tandai dibaca* ghost + *Detail Pesan / Periksa Stok* ghost-brand).
+- **Warna Pastel Sesuai Kemasan Produk pada Kartu Stok Gudang Pusat Mitra (`apps/web/src/routes/mitra.tsx`)**:
+  - Menambahkan helper `getCentralStockPastelClass()` sehingga 4 kartu **Stok gudang pusat Daisuki** menggunakan latar & border pastel lembut yang serasi dengan warna kemasan masing-masing produk (*Basreng Daun Jeruk* rose pastel `#FDEAEA`, *Keripik Pisang Rasa Coklat* sky-blue pastel `#EAF5FE`, *Makaroni Daun Jeruk* oranye pastel `#FFF3DF`, *Seblak Jadul Instan* dusty-maroon pastel `#F5EAE7`).
 - **Penghapusan Bar Mengambang "Simpan Sekarang" pada Halaman Stok Mitra (`apps/web/src/routes/mitra.tsx`)**:
   - Menghapus sticky floating action bar (`X produk diubah · Simpan Sekarang`) di pojok kanan bawah / bawah layar saat ada perubahan stok fisik, sehingga Mitra hanya menggunakan tombol utama **Simpan Laporan Stok Fisik** di bagian tengah bawah daftar produk.
 
