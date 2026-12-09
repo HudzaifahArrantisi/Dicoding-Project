@@ -3,8 +3,6 @@ import '@/styles/admin-tokens.css'
 import {
   AdminDesktopSidebar,
   AdminMobileBottomNav,
-  AdminMobileDrawer,
-  AdminMobileTopBar,
 } from '@/components/admin/navigation'
 import {
   AdminButton,
@@ -3424,7 +3422,6 @@ function AdminDashboard() {
   )
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null)
   const [notificationModalOpen, setNotificationModalOpen] = useState(false)
-  const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false)
   const [activeOrderCategory, setActiveOrderCategory] =
     useState<OrderCategoryTab>('menunggu')
   const dirtyApprovalOrderIds = useRef(new Set<string>())
@@ -3755,18 +3752,10 @@ function AdminDashboard() {
             : 'admin-scroll-main flex min-h-screen min-w-0 flex-1 flex-col overflow-y-auto'
         }
       >
-        <AdminMobileTopBar
-          tab={tab}
-          unreadNotifications={unread}
-          notificationModalOpen={notificationModalOpen}
-          onOpenDrawer={() => setMobileDrawerOpen(true)}
-          onOpenNotifications={handleOpenNotifications}
-        />
-
         <main
           className={
             tab === 'chat'
-              ? 'flex min-h-0 w-full flex-1 flex-col overflow-hidden p-0 pb-[calc(3.75rem+env(safe-area-inset-bottom))] sm:pb-0'
+              ? 'flex min-h-0 w-full flex-1 flex-col overflow-hidden p-0 pb-[calc(5.25rem+env(safe-area-inset-bottom))] sm:pb-0'
               : 'min-w-0 flex-1'
           }
         >
@@ -4058,15 +4047,6 @@ function AdminDashboard() {
       </div>
 
       <AdminMobileBottomNav
-        tab={tab}
-        onSelectTab={setTab}
-        orderStatusBadges={orderStatusBadges}
-        onOpenDrawer={() => setMobileDrawerOpen(true)}
-      />
-
-      <AdminMobileDrawer
-        open={mobileDrawerOpen}
-        onClose={() => setMobileDrawerOpen(false)}
         tab={tab}
         onSelectTab={setTab}
         orderStatusBadges={orderStatusBadges}

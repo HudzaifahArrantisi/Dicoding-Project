@@ -14,7 +14,7 @@ export function PageShell({
   return (
     <div
       className={cn(
-        'mx-auto flex w-full max-w-[var(--content-max)] flex-col gap-6 px-4 pt-4 pb-24 sm:px-6 sm:pt-6 sm:pb-14 lg:gap-8 lg:px-8 lg:pt-8 lg:pb-16 xl:px-10',
+        'mx-auto flex w-full max-w-[var(--content-max)] flex-col gap-6 px-4 pt-4 pb-28 sm:px-6 sm:pt-6 sm:pb-14 lg:gap-8 lg:px-8 lg:pt-8 lg:pb-16 xl:px-10',
         className,
       )}
       {...props}

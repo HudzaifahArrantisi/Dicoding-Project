@@ -169,6 +169,8 @@ Before starting, ask the user when antislop applies: during the work, or after i
 ### Catatan Perubahan Harian (Daily Changelog)
 
 #### 2026-12-09
+- **Navigasi Mobile Admin Bergaya Floating Pill Nav Scrollable Tanpa Topbar & Drawer (`apps/web/src/components/admin/navigation.tsx`, `apps/web/src/routes/admin.tsx`, `apps/web/src/components/ui-admin/layout.tsx`)**:
+  - Menghapus top navbar (`AdminMobileTopBar`) dan drawer sidebar mobile (`AdminMobileDrawer`) pada tampilan mobile (`/admin`), serta mengganti bottom bar kotak dengan kapsul mengambang (*floating pill nav*) bergaya portal Mitra yang menampilkan seluruh menu tab Admin (*Stok*, *Tarik*, *Pesanan*, *Kirim*, *Data*, *Insights*, *Chat AI*, *Mitra*, *Notifikasi*, dan *Keluar*) dengan gulir horizontal (*swipeable*) dan auto-scroll ke item aktif.
 - **Fitur Kirim Ulang (Retry) & Edit Prompt pada Chat AI Mitra & Admin (`apps/web/src/components/inventory/mitra-chat-room.tsx`, `apps/web/src/components/inventory/admin-chat-room.tsx`)**:
   - Pesan yang gagal terkirim (network/API error) tidak lagi dihapus dari riwayat; bubble ditandai **Gagal terkirim** dengan tombol langsung **Edit** dan **Kirim ulang** (1 klik tanpa mengetik ulang).
   - Balasan AI berupa gangguan koneksi juga menampilkan tombol pintas **Kirim ulang** dan **Edit prompt** langsung di bubble asisten maupun bubble pengguna.
