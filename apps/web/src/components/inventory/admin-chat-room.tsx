@@ -1090,13 +1090,7 @@ export function AdminChatRoom({
                     )}
 
                     {isUser && !isEditing && canRetryOrEdit ? (
-                      <div
-                        className={`mt-1.5 flex flex-wrap items-center justify-end gap-1.5 transition-opacity ${
-                          hasFailedReply
-                            ? 'opacity-100'
-                            : 'opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100'
-                        }`}
-                      >
+                      <div className="mt-1.5 flex flex-wrap items-center justify-end gap-1.5">
                         {item.failed && item.errorText ? (
                           <span className="mr-1 text-[11px] font-medium text-[var(--danger)]">
                             {item.errorText}
@@ -1105,22 +1099,24 @@ export function AdminChatRoom({
                         <button
                           type="button"
                           onClick={() => startEditMessage(item)}
-                          className="inline-flex min-h-7 items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--surface)] px-2.5 text-[11px] font-medium text-[var(--ink-muted)] hover:border-[var(--ink)]/30 hover:text-[var(--ink)] cursor-pointer"
+                          aria-label="Edit prompt"
+                          title="Edit prompt"
+                          className="grid size-8 place-items-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--ink-muted)] transition-colors hover:border-[var(--ink)]/30 hover:text-[var(--ink)] cursor-pointer"
                         >
-                          <Pencil className="size-3" aria-hidden="true" />
-                          <span>Edit</span>
+                          <Pencil className="size-3.5" aria-hidden="true" />
                         </button>
                         <button
                           type="button"
                           onClick={() => void send(item.text, item.failed ? item.id : undefined)}
-                          className={`inline-flex min-h-7 items-center gap-1 rounded-full px-2.5 text-[11px] font-semibold cursor-pointer ${
+                          aria-label="Kirim ulang prompt"
+                          title="Kirim ulang"
+                          className={`grid size-8 place-items-center rounded-full transition-colors cursor-pointer ${
                             hasFailedReply
                               ? 'bg-[var(--brand)] text-white hover:opacity-90'
                               : 'border border-[var(--border)] bg-[var(--surface)] text-[var(--ink-muted)] hover:border-[var(--ink)]/30 hover:text-[var(--ink)]'
                           }`}
                         >
-                          <RotateCcw className="size-3" aria-hidden="true" />
-                          <span>Kirim ulang</span>
+                          <RotateCcw className="size-3.5" aria-hidden="true" />
                         </button>
                       </div>
                     ) : null}

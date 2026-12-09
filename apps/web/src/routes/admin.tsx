@@ -3808,7 +3808,6 @@ function AdminDashboard() {
           {tab === 'stocks' ? (
             <PageHeader
               title="Stok cabang"
-              description="Pantau estimasi penjualan, stok gudang pusat, dan kondisi stok seluruh cabang mitra."
             />
           ) : null}
 
@@ -3909,9 +3908,8 @@ function AdminDashboard() {
           {tab === 'stocks' ? (
             <section aria-labelledby="summary-title">
               <SectionHeader
-                title="Kondisi operasional"
+                title="Kondisi Operasional Seluruh Cabang"
                 titleId="summary-title"
-                description="Data terkini dari seluruh cabang mitra."
               />
               {metrics.isError ? (
                 <AdminErrorState message={getErrorMessage(metrics.error)} onRetry={() => void metrics.refetch()} />
@@ -5525,9 +5523,8 @@ function StockPanel({
       {mode === 'stocks' ? (
       <section aria-labelledby="central-stock-admin-title">
         <SectionHeader
-          title="Stok gudang pusat"
+          title="Stok gudang pusat Daisuki Inventory"
           titleId="central-stock-admin-title"
-          description="Ketersediaan stok siap kirim di gudang pusat Daisuki."
           action={
             changedProducts.length > 0 ? (
               <>
