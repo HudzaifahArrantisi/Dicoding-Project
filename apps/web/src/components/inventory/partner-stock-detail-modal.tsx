@@ -1,7 +1,8 @@
 import { Dialog } from 'radix-ui'
 import { Building2, Clock, X } from 'lucide-react'
 import type { StockStatus } from '@daisuki/shared'
-import { StaleBadge, StockStatusBadge } from './status-badge'
+import { AdminDangerButton } from '@/components/admin/ui'
+import { MitraButton } from '@/components/mitra/ui'
 import type { StockItem } from '@/lib/inventory-types'
 
 export interface PartnerStockGroup {
@@ -32,6 +33,26 @@ function formatShortDateTime(
   return `${datePart}, ${hours}.${minutes} WIB`
 }
 
+function StockStatusDot({ status }: { status: StockStatus }) {
+  const label =
+    status === 'aman' ? 'Aman' : status === 'waspada' ? 'Waspada' : 'Kritis'
+  const dotColor =
+    status === 'aman'
+      ? 'bg-[var(--mitra-status-ok-dot)]'
+      : status === 'waspada'
+        ? 'bg-[var(--mitra-status-warn-dot)]'
+        : 'bg-[var(--mitra-status-crit-dot)]'
+
+  return (
+    <span
+      role="img"
+      aria-label={`Status stok: ${label}`}
+      title={`Status stok: ${label}`}
+      className={`inline-block size-2.5 shrink-0 rounded-full ${dotColor}`}
+    />
+  )
+}
+
 export function PartnerStockDetailModal({
   group,
   open,
@@ -60,31 +81,31 @@ export function PartnerStockDetailModal({
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-ink-900/60 backdrop-blur-xs animate-in fade-in duration-200" />
-        <Dialog.Content className="fixed left-1/2 top-1/2 z-50 max-h-[90vh] w-[calc(100%-2rem)] max-w-lg sm:max-w-xl -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-xl border border-line bg-surface shadow-xs shadow-2xl focus:outline-none animate-in fade-in zoom-in-95 duration-200">
+        <Dialog.Overlay className="fixed inset-0 z-50 bg-[var(--mitra-ink)]/40 backdrop-blur-xs" />
+        <Dialog.Content className="admin-modal mitra-scroll-thin fixed inset-x-0 bottom-0 z-50 flex max-h-[90dvh] w-full flex-col overflow-hidden rounded-t-[28px] border border-[var(--mitra-line)] bg-[var(--mitra-surface)] shadow-[var(--mitra-shadow-float)] focus:outline-none sm:inset-auto sm:left-1/2 sm:top-1/2 sm:max-h-[88vh] sm:w-[calc(100%-2rem)] sm:max-w-xl sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-[var(--mitra-radius-modal)]">
           {/* Header */}
-          <div className="sticky top-0 z-10 flex items-center justify-between border-b border-line bg-surface/95 px-5 py-4 backdrop-blur-sm">
-            <div className="flex items-center gap-3 min-w-0">
+          <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--mitra-line)] bg-[var(--mitra-surface)] px-5 py-4">
+            <div className="flex min-w-0 items-center gap-3">
               <span
-                className={`grid size-9 shrink-0 place-items-center rounded-lg ${
-                  group.overall_status === 'kritis'
-                    ? 'bg-crit-bg text-crit'
-                    : group.overall_status === 'waspada'
-                      ? 'bg-warn-bg text-warn'
-                      : 'bg-ok-bg text-ok'
-                }`}
+                className="grid size-10 shrink-0 place-items-center rounded-full bg-[var(--mitra-surface-2)] text-[var(--mitra-ink)]"
+                aria-hidden="true"
               >
-                <Building2 className="size-4.5" aria-hidden="true" />
+                <Building2 className="size-4.5" />
               </span>
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  <Dialog.Title className="truncate font-display text-base font-bold text-ink-900 sm:text-lg">
+                  <Dialog.Title className="truncate font-display text-base font-bold text-[var(--mitra-ink)] sm:text-lg">
                     {group.partner_name}
                   </Dialog.Title>
-                  <StockStatusBadge status={group.overall_status} />
-                  {group.is_stale ? <StaleBadge /> : null}
+                  <StockStatusDot status={group.overall_status} />
+                  {group.is_stale ? (
+                    <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--mitra-ink-muted)]">
+                      <Clock className="size-3 shrink-0" aria-hidden="true" />
+                      Belum update
+                    </span>
+                  ) : null}
                 </div>
-                <Dialog.Description className="mt-0.5 truncate text-xs text-muted">
+                <Dialog.Description className="mt-0.5 truncate text-xs text-[var(--mitra-ink-muted)]">
                   Cabang{' '}
                   <span className="capitalize">{group.partner_type}</span>
                   {latestUpdate
@@ -98,73 +119,84 @@ export function PartnerStockDetailModal({
               <button
                 type="button"
                 aria-label="Tutup detail stok mitra"
-                className="grid size-8 shrink-0 place-items-center rounded-md border border-line bg-surface text-muted transition-colors hover:bg-ink-100 hover:text-ink-900 focus-visible:outline-2 focus-visible:outline-ink-700"
+                className="mitra-press grid size-10 shrink-0 place-items-center rounded-full text-[var(--mitra-ink-muted)] transition-colors hover:bg-[var(--mitra-surface-2)] hover:text-[var(--mitra-ink)] cursor-pointer"
               >
-                <X className="size-4" aria-hidden="true" />
+                <X className="size-4.5" aria-hidden="true" />
               </button>
             </Dialog.Close>
           </div>
 
-          <div className="space-y-4 p-5">
-            {/* Stale Warning Banner (hanya tampil jika terlambat update) */}
+          <div className="mitra-scroll-thin min-h-0 flex-1 space-y-4 overflow-y-auto p-5">
+            {/* Stale Warning Notice */}
             {group.is_stale ? (
-              <div className="flex items-center gap-2.5 rounded-lg border border-stale/30 bg-stale-bg px-3.5 py-2.5 text-xs text-stale-fg">
-                <Clock
-                  className="size-4 shrink-0 text-stale"
-                  aria-hidden="true"
-                />
+              <div className="flex items-center gap-2.5 rounded-[16px] border border-[var(--mitra-line)] bg-[var(--mitra-surface-2)]/70 px-3.5 py-2.5 text-xs text-[var(--mitra-ink-muted)]">
+                <Clock className="size-4 shrink-0" aria-hidden="true" />
                 <span>
                   Stok belum diperbarui oleh mitra dalam 24 jam terakhir.
                 </span>
               </div>
             ) : null}
 
-            {/* Ringkasan Status Simpel & Clean */}
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-paper px-3.5 py-2 text-xs">
-              <span className="font-medium text-muted">
+            {/* Ringkasan Status: Hanya Titik Warna + Jumlah */}
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-[16px] bg-[var(--mitra-surface-2)]/70 px-4 py-2.5 text-xs">
+              <span className="font-medium text-[var(--mitra-ink-muted)]">
                 Ringkasan ({group.items.length} Produk)
               </span>
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-3.5 tabular-nums">
                 {safeCount > 0 ? (
-                  <span className="inline-flex items-center gap-1.5 font-medium text-ok-fg">
-                    <span className="size-1.5 rounded-full bg-ok" />
-                    {safeCount} Aman
+                  <span
+                    className="inline-flex items-center gap-1.5 font-semibold text-[var(--mitra-ink)]"
+                    title={`${safeCount} produk aman`}
+                    aria-label={`${safeCount} produk aman`}
+                  >
+                    <span className="inline-block size-2.5 rounded-full bg-[var(--mitra-status-ok-dot)]" />
+                    <span>{safeCount}</span>
                   </span>
                 ) : null}
                 {warningCount > 0 ? (
-                  <span className="inline-flex items-center gap-1.5 font-medium text-warn-fg">
-                    <span className="size-1.5 rounded-full bg-warn" />
-                    {warningCount} Waspada
+                  <span
+                    className="inline-flex items-center gap-1.5 font-semibold text-[var(--mitra-ink)]"
+                    title={`${warningCount} produk waspada`}
+                    aria-label={`${warningCount} produk waspada`}
+                  >
+                    <span className="inline-block size-2.5 rounded-full bg-[var(--mitra-status-warn-dot)]" />
+                    <span>{warningCount}</span>
                   </span>
                 ) : null}
                 {criticalCount > 0 ? (
-                  <span className="inline-flex items-center gap-1.5 font-medium text-crit-fg">
-                    <span className="size-1.5 rounded-full bg-crit" />
-                    {criticalCount} Kritis
+                  <span
+                    className="inline-flex items-center gap-1.5 font-semibold text-[var(--mitra-ink)]"
+                    title={`${criticalCount} produk kritis`}
+                    aria-label={`${criticalCount} produk kritis`}
+                  >
+                    <span className="inline-block size-2.5 rounded-full bg-[var(--mitra-status-crit-dot)]" />
+                    <span>{criticalCount}</span>
                   </span>
                 ) : null}
               </div>
             </div>
 
-            {/* Daftar Produk dengan Grid Terstruktur & Lurus Sempurna */}
-            <div className="overflow-hidden rounded-xl border border-line bg-surface shadow-xs">
-              {/* Tampilan Mobile: Kartu Vertikal Responsif & Rapi */}
-              <div className="divide-y divide-line sm:hidden">
+            {/* Daftar Produk */}
+            <div className="overflow-hidden rounded-[20px] border border-[var(--mitra-line)] bg-[var(--mitra-surface)]">
+              {/* Mobile */}
+              <div className="divide-y divide-[var(--mitra-line)] sm:hidden">
                 {group.items.map((stock) => (
-                  <div key={stock.product_id} className="p-3.5 space-y-2">
-                    <div className="flex items-center justify-between gap-2">
+                  <div key={stock.product_id} className="space-y-1.5 p-4">
+                    <div className="flex items-center justify-between gap-3">
                       <p
-                        className="truncate text-sm font-semibold text-ink-900"
+                        className="truncate text-sm font-semibold text-[var(--mitra-ink)]"
                         title={stock.product_name}
                       >
                         {stock.product_name}
                       </p>
-                      <StockStatusBadge status={stock.status} />
+                      <StockStatusDot status={stock.status} />
                     </div>
 
                     <div className="flex items-baseline justify-between gap-3">
-                      <span className="text-xs text-muted">Sisa stok cabang</span>
-                      <span className="font-display text-sm font-bold tabular-nums text-ink-900">
+                      <span className="text-xs text-[var(--mitra-ink-muted)]">
+                        Sisa stok cabang
+                      </span>
+                      <span className="font-display text-sm font-bold tabular-nums text-[var(--mitra-ink)]">
                         {stock.current_qty.toLocaleString('id-ID')} pcs
                       </span>
                     </div>
@@ -172,42 +204,41 @@ export function PartnerStockDetailModal({
                 ))}
               </div>
 
-              {/* Tampilan Desktop: Tabel Grid Presisi */}
+              {/* Desktop */}
               <div className="hidden sm:block">
-                {/* Header Kolom Tabel */}
-                <div className="grid grid-cols-[minmax(0,1fr)_100px_90px] items-center gap-4 border-b border-line bg-paper/70 px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-muted">
-                  <span>Produk</span>
-                  <span className="text-right">Sisa Stok</span>
-                  <span className="text-right">Status</span>
+                <div className="grid grid-cols-[minmax(0,1fr)_110px_64px] items-center gap-4 border-b border-[var(--mitra-line)] bg-[var(--mitra-surface-2)]/70 px-4 py-2.5">
+                  <span className="mitra-eyebrow !text-[10px]">Produk</span>
+                  <span className="mitra-eyebrow text-right !text-[10px]">
+                    Sisa Stok
+                  </span>
+                  <span className="mitra-eyebrow text-right !text-[10px]">
+                    Status
+                  </span>
                 </div>
 
-                {/* Baris Produk */}
-                <div className="divide-y divide-line">
+                <div className="divide-y divide-[var(--mitra-line)]">
                   {group.items.map((stock) => (
                     <div
                       key={stock.product_id}
-                      className="grid grid-cols-[minmax(0,1fr)_100px_90px] items-center gap-4 px-4 py-3 transition-colors hover:bg-paper/40"
+                      className="grid grid-cols-[minmax(0,1fr)_110px_64px] items-center gap-4 px-4 py-3.5 transition-colors hover:bg-[var(--mitra-surface-2)]/40"
                     >
-                      {/* 1. Nama Produk */}
                       <div className="min-w-0 pr-1">
                         <p
-                          className="truncate text-sm font-medium text-ink-900"
+                          className="truncate text-sm font-medium text-[var(--mitra-ink)]"
                           title={stock.product_name}
                         >
                           {stock.product_name}
                         </p>
                       </div>
 
-                      {/* 2. Angka Stok Tabular */}
-                      <div className="text-right whitespace-nowrap">
-                        <span className="font-display text-sm font-semibold tabular-nums text-ink-900">
+                      <div className="whitespace-nowrap text-right">
+                        <span className="font-display text-sm font-bold tabular-nums text-[var(--mitra-ink)]">
                           {stock.current_qty.toLocaleString('id-ID')} pcs
                         </span>
                       </div>
 
-                      {/* 3. Status Badge */}
-                      <div className="flex justify-end">
-                        <StockStatusBadge status={stock.status} />
+                      <div className="flex justify-end pr-1">
+                        <StockStatusDot status={stock.status} />
                       </div>
                     </div>
                   ))}
@@ -216,21 +247,21 @@ export function PartnerStockDetailModal({
             </div>
           </div>
 
-          {/* Footer Simpel */}
-          <div className="sticky bottom-0 flex flex-wrap items-center justify-between gap-2 border-t border-line bg-paper/90 px-5 py-3 backdrop-blur-sm">
+          {/* Footer */}
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-[var(--mitra-line)] bg-[var(--mitra-surface)] px-5 py-3.5">
             {onRecall && group.items.some((stock) => stock.current_qty > 0) ? (
-              <button type="button" onClick={onRecall}
-                className="inline-flex min-h-11 items-center rounded-md border border-crit/40 bg-surface px-3 text-xs font-semibold text-crit-fg hover:bg-crit-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-crit cursor-pointer">
+              <AdminDangerButton size="sm" onClick={onRecall}>
                 Tarik stok cabang
-              </button>
-            ) : <span className="text-xs text-muted">Data sinkron otomatis</span>}
+              </AdminDangerButton>
+            ) : (
+              <span className="text-xs text-[var(--mitra-ink-muted)]">
+                Data sinkron otomatis
+              </span>
+            )}
             <Dialog.Close asChild>
-              <button
-                type="button"
-                className="inline-flex min-h-9 items-center justify-center rounded-md border border-line bg-surface px-4 text-xs font-semibold text-ink-900 shadow-xs transition hover:bg-ink-50 focus-visible:outline-2 focus-visible:outline-ink-700"
-              >
+              <MitraButton variant="secondary" size="sm">
                 Tutup
-              </button>
+              </MitraButton>
             </Dialog.Close>
           </div>
         </Dialog.Content>

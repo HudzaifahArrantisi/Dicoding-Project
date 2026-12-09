@@ -169,8 +169,8 @@ Before starting, ask the user when antislop applies: during the work, or after i
 ### Catatan Perubahan Harian (Daily Changelog)
 
 #### 2026-12-09
-- **Indikator Titik Warna Tanpa Teks Status pada Daftar Stok Cabang Mitra Admin (`apps/web/src/routes/admin.tsx`)**:
-  - Mengganti chip teks status (`Aman` / `Waspada` / `Kritis`) pada setiap baris **Stok cabang mitra** menjadi indikator titik warna bulat (`size-2.5 rounded-full ring-4`) tanpa tulisan status, dengan `aria-label` dan `title` tetap terjaga untuk aksesibilitas.
+- **Indikator Titik Warna Tunggal Tanpa Teks Status pada Seluruh Tampilan Stok Admin (`apps/web/src/routes/admin.tsx`, `apps/web/src/components/inventory/partner-stock-detail-modal.tsx`)**:
+  - Mengganti seluruh chip/teks status stok (`Aman` / `Waspada` / `Kritis`) pada daftar **Stok cabang mitra**, modal **Detail stok mitra** (`PartnerStockDetailModal` — header, ringkasan, dan daftar produk), serta rincian produk di modal **Persetujuan pesanan** (`ApprovalDialog`) menjadi indikator titik bulat warna tunggal (`size-2.5 rounded-full` tanpa ring/double bullet), dengan `aria-label` dan `title` tetap terjaga untuk aksesibilitas.
 - **Penyederhanaan & Perapian Modal Notifikasi Admin (`apps/web/src/routes/admin.tsx`)**:
   - Mengubah `NotificationModal` dari kartu bertumpuk + tombol bertingkat di kanan menjadi daftar *flat hairline* (`divide-y`) yang bersih dan lega di mobile (bottom sheet + drag handle) maupun desktop (`max-w-xl`), dengan ikon semantik sesuai tipe, indikator titik brand untuk notifikasi belum dibaca, waktu ringkas (`9 Des, 17.54`), metadata teks halus, serta aksi inline (*Tandai dibaca* ghost + *Detail Pesan / Periksa Stok* ghost-brand).
 - **Warna Pastel Sesuai Kemasan Produk pada Kartu Stok Gudang Pusat Mitra (`apps/web/src/routes/mitra.tsx`)**:

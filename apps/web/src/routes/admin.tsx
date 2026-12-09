@@ -6493,10 +6493,10 @@ function StockPanel({
           {branchGroups.slice(0, visibleBranches).map((group, index) => {
             const statusDotClass =
               group.overall_status === 'aman'
-                ? 'bg-[var(--mitra-status-ok-dot)] ring-[var(--mitra-status-ok-bg)]'
+                ? 'bg-[var(--mitra-status-ok-dot)]'
                 : group.overall_status === 'waspada'
-                  ? 'bg-[var(--mitra-status-warn-dot)] ring-[var(--mitra-status-warn-bg)]'
-                  : 'bg-[var(--mitra-status-crit-dot)] ring-[var(--mitra-status-crit-bg)]'
+                  ? 'bg-[var(--mitra-status-warn-dot)]'
+                  : 'bg-[var(--mitra-status-crit-dot)]'
             const statusLabel =
               group.overall_status === 'aman'
                 ? 'Aman'
@@ -6574,7 +6574,7 @@ function StockPanel({
                         role="img"
                         aria-label={`Status stok: ${statusLabel}`}
                         title={`Status stok: ${statusLabel}`}
-                        className={`inline-block size-2.5 shrink-0 rounded-full ring-4 ${statusDotClass}`}
+                        className={`inline-block size-2.5 shrink-0 rounded-full ${statusDotClass}`}
                       />
                       {group.is_stale ? (
                         <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--mitra-ink-muted)]">
@@ -7873,22 +7873,30 @@ function ApprovalDialog({
                                 </h4>
                               </div>
                               {stockStatus ? (
-                                <MitraStatusChip
-                                  tone={
+                                <span
+                                  role="img"
+                                  aria-label={`Status stok: ${
                                     stockStatus === 'aman'
-                                      ? 'aman'
+                                      ? 'Aman'
                                       : stockStatus === 'waspada'
-                                        ? 'menipis'
-                                        : 'habis'
-                                  }
-                                  className="shrink-0"
-                                >
-                                  {stockStatus === 'aman'
-                                    ? 'Aman'
-                                    : stockStatus === 'waspada'
-                                      ? 'Waspada'
-                                      : 'Kritis'}
-                                </MitraStatusChip>
+                                        ? 'Waspada'
+                                        : 'Kritis'
+                                  }`}
+                                  title={`Status stok: ${
+                                    stockStatus === 'aman'
+                                      ? 'Aman'
+                                      : stockStatus === 'waspada'
+                                        ? 'Waspada'
+                                        : 'Kritis'
+                                  }`}
+                                  className={`inline-block size-2.5 shrink-0 rounded-full ${
+                                    stockStatus === 'aman'
+                                      ? 'bg-[var(--mitra-status-ok-dot)]'
+                                      : stockStatus === 'waspada'
+                                        ? 'bg-[var(--mitra-status-warn-dot)]'
+                                        : 'bg-[var(--mitra-status-crit-dot)]'
+                                  }`}
+                                />
                               ) : null}
                             </div>
 
@@ -7915,27 +7923,38 @@ function ApprovalDialog({
                                   </span>
                                 )}
                               </span>
-                              <span>
-                                Estimasi tiba:{' '}
-                                <strong className="font-semibold tabular-nums text-[var(--mitra-ink)]">
-                                  {projectedQty} {item.product_unit}
-                                </strong>
+                              <span className="inline-flex items-center gap-1.5">
+                                <span>
+                                  Estimasi tiba:{' '}
+                                  <strong className="font-semibold tabular-nums text-[var(--mitra-ink)]">
+                                    {projectedQty} {item.product_unit}
+                                  </strong>
+                                </span>
                                 {projectedStatus ? (
                                   <span
-                                    className={`ml-1 font-semibold ${
-                                      projectedStatus === 'kritis'
-                                        ? 'text-[var(--mitra-brand-deep)]'
+                                    role="img"
+                                    aria-label={`Estimasi status: ${
+                                      projectedStatus === 'aman'
+                                        ? 'Aman'
                                         : projectedStatus === 'waspada'
-                                          ? 'text-[var(--mitra-status-warn-fg)]'
-                                          : 'text-[var(--mitra-status-ok-fg)]'
+                                          ? 'Waspada'
+                                          : 'Kritis'
                                     }`}
-                                  >
-                                    ({projectedStatus === 'aman'
-                                      ? 'Aman'
-                                      : projectedStatus === 'waspada'
-                                        ? 'Waspada'
-                                        : 'Kritis'})
-                                  </span>
+                                    title={`Estimasi status: ${
+                                      projectedStatus === 'aman'
+                                        ? 'Aman'
+                                        : projectedStatus === 'waspada'
+                                          ? 'Waspada'
+                                          : 'Kritis'
+                                    }`}
+                                    className={`inline-block size-2 shrink-0 rounded-full ${
+                                      projectedStatus === 'kritis'
+                                        ? 'bg-[var(--mitra-status-crit-dot)]'
+                                        : projectedStatus === 'waspada'
+                                          ? 'bg-[var(--mitra-status-warn-dot)]'
+                                          : 'bg-[var(--mitra-status-ok-dot)]'
+                                    }`}
+                                  />
                                 ) : null}
                               </span>
                             </div>
