@@ -39,6 +39,15 @@ const PALETTE_3D = [
   { top: '#ec4899', side: '#be185d', wall: '#9d174d' }, // #8 Pink
 ]
 
+const DONUT_WARM_PALETTE = [
+  '#D9302A', // #1 Brand Red (kontributor terbesar)
+  '#1C1A24', // #2 Warm Ink
+  '#5A5366', // #3 Charcoal Taupe
+  '#8B8194', // #4 Muted Slate
+  '#B8ACA6', // #5 Warm Stone
+  '#D6CBC4', // #6 Soft Sand
+]
+
 export function ThreeDPieChart({
   slices,
   title,
@@ -82,7 +91,7 @@ export function ThreeDPieChart({
         rank: index + 1,
         index,
         percentage,
-        topColor: slice.color || (donutOnly ? ['var(--color-ink-900)', 'var(--color-ink-700)', 'var(--color-ink-500)', 'var(--color-ink-700)'][index % 4] : colors.top),
+        topColor: slice.color || (donutOnly ? DONUT_WARM_PALETTE[index % DONUT_WARM_PALETTE.length] : colors.top),
         sideColor: slice.colorSide || colors.side,
         wallColor: slice.colorWall || colors.wall,
       }
@@ -206,17 +215,21 @@ export function ThreeDPieChart({
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           {title ? (
-            <h4 className="font-display text-sm font-bold text-ink-900 sm:text-base">
+            <h4 className="text-[15px] leading-[22px] font-semibold text-[var(--ink)]">
               {title}
             </h4>
           ) : null}
-          {subtitle ? <p className="text-xs text-muted mt-0.5">{subtitle}</p> : null}
+          {subtitle ? (
+            <p className="mt-0.5 text-[13px] leading-[18px] text-[var(--ink-muted)]">
+              {subtitle}
+            </p>
+          ) : null}
         </div>
 
         <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2 w-full sm:w-auto">
           {/* Mode Switcher: 3D Isometrik vs Donut 2D */}
           {!donutOnly ? <div
-            className="inline-flex items-center rounded-lg border border-line bg-ink-50/80 p-0.5 text-xs shadow-2xs"
+            className="inline-flex items-center rounded-[var(--r-control)] border border-[var(--border)] bg-[var(--surface-muted)] p-0.5 text-[12px]"
             role="tablist"
             aria-label="Tampilan Diagram"
           >
@@ -225,10 +238,10 @@ export function ThreeDPieChart({
               role="tab"
               aria-selected={chartMode === '3d'}
               onClick={() => setChartMode('3d')}
-              className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 font-semibold transition ${
+              className={`inline-flex items-center gap-1.5 rounded-[8px] px-2.5 py-1 font-semibold transition ${
                 chartMode === '3d'
-                  ? 'bg-surface text-ink-900 shadow-xs font-bold'
-                  : 'text-muted hover:text-ink-900'
+                  ? 'bg-[var(--surface)] text-[var(--ink)] shadow-[var(--shadow-card)]'
+                  : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
               }`}
             >
               <Layers className="size-3.5" />
@@ -239,10 +252,10 @@ export function ThreeDPieChart({
               role="tab"
               aria-selected={chartMode === 'donut'}
               onClick={() => setChartMode('donut')}
-              className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 font-semibold transition ${
+              className={`inline-flex items-center gap-1.5 rounded-[8px] px-2.5 py-1 font-semibold transition ${
                 chartMode === 'donut'
-                  ? 'bg-surface text-ink-900 shadow-xs font-bold'
-                  : 'text-muted hover:text-ink-900'
+                  ? 'bg-[var(--surface)] text-[var(--ink)] shadow-[var(--shadow-card)]'
+                  : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
               }`}
             >
               <PieIcon className="size-3.5" />
@@ -250,13 +263,13 @@ export function ThreeDPieChart({
             </button>
           </div> : null}
 
-          <span className="rounded-full bg-ink-100 px-2.5 py-1 text-[11px] font-semibold text-ink-700">
+          <span className="inline-flex h-6 items-center rounded-[var(--r-pill)] bg-[var(--surface-muted)] px-2.5 text-[12px] leading-[16px] font-semibold tabular-nums text-[var(--ink)]">
             Total: {totalValue.toLocaleString('id-ID')} {unitLabel}
           </span>
         </div>
       </div>
 
-      <div className={`grid grid-cols-1 items-center gap-4 rounded-xl border border-line bg-ink-50/30 p-3 sm:p-5 ${donutOnly ? '' : 'lg:grid-cols-[1.3fr_1.1fr] sm:gap-6'}`}>
+      <div className={`grid grid-cols-1 items-center gap-5 rounded-[12px] border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5 ${donutOnly ? '' : 'lg:grid-cols-[1.3fr_1.1fr] sm:gap-6'}`}>
         {/* Left: Interactive SVG Chart Canvas */}
         <div className="relative flex items-center justify-center overflow-hidden min-h-[200px] sm:min-h-[280px] w-full">
           {totalValue === 0 ? (
@@ -552,8 +565,9 @@ export function ThreeDPieChart({
                 x={donutCenter.x}
                 y={donutCenter.y - 4}
                 textAnchor="middle"
-                className="font-display font-extrabold fill-ink-900 select-none pointer-events-none text-2xl"
-                style={{ fontSize: '26px', fontWeight: 800 }}
+                fill="var(--ink)"
+                className="select-none pointer-events-none tabular-nums"
+                style={{ fontSize: '26px', fontWeight: 700 }}
               >
                 {totalValue.toLocaleString('id-ID')}
               </text>
@@ -561,7 +575,9 @@ export function ThreeDPieChart({
                 x={donutCenter.x}
                 y={donutCenter.y + 16}
                 textAnchor="middle"
-                className="fill-muted select-none pointer-events-none text-[11px] font-semibold uppercase tracking-wider"
+                fill="var(--ink-muted)"
+                className="select-none pointer-events-none"
+                style={{ fontSize: '12px', fontWeight: 500 }}
               >
                 {unitLabel}
               </text>
@@ -570,15 +586,15 @@ export function ThreeDPieChart({
 
           {/* Floating Hover Badge */}
           {activeId && totalValue > 0 ? (
-            <div className="absolute top-2 left-2 rounded-lg bg-ink-900/90 backdrop-blur-xs text-white px-3 py-1.5 text-xs shadow-md pointer-events-none z-10">
+            <div className="pointer-events-none absolute top-2 left-2 z-10 rounded-[var(--r-control)] bg-[var(--ink)] px-3 py-1.5 text-[12px] leading-[16px] text-white shadow-[var(--shadow-card)]">
               {(() => {
                 const target = allProcessedSlices.find((s) => s.id === activeId)
                 if (!target) return null
                 const pct = totalValue > 0 ? ((target.value / totalValue) * 100).toFixed(1) : '0'
                 return (
-                  <div>
-                    <span className="font-bold">{target.label}</span>
-                    <span className="ml-1.5 text-ok-bg font-extrabold">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="font-semibold">{target.label}</span>
+                    <span className="font-semibold tabular-nums text-white/85">
                       {target.value.toLocaleString('id-ID')} {unitLabel} ({pct}%)
                     </span>
                   </div>
@@ -590,14 +606,16 @@ export function ThreeDPieChart({
 
         {/* Right: Interactive Legend & Ranked Slice Breakdown */}
         <div className="space-y-2.5">
-          <div className="flex items-center justify-between pb-1.5 border-b border-line">
-            <p className="text-xs font-bold uppercase tracking-wider text-muted">
+          <div className="flex items-center justify-between border-b border-[var(--border)] pb-2">
+            <p className="text-[13px] leading-[18px] font-semibold text-[var(--ink)]">
               {legendTitle} ({allProcessedSlices.length})
             </p>
-            <span className="text-[11px] text-muted font-medium">Diurutkan terbanyak</span>
+            <span className="text-[12px] leading-[16px] text-[var(--ink-muted)]">
+              Diurutkan terbanyak
+            </span>
           </div>
 
-          <div className="divide-y divide-line/60 max-h-72 overflow-y-auto pr-1">
+          <div className="admin-scroll-thin divide-y divide-[var(--border)] max-h-72 overflow-y-auto pr-1">
             {allProcessedSlices.map((slice) => {
               const isSelected = selectedId === slice.id
               const isHovered = hoveredId === slice.id
@@ -609,56 +627,56 @@ export function ThreeDPieChart({
                   onClick={() => onSelectSlice?.(slice.id)}
                   onMouseEnter={() => setHoveredId(slice.id)}
                   onMouseLeave={() => setHoveredId(null)}
-                  className={`group relative flex w-full items-center justify-between gap-3 py-2.5 px-2.5 rounded-lg text-left transition min-h-11 ${
+                  className={`group relative flex min-h-11 w-full cursor-pointer items-center justify-between gap-3 rounded-[var(--r-control)] px-2.5 py-2.5 text-left transition-colors ${
                     isSelected
-                      ? 'bg-ink-100/90 text-ink-900 font-bold ring-1 ring-ink-300'
+                      ? 'bg-[var(--brand-soft)] text-[var(--ink)]'
                       : isHovered
-                        ? 'bg-ink-50 text-ink-900'
-                        : 'hover:bg-ink-50/70 text-ink-800'
+                        ? 'bg-[var(--surface-muted)] text-[var(--ink)]'
+                        : 'text-[var(--ink)] hover:bg-[var(--surface-muted)]'
                   }`}
                 >
                   {/* Left: Rank Badge + Color Dot + Details */}
-                  <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="flex min-w-0 items-center gap-2.5">
                     <span
-                      className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-[10px] font-extrabold ${
+                      className={`flex size-6 shrink-0 items-center justify-center rounded-full text-[12px] font-semibold tabular-nums ${
                         slice.rank === 1
-                          ? 'bg-ok text-white shadow-xs'
-                          : 'bg-ink-100 text-ink-600'
+                          ? 'bg-[var(--brand-soft)] text-[var(--brand)]'
+                          : 'bg-[var(--surface-muted)] text-[var(--ink-muted)]'
                       }`}
                     >
                       {slice.rank}
                     </span>
 
                     <span
-                      className="size-3.5 rounded-sm shrink-0 shadow-xs"
+                      className="size-2.5 shrink-0 rounded-full"
                       style={{ backgroundColor: slice.topColor }}
                     />
 
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5">
-                        <p className="text-xs font-semibold truncate group-hover:text-ume transition">
+                        <p className="truncate text-[13px] leading-[18px] font-semibold text-[var(--ink)]">
                           {slice.label}
                         </p>
                         {slice.rank === 1 ? (
-                          <span className="inline-flex items-center rounded px-1.5 py-0.2 text-[9px] font-bold bg-ok-bg text-ok-fg shrink-0">
+                          <span className="inline-flex shrink-0 items-center rounded-[var(--r-pill)] bg-[var(--success-soft)] px-2 py-0.5 text-[12px] leading-[16px] font-semibold text-[var(--success)]">
                             Terbanyak
                           </span>
                         ) : null}
                       </div>
                       {slice.sublabel ? (
-                        <p className="text-[11px] text-muted truncate">{slice.sublabel}</p>
+                        <p className="truncate text-[12px] leading-[16px] text-[var(--ink-muted)]">
+                          {slice.sublabel}
+                        </p>
                       ) : null}
                     </div>
                   </div>
 
                   {/* Right: Percentage & Value */}
-                  <div className="text-right shrink-0">
-                    <div className="flex items-baseline justify-end gap-1">
-                      <span className="num font-display font-extrabold text-sm tabular-nums text-ink-900">
-                        {Math.round(slice.percentage)}%
-                      </span>
-                    </div>
-                    <span className="block text-[11px] text-muted tabular-nums">
+                  <div className="shrink-0 text-right">
+                    <span className="block text-[14px] leading-[20px] font-bold tabular-nums text-[var(--ink)]">
+                      {Math.round(slice.percentage)}%
+                    </span>
+                    <span className="block text-[12px] leading-[16px] tabular-nums text-[var(--ink-muted)]">
                       {slice.value.toLocaleString('id-ID')} {unitLabel}
                     </span>
                   </div>

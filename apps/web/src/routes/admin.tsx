@@ -913,170 +913,185 @@ function DataSciencePanel({
         }}
         query={partnerLogs}
       />
-      <Dialog.Root open={periodModalOpen} onOpenChange={(open) => {
-        if (!open && !startingAi) setPeriodModalOpen(false)
-      }}>
-        <Dialog.Portal>
-          <Dialog.Overlay className="fixed inset-0 z-50 bg-ink-900/60" />
-          <Dialog.Content className="fixed left-1/2 top-1/2 z-50 max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-xl border border-line bg-surface p-5 shadow-2xl focus:outline-none sm:p-6">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <Dialog.Title className="font-display text-lg font-semibold text-ink-900">
-                  Pilih Periode Analisis Data
-                </Dialog.Title>
-              </div>
-              <button
-                type="button"
-                disabled={startingAi}
-                onClick={() => setPeriodModalOpen(false)}
-                aria-label="Tutup dialog periode analisis"
-                className="grid size-9 shrink-0 place-items-center rounded-lg text-ink-500 hover:bg-paper hover:text-ink-900 disabled:opacity-50"
-              >
-                <X className="size-4" />
-              </button>
-            </div>
-
-            <div className="mt-4 space-y-4">
-              {/* Pilihan cepat periode */}
-              <div>
-                <p className="text-xs font-semibold text-ink-800">Pilihan Cepat</p>
-                <div className="mt-2 grid grid-cols-2 gap-2">
-                  {[
-                    { label: 'Minggu ini (Default)', start: defaultWeekRange.start, end: defaultWeekRange.end },
-                    { label: 'Minggu kemarin', start: lastWeekRange.start, end: lastWeekRange.end },
-                    { label: 'Hari ini saja', start: todayWib, end: todayWib },
-                    { label: '7 hari terakhir', start: rolling7DaysRange.start, end: rolling7DaysRange.end },
-                  ].map((preset) => {
-                    const active = periodStart === preset.start && periodEnd === preset.end
-                    return (
-                      <button
-                        key={preset.label}
-                        type="button"
-                        disabled={startingAi}
-                        onClick={() => {
-                          setPeriodStart(preset.start)
-                          setPeriodEnd(preset.end)
-                        }}
-                        className={`min-h-11 rounded-lg border px-3 py-2 text-left text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900 ${
-                          active
-                            ? 'border-ink-900 bg-ink-900 text-white'
-                            : 'border-line bg-paper text-ink-800 hover:border-ink-400 hover:bg-surface'
-                        }`}
-                      >
-                        <span className="block">{preset.label}</span>
-                        <span className={`mt-0.5 block text-[11px] font-normal tabular-nums ${active ? 'text-white/80' : 'text-muted'}`}>
-                          {preset.start === preset.end ? preset.start : `${preset.start} s/d ${preset.end}`}
-                        </span>
-                      </button>
-                    )
-                  })}
-                </div>
-              </div>
-
-              {/* Pilih satu hari di minggu ini */}
-              <div>
-                <p className="text-xs font-semibold text-ink-800">Pilih Hari di Minggu Ini (1 Hari)</p>
-                <div className="mt-2 grid grid-cols-7 gap-1.5">
-                  {currentWeekDays.map((day) => {
-                    const selectedSingle = periodStart === day.date && periodEnd === day.date
-                    return (
-                      <button
-                        key={day.date}
-                        type="button"
-                        disabled={startingAi || day.isFuture}
-                        onClick={() => {
-                          setPeriodStart(day.date)
-                          setPeriodEnd(day.date)
-                        }}
-                        className={`flex min-h-11 flex-col items-center justify-center rounded-lg border px-1 py-1.5 text-center transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900 disabled:cursor-not-allowed disabled:opacity-35 ${
-                          selectedSingle
-                            ? 'border-ink-900 bg-ink-900 text-white'
-                            : 'border-line bg-surface text-ink-800 hover:border-ink-400 hover:bg-paper'
-                        }`}
-                      >
-                        <span className={`text-[10px] font-medium ${selectedSingle ? 'text-white/80' : 'text-muted'}`}>
-                          {day.label}
-                        </span>
-                        <span className="font-display text-xs font-bold tabular-nums">{day.dayNum}</span>
-                      </button>
-                    )
-                  })}
-                </div>
-              </div>
-
-              {/* Rentang tanggal kustom */}
-              <div>
-                <p className="text-xs font-semibold text-ink-800">Rentang Tanggal Kustom (Maksimal 31 Hari)</p>
-                <div className="mt-2 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                  <label className="block">
-                    <span className="mb-1 block text-[11px] font-medium text-muted">Dari tanggal</span>
-                    <input
-                      type="date"
-                      max={todayWib}
-                      value={periodStart}
-                      disabled={startingAi}
-                      onChange={(e) => setPeriodStart(e.target.value)}
-                      className="min-h-11 w-full rounded-lg border border-line bg-surface px-3 text-sm tabular-nums text-ink-900 focus:border-ink-700 focus:outline-none"
-                    />
-                  </label>
-                  <label className="block">
-                    <span className="mb-1 block text-[11px] font-medium text-muted">Sampai tanggal</span>
-                    <input
-                      type="date"
-                      max={todayWib}
-                      value={periodEnd}
-                      disabled={startingAi}
-                      onChange={(e) => setPeriodEnd(e.target.value)}
-                      className="min-h-11 w-full rounded-lg border border-line bg-surface px-3 text-sm tabular-nums text-ink-900 focus:border-ink-700 focus:outline-none"
-                    />
-                  </label>
-                </div>
-              </div>
-
-              {/* Ringkasan & Validasi */}
-              {periodValidationError ? (
-                <p role="alert" className="rounded-lg border border-crit/30 bg-crit-bg px-3 py-2 text-xs font-medium text-crit-fg">
-                  {periodValidationError}
-                </p>
-              ) : (
-                <div className="rounded-lg border border-line bg-paper px-3 py-2.5 text-xs text-ink-800">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold text-ink-950">Periode yang akan diambil</span>
-                    <span className="rounded-md bg-ink-900/8 px-2 py-0.5 font-display font-bold tabular-nums text-ink-900">
-                      {selectedPeriodDays} hari
+      <AdminModal
+        open={periodModalOpen}
+        onOpenChange={(open) => {
+          if (!open && !startingAi) setPeriodModalOpen(false)
+        }}
+        title="Pilih periode analisis data"
+        description="Tentukan rentang tanggal pengambilan data untuk analisis dan pembaruan model."
+        maxWidthClass="sm:max-w-lg"
+        footer={
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <AdminButton
+              type="button"
+              variant="outline"
+              disabled={startingAi}
+              onClick={() => setPeriodModalOpen(false)}
+              className="w-full sm:w-auto"
+            >
+              Batal
+            </AdminButton>
+            <AdminButton
+              type="button"
+              variant="primary"
+              disabled={startingAi || Boolean(periodValidationError)}
+              onClick={() => void handleRunAnalysis()}
+              className="w-full sm:w-auto"
+            >
+              {startingAi ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : null}
+              <span>{startingAi ? 'Mengambil & menganalisis...' : 'Mulai analisis'}</span>
+            </AdminButton>
+          </div>
+        }
+      >
+        <div className="space-y-5">
+          {/* Pilihan cepat periode */}
+          <div>
+            <p className="text-[13px] leading-[18px] font-semibold text-[var(--ink)]">
+              Pilihan cepat
+            </p>
+            <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {[
+                { label: 'Minggu ini (Default)', start: defaultWeekRange.start, end: defaultWeekRange.end },
+                { label: 'Minggu kemarin', start: lastWeekRange.start, end: lastWeekRange.end },
+                { label: 'Hari ini saja', start: todayWib, end: todayWib },
+                { label: '7 hari terakhir', start: rolling7DaysRange.start, end: rolling7DaysRange.end },
+              ].map((preset) => {
+                const active = periodStart === preset.start && periodEnd === preset.end
+                return (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    disabled={startingAi}
+                    onClick={() => {
+                      setPeriodStart(preset.start)
+                      setPeriodEnd(preset.end)
+                    }}
+                    className={`min-h-11 cursor-pointer rounded-[12px] border px-3.5 py-2.5 text-left transition-colors ${
+                      active
+                        ? 'border-[var(--brand)] bg-[var(--brand-soft)] text-[var(--ink)]'
+                        : 'border-[var(--border)] bg-[var(--surface)] text-[var(--ink)] hover:bg-[var(--surface-muted)]'
+                    }`}
+                  >
+                    <span
+                      className={`block text-[13px] leading-[18px] font-semibold ${
+                        active ? 'text-[var(--brand)]' : 'text-[var(--ink)]'
+                      }`}
+                    >
+                      {preset.label}
                     </span>
-                  </div>
-                  <p className="mt-1 tabular-nums text-ink-700">
-                    {periodStart} s/d {periodEnd} WIB
-                  </p>
-                  <p className="mt-1 text-[11px] leading-relaxed text-muted">
-                    Mengambil seluruh profil mitra, alamat/domisili, perubahan stok, log jam &amp; menit WIB, serta pesanan hanya pada rentang ini.
-                  </p>
-                </div>
-              )}
+                    <span className="mt-0.5 block text-[12px] leading-[16px] tabular-nums text-[var(--ink-muted)]">
+                      {preset.start === preset.end ? preset.start : `${preset.start} s/d ${preset.end}`}
+                    </span>
+                  </button>
+                )
+              })}
             </div>
+          </div>
 
-            <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-              <button
-                type="button"
-                disabled={startingAi}
-                onClick={() => setPeriodModalOpen(false)}
-                className="min-h-11 rounded-md border border-line px-4 text-sm font-semibold text-ink-900 hover:bg-paper disabled:opacity-50"
-              >
-                Batal
-              </button>
-              <button
-                type="button"
-                disabled={startingAi || Boolean(periodValidationError)}
-                onClick={() => void handleRunAnalysis()}
-                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-ink-900 px-4 text-sm font-semibold text-white hover:bg-ink-700 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900"
-              >
-                <span>{startingAi ? 'Mengambil & Menganalisis...' : 'Mulai Analisis'}</span>
-              </button>
+          {/* Pilih satu hari di minggu ini */}
+          <div>
+            <p className="text-[13px] leading-[18px] font-semibold text-[var(--ink)]">
+              Pilih hari di minggu ini (1 hari)
+            </p>
+            <div className="mt-2.5 grid grid-cols-7 gap-1.5">
+              {currentWeekDays.map((day) => {
+                const selectedSingle = periodStart === day.date && periodEnd === day.date
+                return (
+                  <button
+                    key={day.date}
+                    type="button"
+                    disabled={startingAi || day.isFuture}
+                    onClick={() => {
+                      setPeriodStart(day.date)
+                      setPeriodEnd(day.date)
+                    }}
+                    className={`flex min-h-12 cursor-pointer flex-col items-center justify-center rounded-[12px] border px-1 py-1.5 text-center transition-colors disabled:cursor-not-allowed disabled:opacity-35 ${
+                      selectedSingle
+                        ? 'border-[var(--ink)] bg-[var(--ink)] text-white'
+                        : 'border-[var(--border)] bg-[var(--surface)] text-[var(--ink)] hover:bg-[var(--surface-muted)]'
+                    }`}
+                  >
+                    <span
+                      className={`text-[12px] leading-[16px] font-medium ${
+                        selectedSingle ? 'text-white/80' : 'text-[var(--ink-muted)]'
+                      }`}
+                    >
+                      {day.label}
+                    </span>
+                    <span className="text-[13px] leading-[18px] font-bold tabular-nums">
+                      {day.dayNum}
+                    </span>
+                  </button>
+                )
+              })}
             </div>
-          </Dialog.Content>
-        </Dialog.Portal>
-      </Dialog.Root>
+          </div>
+
+          {/* Rentang tanggal kustom */}
+          <div>
+            <p className="text-[13px] leading-[18px] font-semibold text-[var(--ink)]">
+              Rentang tanggal kustom (maksimal 31 hari)
+            </p>
+            <div className="mt-2.5 grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <label className="block space-y-1.5">
+                <span className="block text-[12px] leading-[16px] font-medium text-[var(--ink-muted)]">
+                  Dari tanggal
+                </span>
+                <input
+                  type="date"
+                  max={todayWib}
+                  value={periodStart}
+                  disabled={startingAi}
+                  onChange={(e) => setPeriodStart(e.target.value)}
+                  className={`${uiAdminInputClass} tabular-nums`}
+                />
+              </label>
+              <label className="block space-y-1.5">
+                <span className="block text-[12px] leading-[16px] font-medium text-[var(--ink-muted)]">
+                  Sampai tanggal
+                </span>
+                <input
+                  type="date"
+                  max={todayWib}
+                  value={periodEnd}
+                  disabled={startingAi}
+                  onChange={(e) => setPeriodEnd(e.target.value)}
+                  className={`${uiAdminInputClass} tabular-nums`}
+                />
+              </label>
+            </div>
+          </div>
+
+          {/* Ringkasan & Validasi */}
+          {periodValidationError ? (
+            <p
+              role="alert"
+              className="rounded-[12px] border border-[var(--danger)]/25 bg-[var(--danger-soft)] px-3.5 py-2.5 text-[13px] font-medium text-[var(--danger)]"
+            >
+              {periodValidationError}
+            </p>
+          ) : (
+            <div className="rounded-[12px] border border-[var(--border)] bg-[var(--surface-muted)] px-4 py-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[13px] leading-[18px] font-semibold text-[var(--ink)]">
+                  Periode yang akan diambil
+                </span>
+                <StatusBadge tone="neutral" hideDot>
+                  {selectedPeriodDays} hari
+                </StatusBadge>
+              </div>
+              <p className="mt-1 text-[13px] leading-[18px] font-medium tabular-nums text-[var(--ink)]">
+                {periodStart} s/d {periodEnd} WIB
+              </p>
+              <p className="mt-1 text-[12px] leading-[16px] text-[var(--ink-muted)]">
+                Mengambil seluruh profil mitra, alamat/domisili, perubahan stok, log jam &amp; menit WIB, serta pesanan hanya pada rentang ini.
+              </p>
+            </div>
+          )}
+        </div>
+      </AdminModal>
       <Dialog.Root open={deleteReferenceTarget !== null} onOpenChange={(open) => {
         if (!open && !deletingReference) setDeleteReferenceTarget(null)
       }}>
@@ -6201,9 +6216,36 @@ function StockPanel({
                         key={recall.id}
                         title={recall.partner_name}
                         badge={
-                          <StatusBadge tone={isPending ? 'warning' : 'success'}>
-                            {isPending ? 'Menunggu penjemputan' : 'Sudah ditarik ke gudang'}
-                          </StatusBadge>
+                          <span
+                            role="img"
+                            aria-label={
+                              isPending
+                                ? 'Menunggu penjemputan'
+                                : 'Sudah ditarik ke gudang'
+                            }
+                            title={
+                              isPending
+                                ? 'Menunggu penjemputan'
+                                : 'Sudah ditarik ke gudang'
+                            }
+                            className={`inline-grid size-6 shrink-0 place-items-center rounded-full ${
+                              isPending
+                                ? 'bg-[var(--warning-soft)] text-[var(--warning)]'
+                                : 'bg-[var(--success-soft)] text-[var(--success)]'
+                            }`}
+                          >
+                            {isPending ? (
+                              <RefreshCw
+                                className="size-3.5 animate-spin [animation-duration:3s]"
+                                aria-hidden="true"
+                              />
+                            ) : (
+                              <CheckCircle2
+                                className="size-3.5"
+                                aria-hidden="true"
+                              />
+                            )}
+                          </span>
                         }
                         meta={
                           <>

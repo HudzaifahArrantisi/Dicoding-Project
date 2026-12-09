@@ -1,12 +1,5 @@
 import { useMemo } from 'react'
-import { Dialog } from 'radix-ui'
-import {
-  Building2,
-  History,
-  MapPin,
-  Package,
-  X,
-} from 'lucide-react'
+import { AdminModal, StatusBadge } from '@/components/ui-app'
 import { ThreeDPieChart, type ThreeDPieSlice } from './three-d-pie-chart'
 
 // ==========================================
@@ -44,122 +37,88 @@ export function ProductSalesDetailModal({
   }, [products])
 
   return (
-    <Dialog.Root open={open} onOpenChange={onOpenChange}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-ink-900/60 backdrop-blur-xs animate-in fade-in duration-200" />
-        <Dialog.Content className="fixed left-1/2 top-1/2 z-50 max-h-[92vh] w-[calc(100%-2rem)] max-w-3xl sm:max-w-4xl -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-line bg-surface shadow-xs shadow-2xl focus:outline-none animate-in fade-in zoom-in-95 duration-200">
-          <div className="sticky top-0 z-10 flex items-center justify-between border-b border-line bg-surface/95 px-6 py-4.5 backdrop-blur-md">
-            <div className="flex items-center gap-3.5 min-w-0">
-              <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-ink-50 text-ink-700 ring-1 ring-line">
-                <Package className="size-5" aria-hidden="true" />
-              </span>
-              <div className="min-w-0">
-                <Dialog.Title className="truncate font-display text-lg font-bold text-ink-900 sm:text-xl">
-                  Analisis Konsumsi 4 Produk
-                </Dialog.Title>
-                <Dialog.Description className="mt-0.5 text-xs text-muted">
-                  Pangsa pasar dan perbandingan konsumsi 4 produk resmi Daisuki di seluruh mitra & wilayah.
-                </Dialog.Description>
-              </div>
-            </div>
-            <Dialog.Close asChild>
-              <button
-                type="button"
-                className="grid size-9 shrink-0 place-items-center rounded-lg text-muted transition hover:bg-ink-50 hover:text-ink-900 focus-visible:outline-2 focus-visible:outline-ink-700 cursor-pointer"
-                aria-label="Tutup dialog"
-              >
-                <X className="size-5" aria-hidden="true" />
-              </button>
-            </Dialog.Close>
+    <AdminModal
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Analisis konsumsi 4 produk"
+      description="Pangsa pasar dan perbandingan konsumsi 4 produk resmi Daisuki di seluruh mitra & wilayah."
+      maxWidthClass="sm:max-w-4xl"
+    >
+      <div className="space-y-6">
+        <ThreeDPieChart
+          slices={pieSlices}
+          title="Pangsa konsumsi 4 produk Daisuki"
+          subtitle="Proporsi penurunan stok fisik yang dilaporkan cabang pada periode sumber"
+          unitLabel="pcs berkurang"
+          legendTitle="Daftar produk"
+          donutOnly
+        />
+
+        <div className="overflow-hidden rounded-[12px] border border-[var(--border)] bg-[var(--surface)]">
+          <div className="border-b border-[var(--border)] bg-[var(--surface-muted)] px-4 py-3">
+            <h4 className="text-[13px] leading-[18px] font-semibold text-[var(--ink)]">
+              Rincian penjualan 4 produk resmi
+            </h4>
           </div>
-
-          <div className="space-y-6 p-6">
-            {/* Proporsi konsumsi produk */}
-            <div className="rounded-xl border border-line bg-paper/30 p-4">
-              <ThreeDPieChart
-                slices={pieSlices}
-                title="Pangsa Konsumsi 4 Produk Daisuki"
-                subtitle="Proporsi penurunan stok fisik yang dilaporkan cabang pada periode sumber"
-                unitLabel="pcs berkurang"
-                legendTitle="Daftar Produk"
-                donutOnly
-              />
-            </div>
-
-            {/* Tabel Peringkat 4 Produk */}
-            <div className="overflow-hidden rounded-xl border border-line">
-              <div className="border-b border-line bg-ink-50/80 px-4 py-3">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-muted">
-                  Rincian Penjualan 4 Produk Resmi
-                </h4>
-              </div>
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[560px] text-left text-sm">
-                  <thead className="border-b border-line bg-ink-50/40 text-xs font-semibold text-muted">
-                    <tr>
-                      <th className="px-4 py-3">Peringkat & Produk</th>
-                      <th className="px-4 py-3">Kategori</th>
-                      <th className="px-4 py-3 text-right">Terjual (7 Hari)</th>
-                      <th className="px-4 py-3 text-right">Porsi Pangsa</th>
-                      {products.some((p) => p.central_stock !== undefined) ? (
-                        <th className="px-4 py-3 text-right">Stok Gudang Pusat</th>
-                      ) : null}
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-line">
-                    {products.map((item, idx) => (
-                      <tr key={item.product_name} className="hover:bg-ink-50/30">
-                        <td className="px-4 py-3.5">
-                          <div className="flex items-center gap-2.5">
-                            <span
-                              className={`flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
-                                idx === 0
-                                  ? 'bg-amber-100 text-amber-800'
-                                  : idx === 1
-                                    ? 'bg-slate-200 text-slate-800'
-                                    : 'bg-ink-100 text-ink-700'
-                              }`}
-                            >
-                              #{idx + 1}
-                            </span>
-                            <span className="font-semibold text-ink-900">{item.product_name}</span>
-                          </div>
-                        </td>
-                        <td className="px-4 py-3.5 text-xs text-muted">{item.category}</td>
-                        <td className="num px-4 py-3.5 text-right font-bold tabular-nums text-ink-900">
-                          {item.weekly_units.toLocaleString('id-ID')} pcs
-                        </td>
-                        <td className="num px-4 py-3.5 text-right tabular-nums">
-                          <span className="rounded bg-ink-50 px-2 py-0.5 text-xs font-bold text-ink-700">
-                            {item.share_pct}%
-                          </span>
-                        </td>
-                        {item.central_stock !== undefined ? (
-                          <td className="num px-4 py-3.5 text-right font-semibold tabular-nums text-ink-800">
-                            {item.central_stock.toLocaleString('id-ID')} pcs
-                          </td>
-                        ) : null}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-
-            <div className="flex justify-end pt-2">
-              <Dialog.Close asChild>
-                <button
-                  type="button"
-                  className="min-h-10 rounded-md border border-line bg-surface px-5 text-xs font-semibold text-ink-900 hover:bg-ink-50 cursor-pointer shadow-2xs"
-                >
-                  Tutup
-                </button>
-              </Dialog.Close>
-            </div>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[560px] text-left text-[14px]">
+              <thead className="border-b border-[var(--border)] bg-[var(--surface-muted)]/60 text-[12px] leading-[16px] font-semibold text-[var(--ink-muted)]">
+                <tr>
+                  <th className="px-4 py-3">Peringkat &amp; produk</th>
+                  <th className="px-4 py-3">Kategori</th>
+                  <th className="px-4 py-3 text-right">Terjual (7 hari)</th>
+                  <th className="px-4 py-3 text-right">Porsi pangsa</th>
+                  {products.some((p) => p.central_stock !== undefined) ? (
+                    <th className="px-4 py-3 text-right">Stok gudang pusat</th>
+                  ) : null}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--border)]">
+                {products.map((item, idx) => (
+                  <tr
+                    key={item.product_name}
+                    className="transition-colors hover:bg-[var(--surface-muted)]/60"
+                  >
+                    <td className="px-4 py-3.5">
+                      <div className="flex items-center gap-2.5">
+                        <span
+                          className={`flex size-6 shrink-0 items-center justify-center rounded-full text-[12px] font-semibold tabular-nums ${
+                            idx === 0
+                              ? 'bg-[var(--brand-soft)] text-[var(--brand)]'
+                              : 'bg-[var(--surface-muted)] text-[var(--ink-muted)]'
+                          }`}
+                        >
+                          {idx + 1}
+                        </span>
+                        <span className="font-semibold text-[var(--ink)]">
+                          {item.product_name}
+                        </span>
+                      </div>
+                    </td>
+                    <td className="px-4 py-3.5 text-[13px] text-[var(--ink-muted)]">
+                      {item.category}
+                    </td>
+                    <td className="px-4 py-3.5 text-right font-semibold tabular-nums text-[var(--ink)]">
+                      {item.weekly_units.toLocaleString('id-ID')} pcs
+                    </td>
+                    <td className="px-4 py-3.5 text-right tabular-nums">
+                      <StatusBadge tone="neutral" hideDot>
+                        {item.share_pct}%
+                      </StatusBadge>
+                    </td>
+                    {item.central_stock !== undefined ? (
+                      <td className="px-4 py-3.5 text-right font-semibold tabular-nums text-[var(--ink)]">
+                        {item.central_stock.toLocaleString('id-ID')} pcs
+                      </td>
+                    ) : null}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+        </div>
+      </div>
+    </AdminModal>
   )
 }
 
@@ -199,119 +158,89 @@ export function TopPartnersDetailModal({
   }, [partners])
 
   return (
-    <Dialog.Root open={open} onOpenChange={onOpenChange}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-ink-900/60 backdrop-blur-xs animate-in fade-in duration-200" />
-        <Dialog.Content className="fixed left-1/2 top-1/2 z-50 max-h-[92vh] w-[calc(100%-2rem)] max-w-3xl sm:max-w-4xl -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-line bg-surface shadow-xs shadow-2xl focus:outline-none animate-in fade-in zoom-in-95 duration-200">
-          <div className="sticky top-0 z-10 flex items-center justify-between border-b border-line bg-surface/95 px-6 py-4.5 backdrop-blur-md">
-            <div className="flex items-center gap-3.5 min-w-0">
-              <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-ink-50 text-ink-700 ring-1 ring-line">
-                <Building2 className="size-5" aria-hidden="true" />
-              </span>
-              <div className="min-w-0">
-                <Dialog.Title className="truncate font-display text-lg font-bold text-ink-900 sm:text-xl">
-                  Analisis Mitra Paling Laku
-                </Dialog.Title>
-                <Dialog.Description className="mt-0.5 text-xs text-muted">
-                  Peringkat cabang mitra dengan konsumsi dan perputaran stok tertinggi di seluruh wilayah (7 hari).
-                </Dialog.Description>
-              </div>
-            </div>
-            <Dialog.Close asChild>
-              <button
-                type="button"
-                className="grid size-9 shrink-0 place-items-center rounded-lg text-muted transition hover:bg-ink-50 hover:text-ink-900 focus-visible:outline-2 focus-visible:outline-ink-700 cursor-pointer"
-                aria-label="Tutup dialog"
-              >
-                <X className="size-5" aria-hidden="true" />
-              </button>
-            </Dialog.Close>
+    <AdminModal
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Analisis mitra paling laku"
+      description="Peringkat cabang mitra dengan konsumsi dan perputaran stok tertinggi di seluruh wilayah (7 hari)."
+      maxWidthClass="sm:max-w-4xl"
+    >
+      <div className="space-y-6">
+        <ThreeDPieChart
+          slices={pieSlices}
+          title="Porsi kontribusi konsumsi antar mitra"
+          subtitle="Perbandingan pengeluaran stok per cabang mitra (8 mitra teratas)"
+          unitLabel="pcs konsumsi"
+          legendTitle="Cabang mitra"
+          donutOnly
+        />
+
+        <div className="overflow-hidden rounded-[12px] border border-[var(--border)] bg-[var(--surface)]">
+          <div className="border-b border-[var(--border)] bg-[var(--surface-muted)] px-4 py-3">
+            <h4 className="text-[13px] leading-[18px] font-semibold text-[var(--ink)]">
+              Daftar peringkat konsumsi seluruh mitra
+            </h4>
           </div>
-
-          <div className="space-y-6 p-6">
-            <div className="rounded-xl border border-line bg-paper/30 p-4">
-              <ThreeDPieChart
-                slices={pieSlices}
-                title="Porsi Kontribusi Konsumsi Antar Mitra"
-                subtitle="Perbandingan pengeluaran stok per cabang mitra (8 mitra teratas)"
-                unitLabel="pcs konsumsi"
-                legendTitle="Cabang Mitra"
-                donutOnly
-              />
-            </div>
-
-            <div className="overflow-hidden rounded-xl border border-line">
-              <div className="border-b border-line bg-ink-50/80 px-4 py-3">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-muted">
-                  Daftar Peringkat Konsumsi Seluruh Mitra
-                </h4>
-              </div>
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[620px] text-left text-sm">
-                  <thead className="border-b border-line bg-ink-50/40 text-xs font-semibold text-muted">
-                    <tr>
-                      <th className="px-4 py-3">Peringkat & Mitra</th>
-                      <th className="px-4 py-3">Wilayah</th>
-                      <th className="px-4 py-3 text-right">Konsumsi 7 Hari</th>
-                      <th className="px-4 py-3 text-right">Laju Harian</th>
-                      <th className="px-4 py-3">Produk Terlaris di Toko</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-line">
-                    {partners.map((item, idx) => (
-                      <tr key={`${item.partner_name}-${idx}`} className="hover:bg-ink-50/30">
-                        <td className="px-4 py-3.5">
-                          <div className="flex items-center gap-2.5">
-                            <span
-                              className={`flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
-                                idx === 0
-                                  ? 'bg-amber-100 text-amber-800'
-                                  : idx === 1
-                                    ? 'bg-slate-200 text-slate-800'
-                                    : 'bg-ink-100 text-ink-700'
-                              }`}
-                            >
-                              #{idx + 1}
-                            </span>
-                            <div>
-                              <p className="font-semibold text-ink-900">{item.partner_name}</p>
-                              {item.partner_type ? (
-                                <p className="text-[11px] capitalize text-muted">{item.partner_type}</p>
-                              ) : null}
-                            </div>
-                          </div>
-                        </td>
-                        <td className="px-4 py-3.5 text-xs text-muted">{item.region || 'Wilayah cabang'}</td>
-                        <td className="num px-4 py-3.5 text-right font-bold tabular-nums text-ink-900">
-                          {item.weekly_consumption.toLocaleString('id-ID')} pcs
-                        </td>
-                        <td className="num px-4 py-3.5 text-right text-xs tabular-nums text-muted">
-                          ~{item.daily_velocity ?? Math.round(item.weekly_consumption / 7)} pcs/hari
-                        </td>
-                        <td className="px-4 py-3.5 text-xs font-medium text-ink-800">
-                          {item.top_product || '-'}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-
-            <div className="flex justify-end pt-2">
-              <Dialog.Close asChild>
-                <button
-                  type="button"
-                  className="min-h-10 rounded-md border border-line bg-surface px-5 text-xs font-semibold text-ink-900 hover:bg-ink-50 cursor-pointer shadow-2xs"
-                >
-                  Tutup
-                </button>
-              </Dialog.Close>
-            </div>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[620px] text-left text-[14px]">
+              <thead className="border-b border-[var(--border)] bg-[var(--surface-muted)]/60 text-[12px] leading-[16px] font-semibold text-[var(--ink-muted)]">
+                <tr>
+                  <th className="px-4 py-3">Peringkat &amp; mitra</th>
+                  <th className="px-4 py-3">Wilayah</th>
+                  <th className="px-4 py-3 text-right">Konsumsi 7 hari</th>
+                  <th className="px-4 py-3 text-right">Laju harian</th>
+                  <th className="px-4 py-3">Produk terlaris di toko</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--border)]">
+                {partners.map((item, idx) => (
+                  <tr
+                    key={`${item.partner_name}-${idx}`}
+                    className="transition-colors hover:bg-[var(--surface-muted)]/60"
+                  >
+                    <td className="px-4 py-3.5">
+                      <div className="flex items-center gap-2.5">
+                        <span
+                          className={`flex size-6 shrink-0 items-center justify-center rounded-full text-[12px] font-semibold tabular-nums ${
+                            idx === 0
+                              ? 'bg-[var(--brand-soft)] text-[var(--brand)]'
+                              : 'bg-[var(--surface-muted)] text-[var(--ink-muted)]'
+                          }`}
+                        >
+                          {idx + 1}
+                        </span>
+                        <div className="min-w-0">
+                          <p className="font-semibold text-[var(--ink)]">
+                            {item.partner_name}
+                          </p>
+                          {item.partner_type ? (
+                            <p className="text-[12px] leading-[16px] capitalize text-[var(--ink-muted)]">
+                              {item.partner_type}
+                            </p>
+                          ) : null}
+                        </div>
+                      </div>
+                    </td>
+                    <td className="px-4 py-3.5 text-[13px] text-[var(--ink-muted)]">
+                      {item.region || 'Wilayah cabang'}
+                    </td>
+                    <td className="px-4 py-3.5 text-right font-semibold tabular-nums text-[var(--ink)]">
+                      {item.weekly_consumption.toLocaleString('id-ID')} pcs
+                    </td>
+                    <td className="px-4 py-3.5 text-right text-[13px] tabular-nums text-[var(--ink-muted)]">
+                      ~{item.daily_velocity ?? Math.round(item.weekly_consumption / 7)} pcs/hari
+                    </td>
+                    <td className="px-4 py-3.5 text-[13px] font-medium text-[var(--ink)]">
+                      {item.top_product || '-'}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+        </div>
+      </div>
+    </AdminModal>
   )
 }
 
@@ -351,112 +280,79 @@ export function TopRegionsDetailModal({
   const unitLabel = regions[0]?.unit_label ?? 'kejadian'
 
   return (
-    <Dialog.Root open={open} onOpenChange={onOpenChange}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-ink-900/60 backdrop-blur-xs animate-in fade-in duration-200" />
-        <Dialog.Content className="fixed left-1/2 top-1/2 z-50 max-h-[92vh] w-[calc(100%-2rem)] max-w-3xl sm:max-w-4xl -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-line bg-surface shadow-xs shadow-2xl focus:outline-none animate-in fade-in zoom-in-95 duration-200">
-          <div className="sticky top-0 z-10 flex items-center justify-between border-b border-line bg-surface/95 px-6 py-4.5 backdrop-blur-md">
-            <div className="flex items-center gap-3.5 min-w-0">
-              <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-ink-50 text-ink-700 ring-1 ring-line">
-                <MapPin className="size-5" aria-hidden="true" />
-              </span>
-              <div className="min-w-0">
-                <Dialog.Title className="truncate font-display text-lg font-bold text-ink-900 sm:text-xl">
-                  Aktivitas wilayah
-                </Dialog.Title>
-                <Dialog.Description className="mt-0.5 text-xs text-muted">
-                  Perbandingan {metricLabel.toLowerCase()} berdasarkan data wilayah yang tersedia.
-                </Dialog.Description>
-              </div>
-            </div>
-            <Dialog.Close asChild>
-              <button
-                type="button"
-                className="grid size-9 shrink-0 place-items-center rounded-lg text-muted transition hover:bg-ink-50 hover:text-ink-900 focus-visible:outline-2 focus-visible:outline-ink-700 cursor-pointer"
-                aria-label="Tutup dialog"
-              >
-                <X className="size-5" aria-hidden="true" />
-              </button>
-            </Dialog.Close>
+    <AdminModal
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Aktivitas wilayah"
+      description={`Perbandingan ${metricLabel.toLowerCase()} berdasarkan data wilayah yang tersedia.`}
+      maxWidthClass="sm:max-w-4xl"
+    >
+      <div className="space-y-6">
+        <ThreeDPieChart
+          slices={pieSlices}
+          title={`${metricLabel} per wilayah`}
+          subtitle="Proporsi tiap kabupaten atau kota"
+          unitLabel={unitLabel}
+          legendTitle="Daerah / wilayah"
+          donutOnly
+        />
+
+        <div className="overflow-hidden rounded-[12px] border border-[var(--border)] bg-[var(--surface)]">
+          <div className="border-b border-[var(--border)] bg-[var(--surface-muted)] px-4 py-3">
+            <h4 className="text-[13px] leading-[18px] font-semibold text-[var(--ink)]">
+              Peringkat wilayah berdasarkan {metricLabel.toLowerCase()}
+            </h4>
           </div>
-
-          <div className="space-y-6 p-6">
-            <div className="rounded-xl border border-line bg-paper/30 p-4">
-              <ThreeDPieChart
-                slices={pieSlices}
-                title={metricLabel + ' per wilayah'}
-                subtitle="Proporsi tiap kabupaten atau kota"
-                unitLabel={unitLabel}
-                legendTitle="Daerah / Wilayah"
-                donutOnly
-              />
-            </div>
-
-            <div className="overflow-hidden rounded-xl border border-line">
-              <div className="border-b border-line bg-ink-50/80 px-4 py-3">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-muted">
-                  Peringkat wilayah berdasarkan {metricLabel.toLowerCase()}
-                </h4>
-              </div>
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[560px] text-left text-sm">
-                  <thead className="border-b border-line bg-ink-50/40 text-xs font-semibold text-muted">
-                    <tr>
-                      <th className="px-4 py-3">Peringkat & Wilayah</th>
-                      <th className="px-4 py-3 text-center">Jumlah Mitra</th>
-                      <th className="px-4 py-3 text-right">{metricLabel}</th>
-                      <th className="px-4 py-3 text-right">Rata-rata per Cabang</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-line">
-                    {regions.map((item, idx) => (
-                      <tr key={item.region} className="hover:bg-ink-50/30">
-                        <td className="px-4 py-3.5">
-                          <div className="flex items-center gap-2.5">
-                            <span
-                              className={`flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
-                                idx === 0
-                                  ? 'bg-amber-100 text-amber-800'
-                                  : idx === 1
-                                    ? 'bg-slate-200 text-slate-800'
-                                    : 'bg-ink-100 text-ink-700'
-                              }`}
-                            >
-                              #{idx + 1}
-                            </span>
-                            <span className="font-semibold text-ink-900">{item.region}</span>
-                          </div>
-                        </td>
-                        <td className="px-4 py-3.5 text-center text-xs font-medium text-muted">
-                          {item.partner_count} cabang
-                        </td>
-                        <td className="num px-4 py-3.5 text-right font-bold tabular-nums text-ink-900">
-                          {item.restock_units.toLocaleString('id-ID')} {unitLabel}
-                        </td>
-                        <td className="num px-4 py-3.5 text-right text-xs tabular-nums text-muted">
-                          ~{Math.round(item.restock_units / Math.max(1, item.partner_count))} {unitLabel}/cabang
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-
-            <div className="flex justify-end pt-2">
-              <Dialog.Close asChild>
-                <button
-                  type="button"
-                  className="min-h-10 rounded-md border border-line bg-surface px-5 text-xs font-semibold text-ink-900 hover:bg-ink-50 cursor-pointer shadow-2xs"
-                >
-                  Tutup
-                </button>
-              </Dialog.Close>
-            </div>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[560px] text-left text-[14px]">
+              <thead className="border-b border-[var(--border)] bg-[var(--surface-muted)]/60 text-[12px] leading-[16px] font-semibold text-[var(--ink-muted)]">
+                <tr>
+                  <th className="px-4 py-3">Peringkat &amp; wilayah</th>
+                  <th className="px-4 py-3 text-center">Jumlah mitra</th>
+                  <th className="px-4 py-3 text-right">{metricLabel}</th>
+                  <th className="px-4 py-3 text-right">Rata-rata per cabang</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--border)]">
+                {regions.map((item, idx) => (
+                  <tr
+                    key={item.region}
+                    className="transition-colors hover:bg-[var(--surface-muted)]/60"
+                  >
+                    <td className="px-4 py-3.5">
+                      <div className="flex items-center gap-2.5">
+                        <span
+                          className={`flex size-6 shrink-0 items-center justify-center rounded-full text-[12px] font-semibold tabular-nums ${
+                            idx === 0
+                              ? 'bg-[var(--brand-soft)] text-[var(--brand)]'
+                              : 'bg-[var(--surface-muted)] text-[var(--ink-muted)]'
+                          }`}
+                        >
+                          {idx + 1}
+                        </span>
+                        <span className="font-semibold text-[var(--ink)]">
+                          {item.region}
+                        </span>
+                      </div>
+                    </td>
+                    <td className="px-4 py-3.5 text-center text-[13px] text-[var(--ink-muted)] tabular-nums">
+                      {item.partner_count} cabang
+                    </td>
+                    <td className="px-4 py-3.5 text-right font-semibold tabular-nums text-[var(--ink)]">
+                      {item.restock_units.toLocaleString('id-ID')} {unitLabel}
+                    </td>
+                    <td className="px-4 py-3.5 text-right text-[13px] tabular-nums text-[var(--ink-muted)]">
+                      ~{Math.round(item.restock_units / Math.max(1, item.partner_count))}{' '}
+                      {unitLabel}/cabang
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+        </div>
+      </div>
+    </AdminModal>
   )
 }
 
@@ -493,121 +389,87 @@ export function ActiveReportingPartnersModal({
   }, [partners])
 
   return (
-    <Dialog.Root open={open} onOpenChange={onOpenChange}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-ink-900/60 backdrop-blur-xs animate-in fade-in duration-200" />
-        <Dialog.Content className="fixed left-1/2 top-1/2 z-50 max-h-[92vh] w-[calc(100%-2rem)] max-w-3xl sm:max-w-4xl -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-line bg-surface shadow-xs shadow-2xl focus:outline-none animate-in fade-in zoom-in-95 duration-200">
-          <div className="sticky top-0 z-10 flex items-center justify-between border-b border-line bg-surface/95 px-6 py-4.5 backdrop-blur-md">
-            <div className="flex items-center gap-3.5 min-w-0">
-              <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-ink-50 text-ink-700 ring-1 ring-line">
-                <History className="size-5" aria-hidden="true" />
-              </span>
-              <div className="min-w-0">
-                <Dialog.Title className="truncate font-display text-lg font-bold text-ink-900 sm:text-xl">
-                  Analisis Mitra Paling Aktif Update Stok
-                </Dialog.Title>
-                <Dialog.Description className="mt-0.5 text-xs text-muted">
-                  Peringkat kepatuhan dan keaktifan mitra menginput laporan stok fisik harian dari data log sistem (7 hari terakhir).
-                </Dialog.Description>
-              </div>
-            </div>
-            <Dialog.Close asChild>
-              <button
-                type="button"
-                className="grid size-9 shrink-0 place-items-center rounded-lg text-muted transition hover:bg-ink-50 hover:text-ink-900 focus-visible:outline-2 focus-visible:outline-ink-700 cursor-pointer"
-                aria-label="Tutup dialog"
-              >
-                <X className="size-5" aria-hidden="true" />
-              </button>
-            </Dialog.Close>
+    <AdminModal
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Analisis mitra paling aktif update stok"
+      description="Peringkat kepatuhan dan keaktifan mitra menginput laporan stok fisik harian dari data log sistem (7 hari terakhir)."
+      maxWidthClass="sm:max-w-4xl"
+    >
+      <div className="space-y-6">
+        <ThreeDPieChart
+          slices={pieSlices}
+          title="Proporsi keaktifan update stok antar cabang"
+          subtitle="Visualisasi frekuensi entri laporan stok fisik harian per cabang mitra"
+          unitLabel="kali update"
+          legendTitle="Mitra teraktif"
+          donutOnly
+        />
+
+        <div className="overflow-hidden rounded-[12px] border border-[var(--border)] bg-[var(--surface)]">
+          <div className="border-b border-[var(--border)] bg-[var(--surface-muted)] px-4 py-3">
+            <h4 className="text-[13px] leading-[18px] font-semibold text-[var(--ink)]">
+              Peringkat kepatuhan laporan stok fisik mitra
+            </h4>
           </div>
-
-          <div className="space-y-6 p-6">
-            <div className="rounded-xl border border-line bg-paper/30 p-4">
-              <ThreeDPieChart
-                slices={pieSlices}
-                title="Proporsi Keaktifan Update Stok Antar Cabang"
-                subtitle="Visualisasi frekuensi entri laporan stok fisik harian per cabang mitra"
-                unitLabel="kali update"
-                legendTitle="Mitra Teraktif"
-                donutOnly
-              />
-            </div>
-
-            <div className="overflow-hidden rounded-xl border border-line">
-              <div className="border-b border-line bg-ink-50/80 px-4 py-3">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-muted">
-                  Peringkat Kepatuhan Laporan Stok Fisik Mitra
-                </h4>
-              </div>
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[580px] text-left text-sm">
-                  <thead className="border-b border-line bg-ink-50/40 text-xs font-semibold text-muted">
-                    <tr>
-                      <th className="px-4 py-3">Peringkat & Cabang Mitra</th>
-                      <th className="px-4 py-3 text-right">Total Log Update</th>
-                      <th className="px-4 py-3 text-center">Hari Aktif (7 Hari)</th>
-                      <th className="px-4 py-3 text-center">Status Disiplin SOP</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-line">
-                    {partners.map((item, idx) => (
-                      <tr key={item.partner_id || item.partner_name} className="hover:bg-ink-50/30">
-                        <td className="px-4 py-3.5">
-                          <div className="flex items-center gap-2.5">
-                            <span
-                              className={`flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
-                                idx === 0
-                                  ? 'bg-emerald-100 text-emerald-800'
-                                  : idx === 1
-                                    ? 'bg-slate-200 text-slate-800'
-                                    : 'bg-ink-100 text-ink-700'
-                              }`}
-                            >
-                              #{idx + 1}
-                            </span>
-                            <span className="font-semibold text-ink-900">{item.partner_name}</span>
-                          </div>
-                        </td>
-                        <td className="num px-4 py-3.5 text-right font-bold tabular-nums text-ink-900">
-                          {item.total_logs} log
-                        </td>
-                        <td className="px-4 py-3.5 text-center text-xs font-medium text-muted">
-                          {item.active_days} dari 7 hari
-                        </td>
-                        <td className="px-4 py-3.5 text-center">
-                          <span
-                            className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                              item.compliance_status === 'Sangat Disiplin'
-                                ? 'bg-ok-bg text-ok-fg ring-1 ring-ok/20'
-                                : item.compliance_status === 'Cukup Aktif'
-                                  ? 'bg-warn-bg text-warn-fg ring-1 ring-warn/20'
-                                  : 'bg-crit-bg text-crit-fg ring-1 ring-crit/20'
-                            }`}
-                          >
-                            {item.compliance_status}
-                          </span>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-
-            <div className="flex justify-end pt-2">
-              <Dialog.Close asChild>
-                <button
-                  type="button"
-                  className="min-h-10 rounded-md border border-line bg-surface px-5 text-xs font-semibold text-ink-900 hover:bg-ink-50 cursor-pointer shadow-2xs"
-                >
-                  Tutup
-                </button>
-              </Dialog.Close>
-            </div>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[580px] text-left text-[14px]">
+              <thead className="border-b border-[var(--border)] bg-[var(--surface-muted)]/60 text-[12px] leading-[16px] font-semibold text-[var(--ink-muted)]">
+                <tr>
+                  <th className="px-4 py-3">Peringkat &amp; cabang mitra</th>
+                  <th className="px-4 py-3 text-right">Total log update</th>
+                  <th className="px-4 py-3 text-center">Hari aktif (7 hari)</th>
+                  <th className="px-4 py-3 text-center">Status disiplin SOP</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--border)]">
+                {partners.map((item, idx) => (
+                  <tr
+                    key={item.partner_id || item.partner_name}
+                    className="transition-colors hover:bg-[var(--surface-muted)]/60"
+                  >
+                    <td className="px-4 py-3.5">
+                      <div className="flex items-center gap-2.5">
+                        <span
+                          className={`flex size-6 shrink-0 items-center justify-center rounded-full text-[12px] font-semibold tabular-nums ${
+                            idx === 0
+                              ? 'bg-[var(--brand-soft)] text-[var(--brand)]'
+                              : 'bg-[var(--surface-muted)] text-[var(--ink-muted)]'
+                          }`}
+                        >
+                          {idx + 1}
+                        </span>
+                        <span className="font-semibold text-[var(--ink)]">
+                          {item.partner_name}
+                        </span>
+                      </div>
+                    </td>
+                    <td className="px-4 py-3.5 text-right font-semibold tabular-nums text-[var(--ink)]">
+                      {item.total_logs} log
+                    </td>
+                    <td className="px-4 py-3.5 text-center text-[13px] text-[var(--ink-muted)] tabular-nums">
+                      {item.active_days} dari 7 hari
+                    </td>
+                    <td className="px-4 py-3.5 text-center">
+                      <StatusBadge
+                        tone={
+                          item.compliance_status === 'Sangat Disiplin'
+                            ? 'success'
+                            : item.compliance_status === 'Cukup Aktif'
+                              ? 'warning'
+                              : 'danger'
+                        }
+                      >
+                        {item.compliance_status}
+                      </StatusBadge>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+        </div>
+      </div>
+    </AdminModal>
   )
 }
