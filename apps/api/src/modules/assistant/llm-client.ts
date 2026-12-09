@@ -100,7 +100,7 @@ type CloudflareAiProviderConfig = {
 type LlmProviderConfig = TunnelProviderConfig | OpenRouterProviderConfig | CloudflareAiProviderConfig;
 
 export const AI_UNAVAILABLE_REPLY =
-  "Maaf, layanan AI sedang mengalami gangguan koneksi. Silakan tunggu hingga status model kembali aktif lalu kirim ulang pertanyaan Anda.";
+  "Maaf, layanan AI kami sedang mengalami gangguan sistem, coba lagi nanti";
 
 const DEFAULT_OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1";
 const DEFAULT_OPENROUTER_MODEL = "openrouter/free";

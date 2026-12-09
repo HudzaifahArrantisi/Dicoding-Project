@@ -169,6 +169,10 @@ Before starting, ask the user when antislop applies: during the work, or after i
 ### Catatan Perubahan Harian (Daily Changelog)
 
 #### 2026-12-09
+- **Fitur Kirim Ulang (Retry) & Edit Prompt pada Chat AI Mitra & Admin (`apps/web/src/components/inventory/mitra-chat-room.tsx`, `apps/web/src/components/inventory/admin-chat-room.tsx`)**:
+  - Pesan yang gagal terkirim (network/API error) tidak lagi dihapus dari riwayat; bubble ditandai **Gagal terkirim** dengan tombol langsung **Edit** dan **Kirim ulang** (1 klik tanpa mengetik ulang).
+  - Balasan AI berupa gangguan koneksi juga menampilkan tombol pintas **Kirim ulang** dan **Edit prompt** langsung di bubble asisten maupun bubble pengguna.
+  - Seluruh prompt pengguna yang sudah terkirim kini mendukung **Edit** (inline textarea + `Ctrl/Cmd+Enter` atau tombol **Kirim ulang**) maupun **Kirim ulang** langsung.
 - **Perbaikan Rentang Tanggal "7 Hari Terakhir" Chat AI Mitra ke 7 Hari Kalender WIB Inklusif Hari Ini (`apps/api/src/modules/orders/finance-week.ts`, `apps/api/src/modules/assistant/context.ts`, `apps/api/src/modules/assistant/rag-prompt.ts`, `rag-prompt.test.ts`)**:
   - Menambahkan `getWibRolling7DayWindow()` agar `sold_7d` dan `total_omzet_7d` dihitung tepat pada 7 hari kalender WIB terakhir termasuk hari ini (mis. pada `9 Desember 2026` ➔ `3 Desember 2026 – 9 Desember 2026`, bukan timestamp bergeser `now() - 7 days`).
   - Menyertakan `today_wib`, `last_7d_start_date`, `last_7d_end_date`, dan `last_7d_label` ke `FAKTA_JSON.totals` serta aturan prompt tegas agar LLM selalu memakai rentang tanggal tersebut (termasuk pada `period` PDF) dan tidak lagi keliru mengutip periode snapshot lama `daisuki.pkl` (`2026-11-30 s/d 2026-12-06`).

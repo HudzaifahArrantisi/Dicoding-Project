@@ -8,9 +8,11 @@ import {
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
+  Pencil,
   PlayCircle,
   Plus,
   RefreshCw,
+  RotateCcw,
   Search,
   Trash2,
   X,
@@ -49,7 +51,23 @@ import { AssistantMessageText } from '@/components/inventory/mitra-ai-assistant'
 import { ChatToolChart, type QuickNavAction, type RestockDraftData } from '@/components/inventory/chat-tools'
 import { MitraButton } from '@/components/mitra/ui'
 
-type Message = { id: string; author: 'mitra' | 'assistant'; text: string; time?: string; tour?: MitraTour; tourLabel?: string; visualization?: MitraStockVisualization | null }
+type Message = {
+  id: string
+  author: 'mitra' | 'assistant'
+  text: string
+  time?: string
+  tour?: MitraTour
+  tourLabel?: string
+  visualization?: MitraStockVisualization | null
+  failed?: boolean
+  errorText?: string
+}
+
+function isAssistantErrorReply(text: string): boolean {
+  return /maaf,\s*(?:layanan\s+ai\s+sedang\s+mengalami\s+gangguan|saya\s+belum\s+dapat\s+menjawab|terjadi\s+gangguan)/i.test(
+    text,
+  )
+}
 
 function getTimeGreeting(): string {
   const hour = new Date().getHours()
@@ -123,6 +141,8 @@ export function MitraChatRoom({
   const [messages, setMessages] = useState<Message[]>([])
   const [summary, setSummary] = useState<string | null>(null)
   const [draft, setDraft] = useState('')
+  const [editingMessageId, setEditingMessageId] = useState<string | null>(null)
+  const [editingText, setEditingText] = useState('')
   useEffect(() => {
     if (!suggestedDraft) return
     setDraft(suggestedDraft)
@@ -454,10 +474,30 @@ export function MitraChatRoom({
         setQuota(event.error.quota)
       }
       if (activeSessionIdRef.current === event.sessionId) {
-        setMessages((current) => current.filter((item) => item.id !== event.userMessage.id))
-        setError(
-          event.error instanceof Error ? event.error.message : 'Pesan belum terkirim. Coba lagi.',
-        )
+        const reason =
+          event.error instanceof Error ? event.error.message : 'Pesan belum terkirim. Coba lagi.'
+        setMessages((current) => {
+          const exists = current.some((item) => item.id === event.userMessage.id)
+          if (exists) {
+            return current.map((item) =>
+              item.id === event.userMessage.id
+                ? { ...item, failed: true, errorText: reason }
+                : item,
+            )
+          }
+          return [
+            ...current,
+            {
+              id: event.userMessage.id,
+              author: 'mitra' as const,
+              text: event.userMessage.text,
+              time: event.userMessage.time,
+              failed: true,
+              errorText: reason,
+            },
+          ]
+        })
+        setError(reason)
         textareaRef.current?.focus()
       }
     })
@@ -488,7 +528,7 @@ export function MitraChatRoom({
     feedRef.current?.scrollTo({ top: feedRef.current.scrollHeight, behavior: 'smooth' })
   }, [busy, ending, displayMessages.length])
 
-  async function send(textToSend?: string) {
+  async function send(textToSend?: string, replaceFailedId?: string) {
     const message = (textToSend ?? draft).trim()
     if (!message || busy || closed || togglingSessionId || quotaExhausted) return
     const requestSessionId = sessionId ?? crypto.randomUUID()
@@ -497,14 +537,16 @@ export function MitraChatRoom({
       activeSessionIdRef.current = requestSessionId
       onSessionStarted?.(requestSessionId)
     }
-    setDraft('')
+    if (textToSend === undefined) {
+      setDraft('')
+    }
     setError('')
 
     const optimisticId = crypto.randomUUID()
     const nowTime = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
 
     setMessages((current) => [
-      ...current,
+      ...(replaceFailedId ? current.filter((item) => item.id !== replaceFailedId) : current),
       { id: optimisticId, author: 'mitra', text: message, time: nowTime },
     ])
 
@@ -516,6 +558,25 @@ export function MitraChatRoom({
     }).catch(() => {
       // Error ditangani terpusat di subscribeInflightEvents agar tetap aman saat komponen unmount
     })
+  }
+
+  function startEditMessage(item: Message) {
+    if (busy || closed) return
+    setEditingMessageId(item.id)
+    setEditingText(item.text)
+  }
+
+  function cancelEditMessage() {
+    setEditingMessageId(null)
+    setEditingText('')
+  }
+
+  function submitEditedMessage(item: Message) {
+    const trimmed = editingText.trim()
+    if (!trimmed || busy || closed || togglingSessionId || quotaExhausted) return
+    setEditingMessageId(null)
+    setEditingText('')
+    void send(trimmed, item.failed ? item.id : undefined)
   }
 
   async function closeSession() {
@@ -1001,12 +1062,23 @@ export function MitraChatRoom({
             ) : null}
 
             {/* Bubble Percakapan */}
-            {displayMessages.map((item) => {
+            {displayMessages.map((item, idx) => {
               const isUser = item.author === 'mitra'
+              const nextMsg =
+                idx + 1 < displayMessages.length ? displayMessages[idx + 1] : undefined
+              const prevMsg = idx > 0 ? displayMessages[idx - 1] : undefined
+              const hasFailedReply =
+                isUser &&
+                (Boolean(item.failed) ||
+                  (nextMsg?.author === 'assistant' && isAssistantErrorReply(nextMsg.text)))
+              const isAssistantErr = !isUser && isAssistantErrorReply(item.text)
+              const isEditing = isUser && editingMessageId === item.id
+              const canRetryOrEdit = !closed && !busy && !togglingSessionId && !quotaExhausted
+
               return (
                 <div
                   key={item.id}
-                  className={`flex w-full min-w-0 max-w-3xl gap-2.5 ${
+                  className={`group flex w-full min-w-0 max-w-3xl gap-2.5 ${
                     isUser ? 'ml-auto justify-end' : 'mr-auto justify-start'
                   }`}
                 >
@@ -1017,59 +1089,168 @@ export function MitraChatRoom({
                   ) : null}
 
                   <div
-                    className={`relative min-w-0 max-w-[calc(100%-2.75rem)] break-words px-4 py-3 text-sm leading-relaxed transition-all sm:max-w-[86%] ${!isUser && item.visualization ? 'w-full' : ''} ${
+                    className={`flex min-w-0 flex-col ${
                       isUser
-                        ? 'rounded-[20px] rounded-br-[6px] bg-[var(--mitra-ink)] text-white'
-                        : 'rounded-[20px] rounded-bl-[6px] border border-[var(--mitra-line)] bg-[var(--mitra-surface)] text-[var(--mitra-ink)]'
-                    }`}
+                        ? 'max-w-[calc(100%-2.75rem)] items-end sm:max-w-[86%]'
+                        : `max-w-[calc(100%-2.75rem)] items-start sm:max-w-[86%] ${item.visualization ? 'w-full' : ''}`
+                    } ${isEditing ? 'w-full' : ''}`}
                   >
-                    {isUser ? (
-                      <p className="whitespace-pre-wrap break-words">{item.text}</p>
-                    ) : (
-                      <>
-                        <AssistantMessageText
-                          text={item.text}
-                          onQuickNav={onQuickNav}
-                          onApplyRestockDraft={onApplyRestockDraft}
+                    {isEditing ? (
+                      <div className="w-full rounded-[20px] border border-[var(--mitra-ink)] bg-[var(--mitra-surface)] p-3 shadow-sm">
+                        <label htmlFor={`edit-mitra-msg-${item.id}`} className="sr-only">
+                          Edit prompt
+                        </label>
+                        <textarea
+                          id={`edit-mitra-msg-${item.id}`}
+                          rows={3}
+                          value={editingText}
+                          onChange={(e) => setEditingText(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Escape') {
+                              e.preventDefault()
+                              cancelEditMessage()
+                            } else if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+                              e.preventDefault()
+                              submitEditedMessage(item)
+                            }
+                          }}
+                          autoFocus
+                          className="w-full resize-y rounded-xl border border-[var(--mitra-line)] bg-[var(--mitra-bg-app)] px-3 py-2 text-sm leading-relaxed text-[var(--mitra-ink)] focus:border-[var(--mitra-ink)] focus:outline-none"
                         />
-                        {item.visualization ? (
-                          <ChatToolChart
-                            data={{
-                              type: 'bar',
-                              title: item.visualization.title,
-                              unit_label: item.visualization.unit,
-                              data: item.visualization.items.map((entry) => ({
-                                label: entry.label,
-                                value: entry.value,
-                              })),
-                            }}
-                          />
-                        ) : null}
-                        {item.tour ? (
-                          <MitraButton
+                        <div className="mt-2.5 flex items-center justify-end gap-2">
+                          <button
                             type="button"
-                            variant="primary"
-                            size="sm"
-                            onClick={() => onStartTour(item.tour!)}
-                            className="mt-3"
+                            onClick={cancelEditMessage}
+                            className="inline-flex min-h-9 items-center rounded-full border border-[var(--mitra-line)] bg-[var(--mitra-surface)] px-3.5 text-xs font-semibold text-[var(--mitra-ink-muted)] hover:text-[var(--mitra-ink)] cursor-pointer"
                           >
-                            <PlayCircle className="size-4" aria-hidden="true" />
-                            <span>
-                              {item.tourLabel ??
-                                `Mulai panduan ${TOUR_OPTIONS.find((option) => option.id === item.tour)?.label.toLowerCase() ?? 'fitur'}`}
-                            </span>
-                          </MitraButton>
-                        ) : null}
-                      </>
-                    )}
-
-                    {item.time ? (
+                            Batal
+                          </button>
+                          <button
+                            type="button"
+                            disabled={!editingText.trim() || !canRetryOrEdit}
+                            onClick={() => submitEditedMessage(item)}
+                            className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-[var(--mitra-ink)] px-3.5 text-xs font-semibold text-white hover:bg-[var(--mitra-ink)]/90 disabled:opacity-50 cursor-pointer"
+                          >
+                            <RotateCcw className="size-3.5" aria-hidden="true" />
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
                       <div
-                        className={`mt-1.5 text-right text-[11px] tabular-nums ${
-                          isUser ? 'text-white/75' : 'text-[var(--mitra-ink-muted)]'
+                        className={`relative min-w-0 w-full break-words px-4 py-3 text-sm leading-relaxed transition-all ${
+                          isUser
+                            ? item.failed
+                              ? 'rounded-[20px] rounded-br-[6px] border border-[var(--mitra-status-crit-fg)]/40 bg-[var(--mitra-ink)]/90 text-white'
+                              : 'rounded-[20px] rounded-br-[6px] bg-[var(--mitra-ink)] text-white'
+                            : 'rounded-[20px] rounded-bl-[6px] border border-[var(--mitra-line)] bg-[var(--mitra-surface)] text-[var(--mitra-ink)]'
                         }`}
                       >
-                        {item.time}
+                        {isUser ? (
+                          <p className="whitespace-pre-wrap break-words">{item.text}</p>
+                        ) : (
+                          <>
+                            <AssistantMessageText
+                              text={item.text}
+                              onQuickNav={onQuickNav}
+                              onApplyRestockDraft={onApplyRestockDraft}
+                            />
+                            {item.visualization ? (
+                              <ChatToolChart
+                                data={{
+                                  type: 'bar',
+                                  title: item.visualization.title,
+                                  unit_label: item.visualization.unit,
+                                  data: item.visualization.items.map((entry) => ({
+                                    label: entry.label,
+                                    value: entry.value,
+                                  })),
+                                }}
+                              />
+                            ) : null}
+                            {item.tour ? (
+                              <MitraButton
+                                type="button"
+                                variant="primary"
+                                size="sm"
+                                onClick={() => onStartTour(item.tour!)}
+                                className="mt-3"
+                              >
+                                <PlayCircle className="size-4" aria-hidden="true" />
+                                <span>
+                                  {item.tourLabel ??
+                                    `Mulai panduan ${TOUR_OPTIONS.find((option) => option.id === item.tour)?.label.toLowerCase() ?? 'fitur'}`}
+                                </span>
+                              </MitraButton>
+                            ) : null}
+                            {isAssistantErr && prevMsg?.author === 'mitra' && canRetryOrEdit ? (
+                              <div className="mt-2.5 flex flex-wrap items-center gap-2 border-t border-[var(--mitra-line)] pt-2.5">
+                                <button
+                                  type="button"
+                                  onClick={() => void send(prevMsg.text)}
+                                  className="inline-flex min-h-8 items-center gap-1.5 rounded-full bg-[var(--mitra-ink)] px-3 text-xs font-semibold text-white hover:bg-[var(--mitra-ink)]/90 cursor-pointer"
+                                >
+                                  <RotateCcw className="size-3.5" aria-hidden="true" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => startEditMessage(prevMsg)}
+                                  className="inline-flex min-h-8 items-center gap-1.5 rounded-full border border-[var(--mitra-line)] bg-[var(--mitra-surface)] px-3 text-xs font-semibold text-[var(--mitra-ink)] hover:bg-[var(--mitra-surface-2)] cursor-pointer"
+                                >
+                                  <Pencil className="size-3.5" aria-hidden="true" />
+                                </button>
+                              </div>
+                            ) : null}
+                          </>
+                        )}
+
+                        {item.time ? (
+                          <div
+                            className={`mt-1.5 flex items-center justify-end gap-2 text-[11px] tabular-nums ${
+                              isUser ? 'text-white/75' : 'text-[var(--mitra-ink-muted)]'
+                            }`}
+                          >
+                            {item.failed ? (
+                              <span className="rounded-full bg-[var(--mitra-status-crit-bg)] px-2 py-0.5 text-[10px] font-semibold text-[var(--mitra-status-crit-fg)]">
+                                Gagal terkirim
+                              </span>
+                            ) : null}
+                            <span>{item.time}</span>
+                          </div>
+                        ) : null}
+                      </div>
+                    )}
+
+                    {isUser && !isEditing && canRetryOrEdit ? (
+                      <div
+                        className={`mt-1.5 flex flex-wrap items-center justify-end gap-1.5 transition-opacity ${
+                          hasFailedReply
+                            ? 'opacity-100'
+                            : 'opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100'
+                        }`}
+                      >
+                        {item.failed && item.errorText ? (
+                          <span className="mr-1 text-[11px] font-medium text-[var(--mitra-status-crit-fg)]">
+                            {item.errorText}
+                          </span>
+                        ) : null}
+                        <button
+                          type="button"
+                          onClick={() => startEditMessage(item)}
+                          className="inline-flex min-h-7 items-center gap-1 rounded-full border border-[var(--mitra-line)] bg-[var(--mitra-surface)] px-2.5 text-[11px] font-medium text-[var(--mitra-ink-muted)] hover:border-[var(--mitra-ink)]/30 hover:text-[var(--mitra-ink)] cursor-pointer"
+                        >
+                          <Pencil className="size-3" aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void send(item.text, item.failed ? item.id : undefined)}
+                          className={`inline-flex min-h-7 items-center gap-1 rounded-full px-2.5 text-[11px] font-semibold cursor-pointer ${
+                            hasFailedReply
+                              ? 'bg-[var(--mitra-brand)] text-white hover:bg-[var(--mitra-brand-deep)]'
+                              : 'border border-[var(--mitra-line)] bg-[var(--mitra-surface)] text-[var(--mitra-ink-muted)] hover:border-[var(--mitra-ink)]/30 hover:text-[var(--mitra-ink)]'
+                          }`}
+                        >
+                          <RotateCcw className="size-3" aria-hidden="true" />
+                        </button>
                       </div>
                     ) : null}
                   </div>

@@ -7,8 +7,10 @@ import {
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
+  Pencil,
   Plus,
   RefreshCw,
+  RotateCcw,
   Search,
   Trash2,
   X,
@@ -44,7 +46,20 @@ import { ChatQuotaBar } from '@/components/inventory/chat-quota-bar'
 import { AssistantMessageText } from '@/components/inventory/mitra-ai-assistant'
 import type { QuickNavAction } from '@/components/inventory/chat-tools'
 
-type Message = { id: string; author: 'admin' | 'assistant'; text: string; time?: string }
+type Message = {
+  id: string
+  author: 'admin' | 'assistant'
+  text: string
+  time?: string
+  failed?: boolean
+  errorText?: string
+}
+
+function isAssistantErrorReply(text: string): boolean {
+  return /maaf,\s*(?:layanan\s+ai\s+sedang\s+mengalami\s+gangguan|saya\s+belum\s+dapat\s+menjawab|terjadi\s+gangguan)/i.test(
+    text,
+  )
+}
 
 function getTimeGreeting(): string {
   const hour = new Date().getHours()
@@ -94,6 +109,8 @@ export function AdminChatRoom({
   const [messages, setMessages] = useState<Message[]>([])
   const [summary, setSummary] = useState<string | null>(null)
   const [draft, setDraft] = useState('')
+  const [editingMessageId, setEditingMessageId] = useState<string | null>(null)
+  const [editingText, setEditingText] = useState('')
   const [inflight, setInflight] = useState<InflightChatEntry | null>(() => getInflightChat('admin', sessionId))
   const [ending, setEnding] = useState(false)
   const [loading, setLoading] = useState(true)
@@ -400,10 +417,30 @@ export function AdminChatRoom({
         setQuota(event.error.quota)
       }
       if (activeSessionIdRef.current === event.sessionId) {
-        setMessages((current) => current.filter((item) => item.id !== event.userMessage.id))
-        setError(
-          event.error instanceof Error ? event.error.message : 'Pesan belum terkirim. Coba lagi.',
-        )
+        const reason =
+          event.error instanceof Error ? event.error.message : 'Pesan belum terkirim. Coba lagi.'
+        setMessages((current) => {
+          const exists = current.some((item) => item.id === event.userMessage.id)
+          if (exists) {
+            return current.map((item) =>
+              item.id === event.userMessage.id
+                ? { ...item, failed: true, errorText: reason }
+                : item,
+            )
+          }
+          return [
+            ...current,
+            {
+              id: event.userMessage.id,
+              author: 'admin' as const,
+              text: event.userMessage.text,
+              time: event.userMessage.time,
+              failed: true,
+              errorText: reason,
+            },
+          ]
+        })
+        setError(reason)
         textareaRef.current?.focus()
       }
     })
@@ -434,7 +471,7 @@ export function AdminChatRoom({
     feedRef.current?.scrollTo({ top: feedRef.current.scrollHeight, behavior: 'smooth' })
   }, [busy, ending, displayMessages.length])
 
-  async function send(textToSend?: string) {
+  async function send(textToSend?: string, replaceFailedId?: string) {
     const message = (textToSend ?? draft).trim()
     if (!message || busy || closed || togglingSessionId || quotaExhausted) return
     const requestSessionId = sessionId ?? crypto.randomUUID()
@@ -443,14 +480,16 @@ export function AdminChatRoom({
       activeSessionIdRef.current = requestSessionId
       onSessionStarted?.(requestSessionId)
     }
-    setDraft('')
+    if (textToSend === undefined) {
+      setDraft('')
+    }
     setError('')
 
     const optimisticId = crypto.randomUUID()
     const nowTime = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
 
     setMessages((current) => [
-      ...current,
+      ...(replaceFailedId ? current.filter((item) => item.id !== replaceFailedId) : current),
       { id: optimisticId, author: 'admin', text: message, time: nowTime },
     ])
 
@@ -462,6 +501,25 @@ export function AdminChatRoom({
     }).catch(() => {
       // Error ditangani terpusat di subscribeInflightEvents agar tetap aman saat komponen unmount
     })
+  }
+
+  function startEditMessage(item: Message) {
+    if (busy || closed) return
+    setEditingMessageId(item.id)
+    setEditingText(item.text)
+  }
+
+  function cancelEditMessage() {
+    setEditingMessageId(null)
+    setEditingText('')
+  }
+
+  function submitEditedMessage(item: Message) {
+    const trimmed = editingText.trim()
+    if (!trimmed || busy || closed || togglingSessionId || quotaExhausted) return
+    setEditingMessageId(null)
+    setEditingText('')
+    void send(trimmed, item.failed ? item.id : undefined)
   }
 
   async function closeSession() {
@@ -902,12 +960,23 @@ export function AdminChatRoom({
             ) : null}
 
             {/* Bubble Percakapan */}
-            {displayMessages.map((item) => {
+            {displayMessages.map((item, idx) => {
               const isUser = item.author === 'admin'
+              const nextMsg =
+                idx + 1 < displayMessages.length ? displayMessages[idx + 1] : undefined
+              const prevMsg = idx > 0 ? displayMessages[idx - 1] : undefined
+              const hasFailedReply =
+                isUser &&
+                (Boolean(item.failed) ||
+                  (nextMsg?.author === 'assistant' && isAssistantErrorReply(nextMsg.text)))
+              const isAssistantErr = !isUser && isAssistantErrorReply(item.text)
+              const isEditing = isUser && editingMessageId === item.id
+              const canRetryOrEdit = !closed && !busy && !togglingSessionId && !quotaExhausted
+
               return (
                 <div
                   key={item.id}
-                  className={`flex w-full min-w-0 gap-2.5 ${
+                  className={`group flex w-full min-w-0 gap-2.5 ${
                     isUser ? 'justify-end' : 'justify-start'
                   }`}
                 >
@@ -918,25 +987,141 @@ export function AdminChatRoom({
                   ) : null}
 
                   <div
-                    className={`relative min-w-0 max-w-[85%] break-words rounded-[var(--r-card)] px-4 py-3 text-sm leading-6 ${
-                      isUser
-                        ? 'bg-[var(--ink)] text-white'
-                        : 'border border-[var(--border)] bg-[var(--surface)] text-[var(--ink)] shadow-[var(--shadow-card)]'
-                    }`}
+                    className={`flex min-w-0 flex-col ${
+                      isUser ? 'max-w-[85%] items-end' : 'max-w-[85%] items-start'
+                    } ${isEditing ? 'w-full' : ''}`}
                   >
-                    {isUser ? (
-                      <p className="whitespace-pre-wrap break-words">{item.text}</p>
+                    {isEditing ? (
+                      <div className="w-full rounded-[var(--r-card)] border border-[var(--brand)] bg-[var(--surface)] p-3 shadow-[var(--shadow-card)]">
+                        <label htmlFor={`edit-admin-msg-${item.id}`} className="sr-only">
+                          Edit prompt
+                        </label>
+                        <textarea
+                          id={`edit-admin-msg-${item.id}`}
+                          rows={3}
+                          value={editingText}
+                          onChange={(e) => setEditingText(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Escape') {
+                              e.preventDefault()
+                              cancelEditMessage()
+                            } else if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+                              e.preventDefault()
+                              submitEditedMessage(item)
+                            }
+                          }}
+                          autoFocus
+                          className="w-full resize-y rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm leading-6 text-[var(--ink)] focus:border-[var(--brand)] focus:outline-none"
+                        />
+                        <div className="mt-2.5 flex items-center justify-end gap-2">
+                          <AdminButton
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={cancelEditMessage}
+                          >
+                            Batal
+                          </AdminButton>
+                          <AdminButton
+                            type="button"
+                            variant="primary"
+                            size="sm"
+                            disabled={!editingText.trim() || !canRetryOrEdit}
+                            onClick={() => submitEditedMessage(item)}
+                          >
+                            <RotateCcw className="size-3.5" aria-hidden="true" />
+                            <span>Kirim ulang</span>
+                          </AdminButton>
+                        </div>
+                      </div>
                     ) : (
-                      <AssistantMessageText text={item.text} onQuickNav={onQuickNav} />
-                    )}
-
-                    {item.time ? (
                       <div
-                        className={`mt-1.5 text-right text-xs tabular-nums ${
-                          isUser ? 'text-white/75' : 'text-[var(--ink-muted)]'
+                        className={`relative min-w-0 w-full break-words rounded-[var(--r-card)] px-4 py-3 text-sm leading-6 ${
+                          isUser
+                            ? item.failed
+                              ? 'border border-[var(--danger)]/50 bg-[var(--ink)]/90 text-white'
+                              : 'bg-[var(--ink)] text-white'
+                            : 'border border-[var(--border)] bg-[var(--surface)] text-[var(--ink)] shadow-[var(--shadow-card)]'
                         }`}
                       >
-                        {item.time}
+                        {isUser ? (
+                          <p className="whitespace-pre-wrap break-words">{item.text}</p>
+                        ) : (
+                          <>
+                            <AssistantMessageText text={item.text} onQuickNav={onQuickNav} />
+                            {isAssistantErr && prevMsg?.author === 'admin' && canRetryOrEdit ? (
+                              <div className="mt-2.5 flex flex-wrap items-center gap-2 border-t border-[var(--border)] pt-2.5">
+                                <button
+                                  type="button"
+                                  onClick={() => void send(prevMsg.text)}
+                                  className="inline-flex min-h-8 items-center gap-1.5 rounded-full bg-[var(--ink)] px-3 text-xs font-semibold text-white hover:bg-[var(--ink)]/90 cursor-pointer"
+                                >
+                                  <RotateCcw className="size-3.5" aria-hidden="true" />
+                                  <span>Kirim ulang</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => startEditMessage(prevMsg)}
+                                  className="inline-flex min-h-8 items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--surface-muted)] cursor-pointer"
+                                >
+                                  <Pencil className="size-3.5" aria-hidden="true" />
+                                  <span>Edit prompt</span>
+                                </button>
+                              </div>
+                            ) : null}
+                          </>
+                        )}
+
+                        {item.time ? (
+                          <div
+                            className={`mt-1.5 flex items-center justify-end gap-2 text-xs tabular-nums ${
+                              isUser ? 'text-white/75' : 'text-[var(--ink-muted)]'
+                            }`}
+                          >
+                            {item.failed ? (
+                              <span className="rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-semibold text-[var(--danger)]">
+                                Gagal terkirim
+                              </span>
+                            ) : null}
+                            <span>{item.time}</span>
+                          </div>
+                        ) : null}
+                      </div>
+                    )}
+
+                    {isUser && !isEditing && canRetryOrEdit ? (
+                      <div
+                        className={`mt-1.5 flex flex-wrap items-center justify-end gap-1.5 transition-opacity ${
+                          hasFailedReply
+                            ? 'opacity-100'
+                            : 'opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100'
+                        }`}
+                      >
+                        {item.failed && item.errorText ? (
+                          <span className="mr-1 text-[11px] font-medium text-[var(--danger)]">
+                            {item.errorText}
+                          </span>
+                        ) : null}
+                        <button
+                          type="button"
+                          onClick={() => startEditMessage(item)}
+                          className="inline-flex min-h-7 items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--surface)] px-2.5 text-[11px] font-medium text-[var(--ink-muted)] hover:border-[var(--ink)]/30 hover:text-[var(--ink)] cursor-pointer"
+                        >
+                          <Pencil className="size-3" aria-hidden="true" />
+                          <span>Edit</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void send(item.text, item.failed ? item.id : undefined)}
+                          className={`inline-flex min-h-7 items-center gap-1 rounded-full px-2.5 text-[11px] font-semibold cursor-pointer ${
+                            hasFailedReply
+                              ? 'bg-[var(--brand)] text-white hover:opacity-90'
+                              : 'border border-[var(--border)] bg-[var(--surface)] text-[var(--ink-muted)] hover:border-[var(--ink)]/30 hover:text-[var(--ink)]'
+                          }`}
+                        >
+                          <RotateCcw className="size-3" aria-hidden="true" />
+                          <span>Kirim ulang</span>
+                        </button>
                       </div>
                     ) : null}
                   </div>

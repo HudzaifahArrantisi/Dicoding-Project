@@ -292,7 +292,10 @@ export function isGroundedLlmReply(reply: string, context: MitraContext, model: 
     return Boolean(reply.trim() && reply.length <= 6000 && !leaksAssistantInternals(reply));
   }
   if (!reply.trim() || reply.length > 12000 || /https?:\/\/|<\/?[a-z][^>]*>/i.test(reply) || leaksAssistantInternals(reply)) return false;
-  const nonToolCode = reply.replace(/```(?:tool:(?:chart|pdf_export|diagram|action)|chart:\w+|diagram)[\s\S]*?```/g, "");
+  const nonToolCode = reply.replace(
+    /```(?:tool:(?:chart|pdf_export|csv_export|quick_nav|restock_draft|stock_report_draft|kpi_cards|order_card|diagram|action)|chart:\w+|diagram)[\s\S]*?```/g,
+    "",
+  );
   if (/```/i.test(nonToolCode)) return false;
   const knownOrders = new Set(context.orders.map((order) => order.order_no.toUpperCase()));
   const mentionedOrders = reply.match(/\bPO-[A-Z0-9-]+\b/gi) ?? [];
@@ -300,7 +303,11 @@ export function isGroundedLlmReply(reply: string, context: MitraContext, model: 
   if (/(?:kapasitas|plafon|batas maksimum).{0,35}\d+|\d+.{0,35}(?:kapasitas|plafon|batas maksimum)/i.test(reply)) return false;
   if (/\b(?:sudah|telah)\s+(?:mengubah|menambah|membuat|mengajukan|menyetujui|membatalkan|mengirim)\b/i.test(reply)) return false;
   const withoutOrders = nonToolCode.replace(/\bPO-[A-Z0-9-]+\b/gi, "");
-  const allowedNumbers = numericValues(buildMitraRagFacts(context, model));
+  const ragFacts = buildMitraRagFacts(context, model);
+  const allowedNumbers = numericValues(ragFacts);
+  documentNumbers(ragFacts.operational_facts.totals, allowedNumbers);
+  documentNumbers(ragFacts.operational_facts.daily_sales_30d, allowedNumbers);
+  documentNumbers(ragFacts.operational_facts.recent_stock_logs, allowedNumbers);
   documentNumbers(model.analysis_documents ?? [], allowedNumbers);
   if (knowledge) documentNumbers({ company: knowledge.company, sop: knowledge.sop, documents: knowledge.documents }, allowedNumbers);
   if (conversation) documentNumbers(conversation, allowedNumbers);
@@ -312,7 +319,10 @@ export function isGroundedLlmReply(reply: string, context: MitraContext, model: 
   const quantity = (value: string) => Number(value.replace(/\.(?=\d{3}(?:\D|$))/g, "").replace(",", "."));
   const genericBranch = /(?:sisa(?:\s+stok)?|stok\s+(?:toko|cabang|fisik|saya))\D{0,35}?(\d[\d.,]*)\s*pcs/gi;
   if ([...withoutOrders.matchAll(genericBranch)].some((match) => !context.stocks.some((stock) => stock.current_qty === quantity(match[1])))) return false;
-  const asksOwnStock = /\b(?:gudang|stok|stock|toko|cabang)\s+(?:saya|kami|ku)\b/i.test(question) && !/\b(?:gudang|stok)\s+pusat\b/i.test(question);
+  const asksOwnStock =
+    /\b(?:gudang|stok|stock)\s+(?:saya|kami|ku)\b/i.test(question) &&
+    !/\b(?:gudang|stok)\s+pusat\b/i.test(question) &&
+    !/\b(?:omset|omzet|penjualan|terjual|rekap|rangkuman|konsumsi)\b/i.test(question);
   for (const sentence of reply.split(/(?:[.!?](?=\s|$)|\n)+/)) {
     for (const order of context.orders) {
       if (!sentence.toUpperCase().includes(order.order_no.toUpperCase())) continue;

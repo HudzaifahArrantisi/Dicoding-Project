@@ -143,5 +143,30 @@ test("rentang 7 hari terakhir WIB memakai 7 hari kalender inklusif hari ini (mis
   const prompt = buildMitraRagPrompt(withWindow, model);
   expect(prompt).toContain("3 Desember 2026 – 9 Desember 2026");
   expect(prompt).toContain("JANGAN PERNAH menyebut periode snapshot historical_analysis_sources");
+
+  const salesReply = [
+    "Rangkuman penjualan 7 hari terakhir (3 Desember 2026 pukul 00:00 WIB s/d 9 Desember 2026 pukul 23:59 WIB):",
+    "",
+    "| Produk | Terjual 7 Hari | Estimasi Omset |",
+    "| --- | --- | --- |",
+    "| Basreng Daun Jeruk | 35 pcs | Rp 875.000 |",
+    "",
+    "```tool:kpi_cards",
+    '{"title":"Ringkasan 7 Hari","items":[{"label":"Terjual","value":"35 pcs"}]}',
+    "```",
+    "```tool:pdf_export",
+    '{"title":"Rangkuman Penjualan","file_name":"rekap.pdf","doc_type":"sales_summary","period":"3 Desember 2026 – 9 Desember 2026","partner_name":"Toko A","city":"Bandung","summary_metrics":{"total_units_sold":35,"total_revenue":875000,"formatted_revenue":"Rp 875.000","top_product":"Basreng Daun Jeruk"},"items":[],"recommendation":"Pantau stok."}',
+    "```",
+  ].join("\n");
+  expect(
+    isGroundedLlmReply(
+      salesReply,
+      withWindow,
+      model,
+      undefined,
+      undefined,
+      "Tolong buatkan rangkuman penjualan dan estimasi omset toko saya untuk 7 hari terakhir lengkap dengan laporan PDF.",
+    ),
+  ).toBe(true);
 });
 
