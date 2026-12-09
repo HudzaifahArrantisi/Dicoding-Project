@@ -3650,13 +3650,14 @@ function MitraLogsPanel({ query, partnerName }: MitraLogsPanelProps) {
         />
       ) : null}
 
-      {/* 3 StatCard (Stok keluar netral, Stok masuk success, Laporan terakhir) */}
+      {/* 3 StatCard (Stok terjual merah pastel, Stok masuk success, Laporan terakhir) */}
       <div className="grid grid-cols-1 gap-3 md:grid-cols-3 sm:gap-4">
         <StatCard
-          label="Stok keluar"
+          label="Stok terjual"
           value={query.isLoading ? '…' : `${totalConsumed.toLocaleString('id-ID')} pcs`}
           helper={summaryScopeLabel}
           icon={<ArrowUp className="size-4" />}
+          tone="danger"
         />
         <StatCard
           label="Stok masuk"
