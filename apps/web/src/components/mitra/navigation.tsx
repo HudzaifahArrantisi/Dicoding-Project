@@ -12,8 +12,10 @@ import {
 import { cn } from '@/lib/utils'
 import type { MitraTab } from '@/components/inventory/mitra-product-tour'
 
+export type MitraPortalTab = MitraTab | 'chat'
+
 interface MitraNavItem {
-  id: MitraTab
+  id: MitraPortalTab
   label: string
   shortLabel: string
   Icon: LucideIcon
@@ -49,7 +51,7 @@ export function MitraMobileTopbar({
 }: {
   partnerName: string
   photoUrl?: string | null
-  activeTab: MitraTab
+  activeTab: MitraPortalTab
   onSelectProfile: () => void
   onLogout: () => void
 }) {
@@ -169,8 +171,8 @@ export function MitraMobileBottomNav({
   onSelectTab,
   trackingNotificationCount = 0,
 }: {
-  activeTab: MitraTab
-  onSelectTab: (tab: MitraTab) => void
+  activeTab: MitraPortalTab
+  onSelectTab: (tab: MitraPortalTab) => void
   trackingNotificationCount?: number
 }) {
   return (
@@ -233,8 +235,8 @@ export function MitraDesktopPillNav({
   onLogout,
   trackingNotificationCount = 0,
 }: {
-  activeTab: MitraTab
-  onSelectTab: (tab: MitraTab) => void
+  activeTab: MitraPortalTab
+  onSelectTab: (tab: MitraPortalTab) => void
   onLogout: () => void
   trackingNotificationCount?: number
 }) {

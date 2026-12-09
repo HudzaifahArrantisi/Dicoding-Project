@@ -10,16 +10,22 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Clock,
   Download,
+  History,
   ImagePlus,
   Loader2,
   LogOut,
+  MessageSquare,
   Minus,
+  PackagePlus,
   Plus,
   Save,
   Search,
   Store,
+  TrendingUp,
   Truck,
+  Wallet,
   X,
 } from 'lucide-react'
 import { ORDER_STATUS_LABEL, getStockStatus, type OrderStatus } from '@daisuki/shared'
@@ -575,7 +581,7 @@ function MitraPortal() {
       {activeTab !== 'chat' ? (
         <MitraMobileTopbar
           partnerName={user.partner_name ?? 'Portal Mitra'}
-          photoUrl={user.partner_photo_url ? resolveImageUrl(user.partner_photo_url) : null}
+          photoUrl={user.partner_photo ? resolveImageUrl(user.partner_photo) : null}
           activeTab={activeTab}
           onSelectProfile={() => openTab('profile')}
           onLogout={handleLogout}
@@ -644,7 +650,7 @@ function MitraPortal() {
         ) : (
           <PageShell variant="mitra">
         <div>
-        {activeTab !== 'chat' && pendingRecalls.length > 0 ? (
+        {pendingRecalls.length > 0 ? (
           <section
             role="alert"
             aria-labelledby="mitra-recall-alert-title"
@@ -798,7 +804,7 @@ function MitraPortal() {
               : 'Stok penarikan sudah diterima di gudang'
             : 'Detail penarikan stok'
         }
-        subtitle={
+        headerExtra={
           recallModalData ? (
             <StatusBadge
               tone={recallModalData.status === 'pending' ? 'warning' : 'success'}
@@ -1830,58 +1836,6 @@ function DeliveryTourSimulation({ step, onClose, onOpenScanner }: { step: number
   )
 }
 
-function orderStatusToMitraTone(status: OrderStatus): MitraStatusTone {
-  switch (status) {
-    case 'selesai':
-      return 'aman'
-    case 'ditunda':
-    case 'diproses':
-      return 'menipis'
-    case 'disetujui':
-      return 'info'
-    case 'dipacking':
-      return 'packing'
-    case 'dalam_pengiriman':
-      return 'pengiriman'
-    case 'ditolak':
-    case 'dibatalkan':
-      return 'habis'
-    default:
-      return 'neutral'
-  }
-}
-
-function mitraOrderFilterChipClass(
-  _status: MitraOrderStatusFilter,
-  isSelected: boolean,
-  count: number,
-): string {
-  const base =
-    'min-h-11 shrink-0 cursor-pointer whitespace-nowrap rounded-[var(--mitra-radius-pill)] border px-3.5 text-xs font-semibold transition-colors duration-200 mitra-press focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--mitra-brand)]'
-  if (isSelected) {
-    return `${base} border-[var(--mitra-ink)] bg-[var(--mitra-ink)] text-white`
-  }
-  return `${base} border-[var(--mitra-line)] bg-[var(--mitra-surface)] ${
-    count > 0 ? 'text-[var(--mitra-ink)]' : 'text-[var(--mitra-ink-muted)]'
-  } hover:border-[var(--mitra-ink)]/25 hover:bg-[var(--mitra-surface-2)]`
-}
-
-function orderProgressPercent(status: OrderStatus): number | null {
-  switch (status) {
-    case 'ditunda':
-    case 'diproses':
-      return 25
-    case 'disetujui':
-      return 50
-    case 'dipacking':
-      return 70
-    case 'dalam_pengiriman':
-      return 88
-    default:
-      return null
-  }
-}
-
 function OrderHistory({
   query,
   availableProducts = [],
@@ -2647,7 +2601,7 @@ function EditOrderModal({
         if (!open) onClose()
       }}
       title={`Edit pengajuan ${order.order_no}`}
-      subtitle="Atur jumlah barang sebelum admin menyetujui pesanan."
+      description="Atur jumlah barang sebelum admin menyetujui pesanan."
       maxWidthClass="sm:max-w-lg"
       footer={
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
@@ -2958,11 +2912,10 @@ function ProfilePanel({
 
   return (
     <section
-      aria-labelledby="profile-heading"
+      aria-label="Profil mitra"
       className="space-y-6 lg:space-y-8 pb-20 lg:pb-0"
     >
       <PageHeader
-        id="profile-heading"
         title="Profil"
         description="Perbarui data cabang yang digunakan untuk pengiriman barang."
       />
@@ -3171,12 +3124,12 @@ function ProfilePanel({
         {/* Mobile sticky save */}
         <div className="lg:hidden">
           <StickyActionBar
-            summary={
+            left={
               <p className="text-[13px] leading-[18px] text-[var(--ink-muted)]">
                 Pastikan data cabang sudah benar
               </p>
             }
-            action={
+            right={
               <AdminButton
                 type="submit"
                 variant="primary"

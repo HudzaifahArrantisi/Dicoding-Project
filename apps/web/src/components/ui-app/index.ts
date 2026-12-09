@@ -19,11 +19,9 @@ export {
   type AdminButtonProps,
   type AdminButtonVariant,
   type AdminButtonSize,
-  type StatusBadgeTone,
   type StatCardProps,
   type TabPillItem,
   type ListRowProps,
-  type NumberStepperProps,
 } from './primitives'
 
 export {
