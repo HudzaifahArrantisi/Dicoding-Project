@@ -54,9 +54,6 @@ import {
   type StockLogBatch,
 } from '@/components/inventory/batch-detail-modal'
 import {
-  StaleBadge,
-} from '@/components/inventory/status-badge'
-import {
   getStocks,
   getStockRecalls,
   getOrders,
@@ -145,12 +142,6 @@ function useCountUp(target: number, durationMs = 450): number {
   }, [target, durationMs])
 
   return displayValue
-}
-
-function stockStatusToMitraTone(status: 'aman' | 'waspada' | 'kritis'): MitraStatusTone {
-  if (status === 'kritis') return 'habis'
-  if (status === 'waspada') return 'menipis'
-  return 'aman'
 }
 
 function stockStatusLabel(status: 'aman' | 'waspada' | 'kritis'): string {
@@ -1599,19 +1590,23 @@ function StocksPanel({
                     }`}
                   >
                     <div>
-                      {/* Status Chip di atas kanan */}
+                      {/* Indikator titik warna status stok */}
                       <div
                         data-tour="stock-status-badge"
-                        className="flex items-center justify-between gap-2"
+                        className="flex items-center justify-start"
                       >
-                        <MitraStatusChip
-                          tone={stockStatusToMitraTone(status)}
-                          showDot
-                          className="bg-[var(--mitra-surface)]/90 shadow-2xs"
-                        >
-                          {stockStatusLabel(status)}
-                        </MitraStatusChip>
-                        {stock.is_stale ? <StaleBadge /> : null}
+                        <span
+                          role="img"
+                          aria-label={`Status stok: ${stockStatusLabel(status)}`}
+                          title={`Status stok: ${stockStatusLabel(status)}`}
+                          className={`inline-block size-3 shrink-0 rounded-full ${
+                            status === 'aman'
+                              ? 'bg-[var(--mitra-status-ok-dot)]'
+                              : status === 'waspada'
+                                ? 'bg-[var(--mitra-status-warn-dot)]'
+                                : 'bg-[var(--mitra-status-crit-dot)]'
+                          }`}
+                        />
                       </div>
 
                       {/* Foto Produk Besar dengan Drop Shadow & Rotate -3deg */}
@@ -2105,19 +2100,26 @@ function OrderForm({
                             />
                           ) : null}
                           <div className="min-w-0 flex-1">
-                            <MitraStatusChip
-                              tone={stockStatusToMitraTone(status)}
-                              showDot
-                              className="mb-1.5 bg-[var(--mitra-surface)]/90"
-                            >
-                              {stockStatusLabel(status)}
-                            </MitraStatusChip>
-                            <h2
-                              className="truncate font-display text-base font-bold text-[var(--mitra-ink)] sm:text-lg"
-                              title={stock.product_name}
-                            >
-                              {stock.product_name}
-                            </h2>
+                            <div className="flex items-center gap-2">
+                              <span
+                                role="img"
+                                aria-label={`Status stok: ${stockStatusLabel(status)}`}
+                                title={`Status stok: ${stockStatusLabel(status)}`}
+                                className={`inline-block size-2.5 shrink-0 rounded-full ${
+                                  status === 'aman'
+                                    ? 'bg-[var(--mitra-status-ok-dot)]'
+                                    : status === 'waspada'
+                                      ? 'bg-[var(--mitra-status-warn-dot)]'
+                                      : 'bg-[var(--mitra-status-crit-dot)]'
+                                }`}
+                              />
+                              <h2
+                                className="truncate font-display text-base font-bold text-[var(--mitra-ink)] sm:text-lg"
+                                title={stock.product_name}
+                              >
+                                {stock.product_name}
+                              </h2>
+                            </div>
                           </div>
                         </div>
                       </div>

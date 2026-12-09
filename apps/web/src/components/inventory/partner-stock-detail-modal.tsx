@@ -4,7 +4,6 @@ import {
   AdminButton,
   AdminModal,
   DataTable,
-  StatusBadge,
 } from '@/components/ui-admin'
 import type { StockItem } from '@/lib/inventory-types'
 
@@ -36,16 +35,28 @@ function formatShortDateTime(
   return `${datePart}, ${hours}.${minutes} WIB`
 }
 
-function stockTone(status: StockStatus) {
+function stockDotClass(status: StockStatus) {
   return status === 'aman'
-    ? 'success'
+    ? 'bg-[var(--success)]'
     : status === 'waspada'
-      ? 'warning'
-      : 'danger'
+      ? 'bg-[var(--warning)]'
+      : 'bg-[var(--danger)]'
 }
 
 function stockLabel(status: StockStatus) {
   return status === 'aman' ? 'Aman' : status === 'waspada' ? 'Waspada' : 'Kritis'
+}
+
+function StockStatusDot({ status }: { status: StockStatus }) {
+  const label = stockLabel(status)
+  return (
+    <span
+      role="img"
+      aria-label={`Status stok: ${label}`}
+      title={`Status stok: ${label}`}
+      className={`inline-block size-2.5 shrink-0 rounded-full ${stockDotClass(status)}`}
+    />
+  )
 }
 
 export function PartnerStockDetailModal({
@@ -84,9 +95,7 @@ export function PartnerStockDetailModal({
             <Building2 className="size-4" aria-hidden="true" />
           </span>
           <span className="truncate">{group.partner_name}</span>
-          <StatusBadge tone={stockTone(group.overall_status)}>
-            {stockLabel(group.overall_status)}
-          </StatusBadge>
+          <StockStatusDot status={group.overall_status} />
         </span>
       }
       description={
@@ -128,15 +137,36 @@ export function PartnerStockDetailModal({
           <span className="font-medium text-[var(--ink-muted)]">
             Ringkasan ({group.items.length} produk)
           </span>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-3 tabular-nums">
             {safeCount > 0 ? (
-              <StatusBadge tone="success">{safeCount} Aman</StatusBadge>
+              <span
+                className="inline-flex items-center gap-1.5 font-semibold text-[var(--ink)]"
+                aria-label={`${safeCount} produk aman`}
+                title={`${safeCount} produk aman`}
+              >
+                <span className="size-2.5 shrink-0 rounded-full bg-[var(--success)]" aria-hidden="true" />
+                <span>{safeCount}</span>
+              </span>
             ) : null}
             {warningCount > 0 ? (
-              <StatusBadge tone="warning">{warningCount} Waspada</StatusBadge>
+              <span
+                className="inline-flex items-center gap-1.5 font-semibold text-[var(--ink)]"
+                aria-label={`${warningCount} produk waspada`}
+                title={`${warningCount} produk waspada`}
+              >
+                <span className="size-2.5 shrink-0 rounded-full bg-[var(--warning)]" aria-hidden="true" />
+                <span>{warningCount}</span>
+              </span>
             ) : null}
             {criticalCount > 0 ? (
-              <StatusBadge tone="danger">{criticalCount} Kritis</StatusBadge>
+              <span
+                className="inline-flex items-center gap-1.5 font-semibold text-[var(--ink)]"
+                aria-label={`${criticalCount} produk kritis`}
+                title={`${criticalCount} produk kritis`}
+              >
+                <span className="size-2.5 shrink-0 rounded-full bg-[var(--danger)]" aria-hidden="true" />
+                <span>{criticalCount}</span>
+              </span>
             ) : null}
           </div>
         </div>
@@ -171,9 +201,9 @@ export function PartnerStockDetailModal({
               header: 'Status',
               align: 'right',
               render: (stock) => (
-                <StatusBadge tone={stockTone(stock.status)}>
-                  {stockLabel(stock.status)}
-                </StatusBadge>
+                <span className="inline-flex items-center justify-end">
+                  <StockStatusDot status={stock.status} />
+                </span>
               ),
             },
           ]}

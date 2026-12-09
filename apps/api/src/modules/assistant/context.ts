@@ -4,7 +4,12 @@ import { db } from "../../db/client";
 import { orderItems, orders, partners, products, stockLogs } from "../../db/schema";
 import { loadWeeklyFacts, type WeeklyFacts } from "./facts";
 import { OFFICIAL_PRODUCTS, isOfficialProduct } from "./official-products";
-import { getWibCalendarWeekWindow, type WibCalendarWeekWindow } from "../orders/finance-week";
+import {
+  getWibCalendarWeekWindow,
+  getWibRolling7DayWindow,
+  type WibCalendarWeekWindow,
+  type WibRolling7DayWindow,
+} from "../orders/finance-week";
 import { requestedHistoricalDays, requestedHistoricalMonths } from "./historical-consumption";
 
 export interface ModelRecord {
@@ -44,6 +49,7 @@ export interface PartnerMonthlySalesRecord {
 
 export async function loadMitraContext(partnerId: string, queryMessage = "") {
   const weekWindow: WibCalendarWeekWindow = getWibCalendarWeekWindow();
+  const last7dWindow: WibRolling7DayWindow = getWibRolling7DayWindow();
   const requestedMonths = queryMessage ? requestedHistoricalMonths(queryMessage) : [];
   const requestedDays = queryMessage ? requestedHistoricalDays(queryMessage) : [];
   const earliestRequestedStart = (() => {
@@ -57,9 +63,9 @@ export async function loadMitraContext(partnerId: string, queryMessage = "") {
     db.execute(sql<ModelRecord>`
       with sales as (
         select product_id,
-          coalesce(sum(qty_before - qty_after) filter (where created_at >= now() - interval '7 days'), 0)::int as sold_7d,
+          coalesce(sum(qty_before - qty_after) filter (where created_at >= ${last7dWindow.startIso}::timestamptz and created_at < ${last7dWindow.endExclusiveIso}::timestamptz), 0)::int as sold_7d,
           coalesce(sum(qty_before - qty_after) filter (where created_at >= ${weekWindow.startIso}::timestamptz and created_at < ${weekWindow.endExclusiveIso}::timestamptz), 0)::int as sold_current_week,
-          coalesce(sum(qty_before - qty_after) filter (where created_at >= now() - interval '14 days' and created_at < now() - interval '7 days'), 0)::int as sold_prev_7d,
+          coalesce(sum(qty_before - qty_after) filter (where created_at >= ${last7dWindow.prevStartIso}::timestamptz and created_at < ${last7dWindow.startIso}::timestamptz), 0)::int as sold_prev_7d,
           coalesce(sum(qty_before - qty_after), 0)::int as sold_30d,
           count(*)::int as report_count
         from stock_logs
@@ -196,11 +202,12 @@ export async function loadMitraContext(partnerId: string, queryMessage = "") {
     estimated_omzet_rp: Number(row.estimated_omzet_rp ?? 0),
     units_restocked: Number(row.units_restocked ?? 0),
   }));
-  return { stocks, partner, orders: ordersWithItems, logs: latestLogs, dailySales30d, monthlySales, weeklyFacts: filteredFacts, weekWindow };
+  return { stocks, partner, orders: ordersWithItems, logs: latestLogs, dailySales30d, monthlySales, weeklyFacts: filteredFacts, weekWindow, last7dWindow };
 }
 
-export type MitraContext = Omit<Awaited<ReturnType<typeof loadMitraContext>>, "weekWindow" | "dailySales30d" | "monthlySales"> & {
+export type MitraContext = Omit<Awaited<ReturnType<typeof loadMitraContext>>, "weekWindow" | "last7dWindow" | "dailySales30d" | "monthlySales"> & {
   weekWindow?: WibCalendarWeekWindow;
+  last7dWindow?: WibRolling7DayWindow;
   dailySales30d?: PartnerDailySalesRecord[];
   monthlySales?: PartnerMonthlySalesRecord[];
 };

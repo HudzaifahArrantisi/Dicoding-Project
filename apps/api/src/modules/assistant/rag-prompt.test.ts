@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import type { MitraContext } from "./context";
 import type { ModelResult } from "./model";
 import { buildMitraRagFacts, buildMitraRagPrompt, isGroundedLlmReply } from "./rag-prompt";
+import { getWibRolling7DayWindow } from "../orders/finance-week";
 import type { CompanyKnowledge } from "./company-knowledge";
 
 const context = {
@@ -114,5 +115,33 @@ test("mode percobaan memakai prompt ringkas dan tidak menolak angka obrolan umum
     if (previous === undefined) delete process.env.ASSISTANT_RELAXED_CHAT;
     else process.env.ASSISTANT_RELAXED_CHAT = previous;
   }
+});
+
+test("rentang 7 hari terakhir WIB memakai 7 hari kalender inklusif hari ini (mis. 3–9 Des pada 9 Des)", () => {
+  const dec9Wib = new Date("2026-12-09T20:30:00+07:00").getTime();
+  const win = getWibRolling7DayWindow(dec9Wib);
+  expect(win.todayDate).toBe("2026-12-09");
+  expect(win.nowTimeWib).toBe("20:30 WIB");
+  expect(win.daysCount).toBe(7);
+  expect(win.startDate).toBe("2026-12-03");
+  expect(win.endDate).toBe("2026-12-09");
+  expect(win.startIso).toBe("2026-12-03T00:00:00+07:00");
+  expect(win.endExclusiveIso).toBe("2026-12-10T00:00:00+07:00");
+  expect(win.label).toBe("3 Desember 2026 – 9 Desember 2026");
+  expect(win.timeWindowLabel).toContain("00:00 WIB");
+  expect(win.timeWindowLabel).toContain("23:59 WIB");
+
+  const withWindow = { ...context, last7dWindow: win } as MitraContext;
+  const facts = buildMitraRagFacts(withWindow, model);
+  expect(facts.operational_facts.totals.current_time_wib).toBe("20:30 WIB");
+  expect(facts.operational_facts.totals.last_7d_days_count).toBe(7);
+  expect(facts.operational_facts.totals.last_7d_start_date).toBe("2026-12-03");
+  expect(facts.operational_facts.totals.last_7d_end_date).toBe("2026-12-09");
+  expect(facts.operational_facts.totals.last_7d_label).toBe("3 Desember 2026 – 9 Desember 2026");
+  expect(facts.operational_facts.totals.last_7d_time_window).toContain("3 Desember 2026 pukul 00:00 WIB");
+
+  const prompt = buildMitraRagPrompt(withWindow, model);
+  expect(prompt).toContain("3 Desember 2026 – 9 Desember 2026");
+  expect(prompt).toContain("JANGAN PERNAH menyebut periode snapshot historical_analysis_sources");
 });
 

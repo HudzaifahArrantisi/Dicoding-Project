@@ -97,3 +97,72 @@ export function getWibCalendarWeekWindow(nowMs: number = Date.now()): WibCalenda
     todayDay,
   };
 }
+
+export interface WibRolling7DayWindow {
+  todayDate: string;
+  nowTimeWib: string;
+  daysCount: number;
+  startDate: string;
+  endDate: string;
+  startIso: string;
+  endExclusiveIso: string;
+  prevStartDate: string;
+  prevEndDate: string;
+  prevStartIso: string;
+  label: string;
+  timeWindowLabel: string;
+}
+
+const wibFullDateFormatter = new Intl.DateTimeFormat("id-ID", {
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
+/**
+ * Menghitung rentang tepat 7 hari kalender WIB terakhir (inklusif hari ini).
+ * Contoh pada 9 Desember 2026 WIB: 3 Desember 2026 s/d 9 Desember 2026 (7 hari penuh).
+ */
+export function getWibRolling7DayWindow(nowMs: number = Date.now()): WibRolling7DayWindow {
+  const nowWib = new Date(nowMs + 7 * 60 * 60 * 1000);
+  const todayUtcMidnight = Date.UTC(
+    nowWib.getUTCFullYear(),
+    nowWib.getUTCMonth(),
+    nowWib.getUTCDate(),
+  );
+  const nowTimeWib = `${String(nowWib.getUTCHours()).padStart(2, "0")}:${String(nowWib.getUTCMinutes()).padStart(2, "0")} WIB`;
+  const DAY_MS = 24 * 60 * 60 * 1000;
+
+  const formatIsoDate = (utcMs: number) => new Date(utcMs).toISOString().slice(0, 10);
+
+  const startMs = todayUtcMidnight - 6 * DAY_MS;
+  const tomorrowMs = todayUtcMidnight + DAY_MS;
+  const prevStartMs = todayUtcMidnight - 13 * DAY_MS;
+  const prevEndMs = todayUtcMidnight - 7 * DAY_MS;
+
+  const todayDate = formatIsoDate(todayUtcMidnight);
+  const startDate = formatIsoDate(startMs);
+  const endDate = todayDate;
+  const tomorrowDate = formatIsoDate(tomorrowMs);
+  const prevStartDate = formatIsoDate(prevStartMs);
+  const prevEndDate = formatIsoDate(prevEndMs);
+
+  const startLabel = wibFullDateFormatter.format(new Date(startMs));
+  const endLabel = wibFullDateFormatter.format(new Date(todayUtcMidnight));
+
+  return {
+    todayDate,
+    nowTimeWib,
+    daysCount: 7,
+    startDate,
+    endDate,
+    startIso: `${startDate}T00:00:00+07:00`,
+    endExclusiveIso: `${tomorrowDate}T00:00:00+07:00`,
+    prevStartDate,
+    prevEndDate,
+    prevStartIso: `${prevStartDate}T00:00:00+07:00`,
+    label: `${startLabel} – ${endLabel}`,
+    timeWindowLabel: `${startLabel} pukul 00:00 WIB s/d ${endLabel} pukul 23:59 WIB (7 hari kalender WIB inklusif hari ini)`,
+  };
+}

@@ -6379,12 +6379,12 @@ function StockPanel({
 
         <div className="space-y-3">
           {branchGroups.slice(0, visibleBranches).map((group, index) => {
-            const statusTone =
+            const statusDotClass =
               group.overall_status === 'aman'
-                ? 'success'
+                ? 'bg-[var(--success)]'
                 : group.overall_status === 'waspada'
-                  ? 'warning'
-                  : 'danger'
+                  ? 'bg-[var(--warning)]'
+                  : 'bg-[var(--danger)]'
             const statusLabel =
               group.overall_status === 'aman'
                 ? 'Aman'
@@ -6402,7 +6402,14 @@ function StockPanel({
                   </span>
                 }
                 title={group.partner_name}
-                badge={<StatusBadge tone={statusTone}>{statusLabel}</StatusBadge>}
+                badge={
+                  <span
+                    role="img"
+                    aria-label={`Status stok: ${statusLabel}`}
+                    title={`Status stok: ${statusLabel}`}
+                    className={`inline-block size-2.5 shrink-0 rounded-full ${statusDotClass}`}
+                  />
+                }
                 meta={
                   <>
                     <span className="capitalize">{group.partner_type}</span>
@@ -7709,14 +7716,32 @@ function ApprovalDialog({
                 const isFull = qty === item.qty_requested
                 const isZero = qty === 0
 
-                const stockBadge =
-                  stockStatus === 'kritis' ? (
-                    <StatusBadge tone="danger">Kritis</StatusBadge>
-                  ) : stockStatus === 'waspada' ? (
-                    <StatusBadge tone="warning">Waspada</StatusBadge>
-                  ) : stockStatus === 'aman' ? (
-                    <StatusBadge tone="success">Aman</StatusBadge>
-                  ) : null
+                const stockDot = stockStatus ? (
+                  <span
+                    role="img"
+                    aria-label={`Status stok: ${
+                      stockStatus === 'aman'
+                        ? 'Aman'
+                        : stockStatus === 'waspada'
+                          ? 'Waspada'
+                          : 'Kritis'
+                    }`}
+                    title={`Status stok: ${
+                      stockStatus === 'aman'
+                        ? 'Aman'
+                        : stockStatus === 'waspada'
+                          ? 'Waspada'
+                          : 'Kritis'
+                    }`}
+                    className={`inline-block size-2.5 shrink-0 rounded-full ${
+                      stockStatus === 'aman'
+                        ? 'bg-[var(--success)]'
+                        : stockStatus === 'waspada'
+                          ? 'bg-[var(--warning)]'
+                          : 'bg-[var(--danger)]'
+                    }`}
+                  />
+                ) : null
 
                 return (
                   <div
@@ -7729,7 +7754,7 @@ function ApprovalDialog({
                           <h4 className="text-[15px] font-semibold leading-[22px] text-[var(--ink)]">
                             {item.product_name}
                           </h4>
-                          {stockBadge}
+                          {stockDot}
                         </div>
 
                         <div className="grid grid-cols-3 gap-3">
