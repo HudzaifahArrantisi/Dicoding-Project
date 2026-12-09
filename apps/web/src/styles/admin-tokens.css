@@ -1,99 +1,182 @@
 /* ==========================================================================
-   Daisuki Portal Admin — Scoped Tokens & Utilities
-   Inherits --mitra-* tokens and overrides --mitra-bg-app to solid cream #FFF8F3
-   strictly within .admin-shell and .admin-modal so /mitra and /login stay untouched.
+   Daisuki Admin Dashboard — Design Tokens & Scoped Utilities
+   Scoped to .admin-shell and .admin-modal so /mitra and /login remain untouched.
    ========================================================================== */
 
 .admin-shell,
 .admin-modal {
-  --mitra-bg-app: #fff8f3;
-  --admin-shimmer-base: #f5ece3;
-  --admin-shimmer-hi: #fff8f3;
-  color: var(--mitra-ink);
-  font-family: var(--mitra-font-sans);
+  /* Core Palette Tokens */
+  --bg: #faf6f3;
+  --surface: #ffffff;
+  --surface-muted: #f6f1ee;
+  --border: #ebe3de;
+  --ink: #1c1a24;
+  --ink-muted: #6a6473;
+
+  /* Brand (ONLY logo, active nav, primary button) */
+  --brand: #d9302a;
+  --brand-hover: #be2520;
+  --brand-soft: #fdeeec;
+
+  /* Semantic Status (never use --brand for danger/critical) */
+  --success: #12805c;
+  --success-soft: #e5f5ee;
+  --warning: #b25e09;
+  --warning-soft: #fef1dc;
+  --danger: #b42318;
+  --danger-soft: #feecea;
+
+  /* Radii & Shadows */
+  --r-control: 10px;
+  --r-card: 16px;
+  --r-pill: 999px;
+  --shadow-card: 0 1px 2px rgba(28, 26, 36, 0.04);
+  --shadow-modal:
+    0 12px 32px -8px rgba(28, 26, 36, 0.14),
+    0 2px 6px rgba(28, 26, 36, 0.06);
+
+  /* Layout Dimensions */
+  --sidebar-w: 248px;
+  --sidebar-w-collapsed: 72px;
+  --content-max: 1200px;
+
+  /* Typography */
+  --font-admin: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+
+  /* Shadcn Semantic Variable Mapping */
+  --background: var(--bg);
+  --foreground: var(--ink);
+  --card: var(--surface);
+  --card-foreground: var(--ink);
+  --popover: var(--surface);
+  --popover-foreground: var(--ink);
+  --primary: var(--brand);
+  --primary-foreground: #ffffff;
+  --secondary: var(--surface-muted);
+  --secondary-foreground: var(--ink);
+  --muted: var(--surface-muted);
+  --muted-foreground: var(--ink-muted);
+  --accent: var(--surface-muted);
+  --accent-foreground: var(--ink);
+  --destructive: var(--danger);
+  --destructive-foreground: #ffffff;
+  --input: var(--border);
+  --ring: var(--brand);
+  --radius: var(--r-control);
+
+  /* Legacy --mitra-* compatibility bridge for shared components inside Admin */
+  --mitra-bg-app: var(--bg);
+  --mitra-surface: var(--surface);
+  --mitra-surface-2: var(--surface-muted);
+  --mitra-line: var(--border);
+  --mitra-ink: var(--ink);
+  --mitra-ink-muted: var(--ink-muted);
+  --mitra-brand: var(--brand);
+  --mitra-brand-deep: var(--danger);
+  --mitra-brand-soft: var(--brand-soft);
+  --mitra-status-ok-bg: var(--success-soft);
+  --mitra-status-ok-fg: var(--success);
+  --mitra-status-ok-dot: var(--success);
+  --mitra-status-warn-bg: var(--warning-soft);
+  --mitra-status-warn-fg: var(--warning);
+  --mitra-status-warn-dot: var(--warning);
+  --mitra-status-crit-bg: var(--danger-soft);
+  --mitra-status-crit-fg: var(--danger);
+  --mitra-status-crit-dot: var(--danger);
+
+  color: var(--ink);
+  font-family: var(--font-admin);
 }
 
 .admin-shell {
-  background-color: var(--mitra-bg-app);
+  background-color: var(--bg);
 }
 
+/* Enforce single font family (Plus Jakarta Sans) across all Admin headings & text */
 .admin-shell h1,
 .admin-shell h2,
 .admin-shell h3,
 .admin-shell h4,
+.admin-shell h5,
+.admin-shell h6,
 .admin-shell .font-display,
 .admin-modal h1,
 .admin-modal h2,
 .admin-modal h3,
 .admin-modal h4,
+.admin-modal h5,
+.admin-modal h6,
 .admin-modal .font-display {
-  font-family: var(--mitra-font-display);
+  font-family: var(--font-admin);
 }
 
+/* Visible accessible focus ring on all interactive elements */
 .admin-shell :focus-visible,
 .admin-modal :focus-visible {
-  outline: 2px solid var(--mitra-brand);
+  outline: 2px solid var(--brand);
   outline-offset: 2px;
 }
 
-/* Cream shimmer skeleton for loading states */
-.admin-shimmer,
-.admin-shell [role='status'] .animate-pulse,
-.admin-modal [role='status'] .animate-pulse {
-  border-radius: var(--mitra-radius-card);
-  border-color: var(--mitra-line);
+/* Stable scrollbar gutter to prevent horizontal layout shift across pages */
+.admin-scroll-main {
+  scrollbar-gutter: stable;
+}
+
+/* Thin subtle scrollbar inside Admin modals and tables */
+.admin-scroll-thin {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+.admin-scroll-thin::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.admin-scroll-thin::-webkit-scrollbar-track {
+  background: transparent;
+}
+.admin-scroll-thin::-webkit-scrollbar-thumb {
+  background-color: var(--border);
+  border-radius: var(--r-pill);
+}
+
+/* Hide scrollbar for mobile horizontal filter chips */
+.admin-no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.admin-no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Skeleton shimmer */
+.admin-skeleton {
   background: linear-gradient(
     90deg,
-    var(--admin-shimmer-base) 0%,
-    var(--admin-shimmer-hi) 45%,
-    var(--admin-shimmer-base) 90%
+    var(--surface-muted) 0%,
+    var(--surface) 50%,
+    var(--surface-muted) 100%
   );
   background-size: 200% 100%;
-  animation: mitra-shimmer-keyframes 1.4s ease-in-out infinite;
+  animation: admin-shimmer-kf 1.4s ease-out infinite;
 }
 
-/* Clean EmptyState & ErrorState overrides scoped strictly to Admin */
-.admin-shell .border-dashed.bg-ink-50,
-.admin-modal .border-dashed.bg-ink-50 {
-  border-radius: var(--mitra-radius-card);
-  border-color: var(--mitra-line);
-  background-color: var(--mitra-surface);
-  color: var(--mitra-ink-muted);
+@keyframes admin-shimmer-kf {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
 }
 
-.admin-shell .border-dashed.bg-ink-50 > svg,
-.admin-modal .border-dashed.bg-ink-50 > svg {
-  width: 2.75rem;
-  height: 2.75rem;
-  padding: 0.625rem;
-  border-radius: 9999px;
-  background-color: var(--mitra-surface-2);
-  color: var(--mitra-ink-muted);
+/* Sidebar smooth transition */
+.admin-sidebar-shell {
+  background-color: var(--surface);
+  border-right: 1px solid var(--border);
+  transition: width 180ms ease-out;
 }
 
-.admin-shell [role='alert'].bg-crit-bg,
-.admin-modal [role='alert'].bg-crit-bg {
-  border-radius: var(--mitra-radius-card);
-  border-color: var(--mitra-line);
-  background-color: var(--mitra-surface);
-  box-shadow: var(--mitra-shadow-card);
-}
-
-.admin-shell [role='alert'].bg-crit-bg button,
-.admin-modal [role='alert'].bg-crit-bg button {
-  border-radius: var(--mitra-radius-pill);
-  border-color: var(--mitra-line);
-  color: var(--mitra-ink);
-}
-
-/* Admin sidebar smooth width transition on desktop */
-.admin-nav-sidebar {
-  background-color: var(--mitra-surface-2);
-  border-right: 1px solid var(--mitra-line);
-  transition: width 220ms var(--mitra-ease);
-}
-
-/* Custom checkbox accent in Admin */
+/* Custom checkbox using design tokens */
 .admin-checkbox {
   appearance: none;
   -webkit-appearance: none;
@@ -101,33 +184,82 @@
   place-items: center;
   width: 18px;
   height: 18px;
-  border-radius: 6px;
-  border: 1.5px solid var(--mitra-line);
-  background-color: var(--mitra-surface);
+  border-radius: 5px;
+  border: 1.5px solid var(--border);
+  background-color: var(--surface);
   cursor: pointer;
   transition:
-    background-color var(--mitra-duration-fast) var(--mitra-ease),
-    border-color var(--mitra-duration-fast) var(--mitra-ease);
+    background-color 150ms ease-out,
+    border-color 150ms ease-out;
 }
 
 .admin-checkbox:hover:not(:disabled) {
-  border-color: var(--mitra-brand);
+  border-color: var(--ink-muted);
 }
 
 .admin-checkbox:checked {
-  border-color: var(--mitra-brand);
-  background-color: var(--mitra-brand);
+  border-color: var(--ink);
+  background-color: var(--ink);
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 8.5 6.5 11.5 12.5 4.5'/%3E%3C/svg%3E");
   background-size: 12px 12px;
   background-position: center;
   background-repeat: no-repeat;
 }
 
+/* Scoped overrides for shared LoadingState / EmptyState / ErrorState inside Admin */
+.admin-shell [role='status'] .animate-pulse,
+.admin-modal [role='status'] .animate-pulse {
+  border-radius: var(--r-card);
+  border-color: var(--border);
+  background: linear-gradient(
+    90deg,
+    var(--surface-muted) 0%,
+    var(--surface) 50%,
+    var(--surface-muted) 100%
+  );
+  background-size: 200% 100%;
+  animation: admin-shimmer-kf 1.4s ease-out infinite;
+}
+
+.admin-shell .border-dashed.bg-ink-50,
+.admin-modal .border-dashed.bg-ink-50 {
+  border-radius: var(--r-card);
+  border-style: solid;
+  border-color: var(--border);
+  background-color: var(--surface);
+  color: var(--ink-muted);
+}
+
+.admin-shell .border-dashed.bg-ink-50 > svg,
+.admin-modal .border-dashed.bg-ink-50 > svg {
+  width: 2.5rem;
+  height: 2.5rem;
+  padding: 0.5rem;
+  border-radius: var(--r-control);
+  background-color: var(--surface-muted);
+  color: var(--ink-muted);
+}
+
+.admin-shell [role='alert'].bg-crit-bg,
+.admin-modal [role='alert'].bg-crit-bg {
+  border-radius: var(--r-card);
+  border-color: var(--danger-soft);
+  background-color: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+
+.admin-shell [role='alert'].bg-crit-bg button,
+.admin-modal [role='alert'].bg-crit-bg button {
+  border-radius: var(--r-control);
+  border-color: var(--border);
+  color: var(--ink);
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .admin-shimmer,
+  .admin-skeleton,
   .admin-shell [role='status'] .animate-pulse,
   .admin-modal [role='status'] .animate-pulse,
-  .admin-nav-sidebar,
+  .admin-sidebar-shell,
   .admin-checkbox {
     animation: none !important;
     transition: none !important;
