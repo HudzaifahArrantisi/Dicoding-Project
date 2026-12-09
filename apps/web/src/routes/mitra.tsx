@@ -2,7 +2,6 @@ import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import '@/styles/admin-tokens.css'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Dialog } from 'radix-ui'
 import {
   AlertTriangle,
   ArrowDown,
@@ -11,23 +10,16 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
-  Clock,
   Download,
   ImagePlus,
-  History,
   Loader2,
   LogOut,
-  MessageSquare,
   Minus,
-  PackagePlus,
   Plus,
   Save,
   Search,
   Store,
-  TrendingUp,
   Truck,
-  UserRound,
-  Wallet,
   X,
 } from 'lucide-react'
 import { ORDER_STATUS_LABEL, getStockStatus, type OrderStatus } from '@daisuki/shared'
@@ -57,15 +49,6 @@ import {
   adminInputClass,
   adminSelectClass,
 } from '@/components/ui-app'
-import {
-  MitraButton,
-  MitraSectionHeader,
-  MitraStatusChip,
-  type MitraStatusTone,
-} from '@/components/mitra/ui'
-import {
-  EmptyState, ErrorState,  LoadingState,
-} from '@/components/inventory/query-state'
 import { RegionPicker, emptyRegion } from '@/components/inventory/region-picker'
 import { DeliveryScannerModal } from '@/components/inventory/delivery-scanner-modal'
 import { MitraChatRoom } from '@/components/inventory/mitra-chat-room'
@@ -796,8 +779,8 @@ function MitraPortal() {
         />
       ) : null}
 
-      <Dialog.Root
-        open={isRecallModalOpen}
+      <AdminModal
+        open={isRecallModalOpen && Boolean(recallModalData)}
         onOpenChange={(open) => {
           if (!open) {
             setManualRecallModalOpen(false)
@@ -806,139 +789,124 @@ function MitraPortal() {
             }
           }
         }}
+        title={
+          recallModalData
+            ? recallModalData.status === 'pending'
+              ? recallModalData.isFullScope
+                ? 'Seluruh stok gudang Anda sedang ditarik'
+                : 'Stok cabang Anda sedang ditarik admin'
+              : 'Stok penarikan sudah diterima di gudang'
+            : 'Detail penarikan stok'
+        }
+        subtitle={
+          recallModalData ? (
+            <StatusBadge
+              tone={recallModalData.status === 'pending' ? 'warning' : 'success'}
+            >
+              {recallModalData.status === 'pending'
+                ? 'Menunggu penjemputan'
+                : 'Sudah ditarik ke gudang'}
+            </StatusBadge>
+          ) : undefined
+        }
+        maxWidthClass="sm:max-w-md"
+        footer={
+          recallModalData ? (
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              {recallModalData.status === 'completed' ? (
+                <AdminButton
+                  type="button"
+                  variant="outline"
+                  className="w-full sm:w-auto"
+                  onClick={() => {
+                    setManualRecallModalOpen(false)
+                    if (isFullRecallAutoOpen && fullRecallAlert) {
+                      setDismissedFullRecallKey(fullRecallAlert.key)
+                    }
+                    openTab('order')
+                  }}
+                >
+                  Ajukan restock
+                </AdminButton>
+              ) : null}
+              <AdminButton
+                type="button"
+                variant="primary"
+                className="w-full sm:w-auto"
+                onClick={() => {
+                  setManualRecallModalOpen(false)
+                  if (isFullRecallAutoOpen && fullRecallAlert) {
+                    setDismissedFullRecallKey(fullRecallAlert.key)
+                  }
+                }}
+              >
+                Saya mengerti
+              </AdminButton>
+            </div>
+          ) : null
+        }
       >
-        <Dialog.Portal>
-          <Dialog.Overlay className="fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px]" />
-          <Dialog.Content className="fixed left-1/2 top-1/2 z-50 flex max-h-[88dvh] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-[28px] border border-[var(--mitra-line)] bg-[var(--mitra-surface)] shadow-2xl focus:outline-none">
-            {recallModalData ? (
-              <>
-                <div className="px-5 pt-5 pb-3.5 sm:px-6 sm:pt-6 sm:pb-4">
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-[var(--mitra-status-crit-bg)] text-[var(--mitra-status-crit-fg)]">
-                      <AlertTriangle className="size-5" aria-hidden="true" />
-                    </div>
-                    <span
-                      className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${
-                        recallModalData.status === 'pending'
-                          ? 'bg-[var(--mitra-status-warn-bg)] text-[var(--mitra-status-warn-fg)]'
-                          : 'bg-[var(--mitra-status-ok-bg)] text-[var(--mitra-status-ok-fg)]'
-                      }`}
-                    >
-                      {recallModalData.status === 'pending' ? (
-                        <Truck className="size-3.5" aria-hidden="true" />
-                      ) : (
-                        <CheckCircle2 className="size-3.5" aria-hidden="true" />
-                      )}
-                      {recallModalData.status === 'pending'
-                        ? 'Menunggu penjemputan'
-                        : 'Sudah ditarik ke gudang'}
-                    </span>
-                  </div>
+        {recallModalData ? (
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-3 rounded-[12px] bg-[var(--surface-muted)] p-3.5">
+              <div>
+                <p className="text-[12px] leading-[16px] font-medium text-[var(--ink-muted)]">
+                  Total ditarik
+                </p>
+                <p className="num mt-0.5 text-[15px] leading-[22px] font-bold text-[var(--danger)]">
+                  {recallModalData.totalQty.toLocaleString('id-ID')} pcs ➔ 0
+                </p>
+              </div>
+              <div>
+                <p className="text-[12px] leading-[16px] font-medium text-[var(--ink-muted)]">
+                  Tanggal
+                </p>
+                <p className="num mt-0.5 text-[14px] leading-[20px] font-semibold text-[var(--ink)]">
+                  {formatRecallScheduleLabel(recallModalData.latestDateIso)}
+                </p>
+              </div>
+            </div>
 
-                  <Dialog.Title className="mt-3.5 font-[family-name:var(--font-display)] text-lg font-bold tracking-tight text-[var(--mitra-ink)] sm:text-xl">
-                    {recallModalData.status === 'pending'
-                      ? recallModalData.isFullScope
-                        ? 'Seluruh Stok Gudang Anda Sedang Ditarik'
-                        : 'Stok Cabang Anda Sedang Ditarik Admin'
-                      : 'Stok Penarikan Sudah Diterima di Gudang'}
-                  </Dialog.Title>
-                </div>
-
-                <div className="flex-1 space-y-3 overflow-y-auto px-5 pb-2 sm:px-6">
-                  <div className="grid grid-cols-2 gap-2.5 rounded-2xl bg-[var(--mitra-surface-2)] p-3.5">
-                    <div>
-                      <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--mitra-ink-muted)]">
-                        Total Ditarik
-                      </p>
-                      <p className="num mt-0.5 text-sm font-bold text-[var(--mitra-status-crit-fg)]">
-                        {recallModalData.totalQty.toLocaleString('id-ID')} pcs ➔ 0
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--mitra-ink-muted)]">
-                        Tanggal
-                      </p>
-                      <p className="num mt-0.5 text-sm font-semibold text-[var(--mitra-ink)]">
-                        {formatRecallScheduleLabel(recallModalData.latestDateIso)}
-                      </p>
-                    </div>
-                  </div>
-
-                  {recallModalData.reasons.length > 0 ? (
-                    <div className="rounded-2xl border border-[var(--mitra-line)] bg-[var(--mitra-surface)] px-3.5 py-2.5">
-                      <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--mitra-ink-muted)]">
-                        Alasan Penarikan
-                      </p>
-                      <p className="mt-0.5 text-xs leading-relaxed text-[var(--mitra-ink)]">
-                        {recallModalData.reasons.join(' · ')}
-                      </p>
-                    </div>
-                  ) : null}
-
-                  <div>
-                    <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--mitra-ink-muted)]">
-                      Rincian Produk ({recallModalData.items.length})
-                    </p>
-                    <div className="divide-y divide-[var(--mitra-line)] rounded-2xl border border-[var(--mitra-line)] bg-[var(--mitra-surface)]">
-                      {recallModalData.items.map((item) => (
-                        <div
-                          key={item.product_id}
-                          className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-xs"
-                        >
-                          <span className="truncate font-medium text-[var(--mitra-ink)]">
-                            {item.product_name}
-                          </span>
-                          <span className="num shrink-0 rounded-full bg-[var(--mitra-status-crit-bg)] px-2.5 py-0.5 font-semibold text-[var(--mitra-status-crit-fg)]">
-                            {item.quantity.toLocaleString('id-ID')} pcs ➔ 0
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-
-                  {recallModalData.status === 'pending' ? (
-                    <div className="rounded-2xl border border-[var(--mitra-status-warn-fg)]/20 bg-[var(--mitra-status-warn-bg)]/70 px-3.5 py-2.5 text-xs leading-relaxed text-[var(--mitra-status-warn-fg)]">
-                      Barang sedang dalam status penarikan, Mohon Maaf untuk sementara waktu tidak bisa mengajukan barang Terlebih Dahulu
-                    </div>
-                  ) : null}
-                </div>
-
-                <div className="flex flex-col-reverse gap-2 px-5 pt-3.5 pb-5 sm:flex-row sm:justify-end sm:px-6 sm:pb-6">
-                  {recallModalData.status === 'completed' ? (
-                    <MitraButton
-                      type="button"
-                      variant="secondary"
-                      className="min-h-11 w-full sm:w-auto"
-                      onClick={() => {
-                        setManualRecallModalOpen(false)
-                        if (isFullRecallAutoOpen && fullRecallAlert) {
-                          setDismissedFullRecallKey(fullRecallAlert.key)
-                        }
-                        openTab('order')
-                      }}
-                    >
-                      Ajukan Restock
-                    </MitraButton>
-                  ) : null}
-                  <MitraButton
-                    type="button"
-                    variant="primary"
-                    className="min-h-11 w-full sm:w-auto"
-                    onClick={() => {
-                      setManualRecallModalOpen(false)
-                      if (isFullRecallAutoOpen && fullRecallAlert) {
-                        setDismissedFullRecallKey(fullRecallAlert.key)
-                      }
-                    }}
-                  >
-                    Saya Mengerti
-                  </MitraButton>
-                </div>
-              </>
+            {recallModalData.reasons.length > 0 ? (
+              <div className="rounded-[12px] border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2.5">
+                <p className="text-[12px] leading-[16px] font-medium text-[var(--ink-muted)]">
+                  Alasan penarikan
+                </p>
+                <p className="mt-0.5 text-[13px] leading-[18px] text-[var(--ink)]">
+                  {recallModalData.reasons.join(' · ')}
+                </p>
+              </div>
             ) : null}
-          </Dialog.Content>
-        </Dialog.Portal>
-      </Dialog.Root>
+
+            <div>
+              <p className="mb-2 text-[13px] leading-[18px] font-semibold text-[var(--ink-muted)]">
+                Rincian produk ({recallModalData.items.length})
+              </p>
+              <div className="divide-y divide-[var(--border)] rounded-[12px] border border-[var(--border)] bg-[var(--surface-muted)]">
+                {recallModalData.items.map((item) => (
+                  <div
+                    key={item.product_id}
+                    className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-[13px]"
+                  >
+                    <span className="truncate font-medium text-[var(--ink)]">
+                      {item.product_name}
+                    </span>
+                    <StatusBadge tone="danger">
+                      {item.quantity.toLocaleString('id-ID')} pcs ➔ 0
+                    </StatusBadge>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {recallModalData.status === 'pending' ? (
+              <div className="rounded-[12px] border border-[var(--warning)]/25 bg-[var(--warning-soft)] px-3.5 py-2.5 text-[13px] leading-[18px] text-[var(--warning)]">
+                Barang sedang dalam status penarikan, mohon maaf untuk sementara waktu tidak bisa mengajukan barang terlebih dahulu.
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+      </AdminModal>
 
       <MitraMobileBottomNav
         activeTab={activeTab}
@@ -2673,144 +2641,162 @@ function EditOrderModal({
     }))
 
   return (
-    <Dialog.Root
+    <AdminModal
       open
       onOpenChange={(open) => {
         if (!open) onClose()
       }}
+      title={`Edit pengajuan ${order.order_no}`}
+      subtitle="Atur jumlah barang sebelum admin menyetujui pesanan."
+      maxWidthClass="sm:max-w-lg"
+      footer={
+        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <AdminButton
+            type="button"
+            variant="outline"
+            onClick={onClose}
+            className="w-full sm:w-auto"
+          >
+            Batal
+          </AdminButton>
+          <AdminButton
+            type="button"
+            variant="primary"
+            disabled={pending || !items.length}
+            onClick={() =>
+              void onSave(order.id, note, items)
+                .then(onClose)
+                .catch(() => undefined)
+            }
+            className="w-full sm:w-auto"
+          >
+            {pending ? 'Menyimpan...' : 'Simpan perubahan'}
+          </AdminButton>
+        </div>
+      }
     >
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-ink-900/45" />
-        <Dialog.Content className="fixed left-1/2 top-1/2 z-50 max-h-[92vh] w-[calc(100%-1rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 overflow-y-auto overflow-x-hidden rounded-lg border border-line bg-surface shadow-xs p-5 shadow-xl focus-visible:outline-2 focus-visible:outline-ume">
-          <Dialog.Title className="font-display text-xl font-semibold text-ink-900">
-            Edit pengajuan {order.order_no}
-          </Dialog.Title>
-          <Dialog.Description className="mt-1 text-sm text-muted">
-            Atur jumlah barang sebelum admin menyetujui pesanan. Anda juga dapat
-            menambahkan kategori produk lain di bawah.
-          </Dialog.Description>
-          <div className="mt-5 space-y-3">
-            {currentItems.map((item) => {
-              const qty = quantities[item.product_id] ?? 0
-              return (
+      <div className="space-y-4">
+        <div className="space-y-2.5">
+          {currentItems.map((item) => {
+            const qty = quantities[item.product_id] ?? 0
+            return (
+              <div
+                key={item.product_id}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-[var(--border)] bg-[var(--surface-muted)] p-3"
+              >
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[14px] leading-[20px] font-semibold text-[var(--ink)]">
+                    {item.product_name}
+                  </p>
+                  <p className="text-[12px] leading-[16px] text-[var(--ink-muted)] tabular-nums">
+                    {item.product_unit ?? 'pcs'}
+                    {typeof item.central_stock === 'number'
+                      ? ` · Stok pusat: ${item.central_stock.toLocaleString('id-ID')}`
+                      : ''}
+                  </p>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setQuantities((prev) => ({
+                        ...prev,
+                        [item.product_id]: Math.max(0, qty - 1),
+                      }))
+                    }
+                    className="grid size-10 sm:size-9 cursor-pointer place-items-center rounded-[var(--r-control)] border border-[var(--border)] bg-[var(--surface)] text-[var(--ink)] hover:bg-[var(--surface-muted)]"
+                    aria-label={`Kurangi ${item.product_name}`}
+                  >
+                    <Minus className="size-3.5" aria-hidden="true" />
+                  </button>
+                  <NumericStockInput
+                    value={qty}
+                    onChange={(val) =>
+                      setQuantities((current) => ({
+                        ...current,
+                        [item.product_id]: val,
+                      }))
+                    }
+                    className="h-10 sm:h-9 w-16 rounded-[var(--r-control)] border border-[var(--border)] bg-[var(--surface)] px-1 text-center text-[14px] font-semibold text-[var(--ink)] tabular-nums"
+                    aria-label={`Jumlah restock ${item.product_name}`}
+                  />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setQuantities((prev) => ({
+                        ...prev,
+                        [item.product_id]: qty + 1,
+                      }))
+                    }
+                    className="grid size-10 sm:size-9 cursor-pointer place-items-center rounded-[var(--r-control)] border border-[var(--border)] bg-[var(--surface)] text-[var(--ink)] hover:bg-[var(--surface-muted)]"
+                    aria-label={`Tambah ${item.product_name}`}
+                  >
+                    <Plus className="size-3.5" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveProduct(item.product_id)}
+                    className="grid size-10 sm:size-9 cursor-pointer place-items-center rounded-[var(--r-control)] text-[var(--ink-muted)] hover:bg-[var(--danger-soft)] hover:text-[var(--danger)]"
+                    title="Hapus barang dari pengajuan"
+                    aria-label={`Hapus ${item.product_name}`}
+                  >
+                    <X className="size-4" aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+            )
+          })}
+        </div>
+
+        {unaddedProducts.length > 0 ? (
+          <div className="rounded-[12px] border border-dashed border-[var(--border)] bg-[var(--surface)] p-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-[13px] leading-[18px] font-semibold text-[var(--ink)]">
+                  Produk lain tersedia
+                </p>
+                <p className="mt-0.5 text-[12px] leading-[16px] text-[var(--ink-muted)]">
+                  Tambahkan kategori produk lain ke pengajuan ini.
+                </p>
+              </div>
+              <StatusBadge tone="neutral">
+                {unaddedProducts.length} tersedia
+              </StatusBadge>
+            </div>
+
+            <div className="mt-3 space-y-2">
+              {unaddedProducts.map((p) => (
                 <div
-                  key={item.product_id}
-                  className="flex items-center justify-between gap-3 rounded-md border border-line bg-paper/40 p-3 text-sm font-medium text-ink-900"
+                  key={p.id}
+                  className="flex items-center justify-between gap-3 rounded-[10px] border border-[var(--border)] bg-[var(--surface-muted)] p-2.5"
                 >
                   <div className="min-w-0">
-                    <p className="truncate font-semibold text-ink-900">
-                      {item.product_name}
+                    <p className="truncate text-[13px] leading-[18px] font-semibold text-[var(--ink)]">
+                      {p.name}
                     </p>
-                    <p className="text-xs text-muted">
-                      {item.product_unit ?? 'pcs'}
-                      {typeof item.central_stock === 'number'
-                        ? ` · Stok pusat: ${item.central_stock.toLocaleString('id-ID')}`
-                        : ''}
+                    <p className="text-[12px] leading-[16px] text-[var(--ink-muted)] tabular-nums">
+                      Stok pusat: {p.central_stock.toLocaleString('id-ID')} {p.unit}
                     </p>
                   </div>
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setQuantities((prev) => ({
-                          ...prev,
-                          [item.product_id]: Math.max(0, qty - 1),
-                        }))
-                      }
-                      className="grid size-8 place-items-center rounded border border-line bg-surface text-ink-900 hover:bg-paper active:scale-95"
-                      aria-label={`Kurangi ${item.product_name}`}
-                    >
-                      <Minus className="size-3.5" />
-                    </button>
-                    <NumericStockInput
-                      value={qty}
-                      onChange={(val) =>
-                        setQuantities((current) => ({
-                          ...current,
-                          [item.product_id]: val,
-                        }))
-                      }
-                      className="h-8 w-16 rounded border border-line bg-surface px-1 text-center text-sm font-semibold tabular-nums focus-visible:outline-2 focus-visible:outline-ink-900"
-                      aria-label={`Jumlah restock ${item.product_name}`}
-                    />
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setQuantities((prev) => ({
-                          ...prev,
-                          [item.product_id]: qty + 1,
-                        }))
-                      }
-                      className="grid size-8 place-items-center rounded border border-line bg-surface text-ink-900 hover:bg-paper active:scale-95"
-                      aria-label={`Tambah ${item.product_name}`}
-                    >
-                      <Plus className="size-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveProduct(item.product_id)}
-                      className="grid size-8 place-items-center rounded border border-transparent text-muted hover:border-line hover:bg-surface hover:text-crit-fg transition-colors"
-                      title="Hapus barang dari pengajuan"
-                      aria-label={`Hapus ${item.product_name}`}
-                    >
-                      <X className="size-4" />
-                    </button>
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-
-          {/* Section Tambah Kategori jika ada barang yang belum dimasukkan */}
-          {unaddedProducts.length > 0 ? (
-            <div className="mt-4 rounded-lg border border-dashed border-emerald-300 bg-emerald-50/50 p-3.5">
-              <div className="flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="text-xs font-bold text-emerald-950">
-                    Kategori barang belum dimasukkan
-                  </p>
-                  <p className="mt-0.5 text-[11px] text-emerald-800/80">
-                    Ada {unaddedProducts.length} barang lain di katalog yang bisa
-                    ditambahkan ke pengajuan ini:
-                  </p>
-                </div>
-                <span className="shrink-0 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
-                  {unaddedProducts.length} tersedia
-                </span>
-              </div>
-
-              <div className="mt-3 space-y-2">
-                {unaddedProducts.map((p) => (
-                  <div
-                    key={p.id}
-                    className="flex items-center justify-between gap-3 rounded-md border border-emerald-200/80 bg-surface p-2.5 shadow-2xs"
+                  <AdminButton
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => handleAddProduct(p)}
                   >
-                    <div className="min-w-0">
-                      <p className="truncate text-xs font-semibold text-ink-900">
-                        {p.name}
-                      </p>
-                      <p className="text-[11px] text-muted">
-                        Stok pusat:{' '}
-                        {p.central_stock.toLocaleString('id-ID')} {p.unit}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleAddProduct(p)}
-                      className="inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-md bg-ink-900 px-3 py-1.5 text-xs font-semibold text-white shadow-2xs transition-all hover:bg-ink-700 active:scale-95"
-                    >
-                      <Plus className="size-3.5" aria-hidden="true" />
-                      <span>+ Tambah Kategori</span>
-                    </button>
-                  </div>
-                ))}
-              </div>
+                    <Plus className="size-3.5" aria-hidden="true" />
+                    <span>Tambah</span>
+                  </AdminButton>
+                </div>
+              ))}
             </div>
-          ) : null}
+          </div>
+        ) : null}
 
+        <div className="space-y-1.5">
           <label
             htmlFor="edit-order-note"
-            className="mt-4 block text-sm font-semibold text-ink-900"
+            className="block text-[13px] leading-[18px] font-medium text-[var(--ink-muted)]"
           >
             Catatan cabang
           </label>
@@ -2819,37 +2805,17 @@ function EditOrderModal({
             value={note}
             maxLength={1000}
             onChange={(event) => setNote(event.target.value)}
-            className="mt-2 min-h-20 w-full rounded-md border border-line bg-surface p-3 text-sm focus-visible:outline-2 focus-visible:outline-ume"
+            className="min-h-[84px] w-full resize-y rounded-[var(--r-control)] border border-[var(--border)] bg-[var(--surface)] p-3 text-[14px] text-[var(--ink)]"
           />
-          {items.length === 0 ? (
-            <p role="alert" className="mt-2 text-sm text-crit-fg">
-              Sisakan minimal satu barang.
-            </p>
-          ) : null}
-          <div className="mt-5 flex flex-wrap justify-end gap-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="min-h-11 rounded-md border border-line bg-surface px-4 text-sm font-semibold text-ink-900"
-            >
-              Kembali
-            </button>
-            <button
-              type="button"
-              disabled={pending || !items.length}
-              onClick={() =>
-                void onSave(order.id, note, items)
-                  .then(onClose)
-                  .catch(() => undefined)
-              }
-              className="min-h-11 rounded-md bg-ink-900 px-4 text-sm font-semibold text-white disabled:opacity-50"
-            >
-              {pending ? 'Menyimpan...' : 'Simpan perubahan'}
-            </button>
-          </div>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+        </div>
+
+        {items.length === 0 ? (
+          <p role="alert" className="text-[13px] font-medium text-[var(--danger)]">
+            Sisakan minimal satu barang.
+          </p>
+        ) : null}
+      </div>
+    </AdminModal>
   )
 }
 
@@ -2988,209 +2954,275 @@ function ProfilePanel({
     }
   }
 
+  const photoInputRef = useRef<HTMLInputElement>(null)
+
   return (
     <section
       aria-labelledby="profile-heading"
-      className="mitra-fade-up"
+      className="space-y-6 lg:space-y-8 pb-20 lg:pb-0"
     >
-      <MitraSectionHeader
+      <PageHeader
         id="profile-heading"
-        eyebrow="Data mitra"
-        title="Profil mitra"
-        subtitle="Perbarui data cabang yang digunakan untuk pengiriman barang."
-        icon={<UserRound className="size-6" aria-hidden="true" />}
-        iconTint="peach"
+        title="Profil"
+        description="Perbarui data cabang yang digunakan untuk pengiriman barang."
       />
 
       <form
-        className="mt-6 overflow-hidden rounded-[var(--mitra-radius-panel)] border border-[var(--mitra-line)] bg-[var(--mitra-surface)] shadow-[var(--mitra-shadow-card)]"
+        id="mitra-profile-form"
+        className="space-y-6 lg:space-y-8"
         onSubmit={(event) => {
           event.preventDefault()
           saveProfile.mutate()
         }}
       >
-        {/* Header Profil Netral (surface-2 solid, tanpa gradasi peach) */}
-        <div className="flex flex-wrap items-center gap-5 border-b border-[var(--mitra-line)] bg-[var(--mitra-surface-2)] p-5 sm:p-7">
-          {photo ? (
-            <img
-              src={resolveImageUrl(photo) ?? ''}
-              alt="Foto profil mitra"
-              className="size-24 shrink-0 rounded-full object-cover ring-4 ring-white shadow-[var(--mitra-shadow-card)]"
-            />
-          ) : (
-            <span className="grid size-24 shrink-0 place-items-center rounded-full bg-[var(--mitra-surface)] text-[var(--mitra-brand)] ring-4 ring-white shadow-[var(--mitra-shadow-card)]">
-              <Store className="size-9" aria-hidden="true" />
-            </span>
-          )}
-          <div className="min-w-0 flex-1">
-            <label
-              htmlFor="profile-photo"
-              className="block text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--mitra-ink-muted)]"
-            >
-              Foto profil
-            </label>
-            <input
-              id="profile-photo"
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              aria-describedby={
-                photoError ? 'profile-photo-error' : 'profile-photo-help'
-              }
-              onChange={(event) => {
-                void handlePhotoChange(event.target.files?.[0])
-                event.target.value = ''
-              }}
-              className="mt-2 block max-w-full text-sm text-[var(--mitra-ink-muted)] file:mr-3 file:min-h-11 file:cursor-pointer file:rounded-[var(--mitra-radius-pill)] file:border file:border-[var(--mitra-line)] file:bg-[var(--mitra-surface)] file:px-4 file:text-sm file:font-semibold file:text-[var(--mitra-ink)] file:shadow-[var(--mitra-shadow-card)] file:transition-colors hover:file:border-[var(--mitra-brand)]/40 hover:file:bg-[var(--mitra-brand-soft)]/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--mitra-brand)]"
-            />
-            <p
-              id="profile-photo-help"
-              className="mt-2 text-xs text-[var(--mitra-ink-muted)]"
-            >
-              JPG, PNG, atau WebP. Foto akan dipotong persegi dan diperkecil
-              otomatis.
-            </p>
-            {photoError ? (
-              <p
-                id="profile-photo-error"
-                className="mt-2 text-sm font-medium text-[var(--mitra-status-crit-fg)]"
-                role="alert"
-              >
-                {photoError}
-              </p>
-            ) : null}
-            {photo ? (
-              <MitraButton
-                type="button"
-                variant="danger-ghost"
-                size="sm"
-                onClick={() => {
-                  setPhoto(null)
-                  setPhotoError('')
-                }}
-                className="mt-2"
-              >
-                Hapus foto
-              </MitraButton>
-            ) : null}
-          </div>
-        </div>
+        {/* Section 1: Foto profil */}
+        <section className="space-y-4">
+          <SectionHeader title="Foto profil" />
+          <SurfaceCard>
+            <div className="flex flex-wrap items-center gap-4">
+              {photo ? (
+                <img
+                  src={resolveImageUrl(photo) ?? ''}
+                  alt="Foto profil mitra"
+                  className="size-[72px] shrink-0 rounded-full border border-[var(--border)] object-cover"
+                />
+              ) : (
+                <span className="grid size-[72px] shrink-0 place-items-center rounded-full border border-[var(--border)] bg-[var(--surface-muted)] text-[var(--ink-muted)]">
+                  <Store className="size-7" aria-hidden="true" />
+                </span>
+              )}
 
-        {/* Form Body */}
-        <div className="space-y-6 p-5 sm:p-7">
-          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            <div data-tour="profile-section" className="group">
-              <label
-                htmlFor="profile-name"
-                className="block text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--mitra-ink-muted)] transition-colors group-focus-within:text-[var(--mitra-brand)]"
-              >
-                Nama mitra
-              </label>
-              <input
-                id="profile-name"
-                required
-                minLength={2}
-                maxLength={120}
-                value={name}
-                onChange={(event) => setName(event.target.value)}
-                className="mt-1.5 min-h-12 w-full rounded-[var(--mitra-radius-input)] border border-[var(--mitra-line)] bg-[var(--mitra-surface)] px-3.5 text-base text-[var(--mitra-ink)] transition-colors focus:border-[var(--mitra-brand)] focus:outline-none focus:ring-2 focus:ring-[var(--mitra-brand)]/20"
-              />
+              <div className="min-w-0 flex-1 space-y-2">
+                <input
+                  ref={photoInputRef}
+                  id="profile-photo"
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  aria-describedby={
+                    photoError ? 'profile-photo-error' : 'profile-photo-help'
+                  }
+                  onChange={(event) => {
+                    void handlePhotoChange(event.target.files?.[0])
+                    event.target.value = ''
+                  }}
+                  className="sr-only"
+                />
+                <div className="flex flex-wrap items-center gap-3">
+                  <AdminButton
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={isProcessingPhoto}
+                    onClick={() => photoInputRef.current?.click()}
+                  >
+                    {isProcessingPhoto ? (
+                      <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <ImagePlus className="size-4" aria-hidden="true" />
+                    )}
+                    <span>Ganti foto</span>
+                  </AdminButton>
+                  {photo ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPhoto(null)
+                        setPhotoError('')
+                      }}
+                      className="inline-flex min-h-11 sm:min-h-9 cursor-pointer items-center text-[13px] font-medium text-[var(--danger)] hover:underline"
+                    >
+                      Hapus foto
+                    </button>
+                  ) : null}
+                </div>
+                <p
+                  id="profile-photo-help"
+                  className="text-[13px] leading-[18px] text-[var(--ink-muted)]"
+                >
+                  JPG, PNG, atau WebP maksimal 5 MB. Foto akan dipotong persegi secara otomatis.
+                </p>
+                {photoError ? (
+                  <p
+                    id="profile-photo-error"
+                    className="text-[13px] font-medium text-[var(--danger)]"
+                    role="alert"
+                  >
+                    {photoError}
+                  </p>
+                ) : null}
+              </div>
             </div>
+          </SurfaceCard>
+        </section>
 
-            <div className="group">
-              <label
-                htmlFor="profile-pic"
-                className="block text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--mitra-ink-muted)] transition-colors group-focus-within:text-[var(--mitra-brand)]"
-              >
-                Nama PIC
-              </label>
-              <input
-                id="profile-pic"
-                required
-                minLength={2}
-                maxLength={120}
-                value={picName}
-                onChange={(event) => setPicName(event.target.value)}
-                className="mt-1.5 min-h-12 w-full rounded-[var(--mitra-radius-input)] border border-[var(--mitra-line)] bg-[var(--mitra-surface)] px-3.5 text-base text-[var(--mitra-ink)] transition-colors focus:border-[var(--mitra-brand)] focus:outline-none focus:ring-2 focus:ring-[var(--mitra-brand)]/20"
-              />
+        {/* Section 2: Data mitra */}
+        <section className="space-y-4">
+          <SectionHeader title="Data mitra" />
+          <SurfaceCard>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              <div data-tour="profile-section" className="space-y-1.5">
+                <label
+                  htmlFor="profile-name"
+                  className="block text-[13px] leading-[18px] font-medium text-[var(--ink-muted)]"
+                >
+                  Nama mitra
+                </label>
+                <input
+                  id="profile-name"
+                  required
+                  minLength={2}
+                  maxLength={120}
+                  value={name}
+                  onChange={(event) => setName(event.target.value)}
+                  className={adminInputClass}
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="profile-pic"
+                  className="block text-[13px] leading-[18px] font-medium text-[var(--ink-muted)]"
+                >
+                  Nama PIC
+                </label>
+                <input
+                  id="profile-pic"
+                  required
+                  minLength={2}
+                  maxLength={120}
+                  value={picName}
+                  onChange={(event) => setPicName(event.target.value)}
+                  className={adminInputClass}
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="profile-phone"
+                  className="block text-[13px] leading-[18px] font-medium text-[var(--ink-muted)]"
+                >
+                  Nomor telepon
+                </label>
+                <input
+                  id="profile-phone"
+                  type="tel"
+                  inputMode="tel"
+                  required
+                  minLength={8}
+                  maxLength={24}
+                  value={phone}
+                  onChange={(event) => setPhone(event.target.value)}
+                  placeholder="Contoh: 081234567890"
+                  className={adminInputClass}
+                />
+              </div>
+
+              <div className="space-y-1.5 sm:col-span-2 lg:col-span-3">
+                <label
+                  htmlFor="profile-address"
+                  className="block text-[13px] leading-[18px] font-medium text-[var(--ink-muted)]"
+                >
+                  Alamat
+                </label>
+                <textarea
+                  id="profile-address"
+                  required
+                  minLength={5}
+                  maxLength={500}
+                  rows={4}
+                  value={address}
+                  onChange={(event) => setAddress(event.target.value)}
+                  className="min-h-[96px] w-full resize-y rounded-[var(--r-control)] border border-[var(--border)] bg-[var(--surface)] p-3 text-[14px] text-[var(--ink)] placeholder:text-[var(--ink-muted)] transition-colors focus:border-[var(--brand)] focus:outline-none focus:ring-2 focus:ring-[var(--brand-soft)]"
+                />
+              </div>
             </div>
+          </SurfaceCard>
+        </section>
 
-            <div className="group">
-              <label
-                htmlFor="profile-phone"
-                className="block text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--mitra-ink-muted)] transition-colors group-focus-within:text-[var(--mitra-brand)]"
-              >
-                Nomor telepon
-              </label>
-              <input
-                id="profile-phone"
-                type="tel"
-                inputMode="tel"
-                required
-                minLength={8}
-                maxLength={24}
-                value={phone}
-                onChange={(event) => setPhone(event.target.value)}
-                placeholder="Contoh: 081234567890"
-                className="mt-1.5 min-h-12 w-full rounded-[var(--mitra-radius-input)] border border-[var(--mitra-line)] bg-[var(--mitra-surface)] px-3.5 text-base text-[var(--mitra-ink)] placeholder:text-[var(--mitra-ink-muted)]/70 transition-colors focus:border-[var(--mitra-brand)] focus:outline-none focus:ring-2 focus:ring-[var(--mitra-brand)]/20"
-              />
-            </div>
-
-            <div className="group sm:col-span-2 lg:col-span-3">
-              <label
-                htmlFor="profile-address"
-                className="block text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--mitra-ink-muted)] transition-colors group-focus-within:text-[var(--mitra-brand)]"
-              >
-                Alamat
-              </label>
-              <textarea
-                id="profile-address"
-                required
-                minLength={5}
-                maxLength={500}
-                rows={4}
-                value={address}
-                onChange={(event) => setAddress(event.target.value)}
-                className="mt-1.5 w-full resize-y rounded-[var(--mitra-radius-input)] border border-[var(--mitra-line)] bg-[var(--mitra-surface)] p-3.5 text-base text-[var(--mitra-ink)] transition-colors focus:border-[var(--mitra-brand)] focus:outline-none focus:ring-2 focus:ring-[var(--mitra-brand)]/20"
-              />
-            </div>
-          </div>
-
-          <div>
+        {/* Section 3: Wilayah */}
+        <section className="space-y-4">
+          <SectionHeader title="Wilayah" />
+          <SurfaceCard>
             <RegionPicker
               idPrefix="profile-region"
               value={region}
               onChange={setRegion}
               theme="mitra"
             />
-          </div>
+          </SurfaceCard>
+        </section>
 
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--mitra-line)] pt-5">
-            <MitraButton
-              type="submit"
-              variant="primary"
-              disabled={saveProfile.isPending || isProcessingPhoto}
-              className="w-full sm:w-auto"
-            >
-              {saveProfile.isPending || isProcessingPhoto ? (
-                <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-              ) : (
-                <Save className="size-4" aria-hidden="true" />
-              )}
-              <span>Simpan profil</span>
-            </MitraButton>
+        {/* Desktop inline save */}
+        <div className="hidden lg:flex lg:justify-end">
+          <AdminButton
+            type="submit"
+            variant="primary"
+            disabled={saveProfile.isPending || isProcessingPhoto}
+          >
+            {saveProfile.isPending || isProcessingPhoto ? (
+              <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+            ) : (
+              <Save className="size-4" aria-hidden="true" />
+            )}
+            <span>Simpan profil</span>
+          </AdminButton>
+        </div>
 
-            <MitraButton
+        {/* Mobile sticky save */}
+        <div className="lg:hidden">
+          <StickyActionBar
+            summary={
+              <p className="text-[13px] leading-[18px] text-[var(--ink-muted)]">
+                Pastikan data cabang sudah benar
+              </p>
+            }
+            action={
+              <AdminButton
+                type="submit"
+                variant="primary"
+                disabled={saveProfile.isPending || isProcessingPhoto}
+                className="w-full sm:w-auto"
+              >
+                {saveProfile.isPending || isProcessingPhoto ? (
+                  <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                ) : (
+                  <Save className="size-4" aria-hidden="true" />
+                )}
+                <span>Simpan profil</span>
+              </AdminButton>
+            }
+          />
+        </div>
+      </form>
+
+      {/* Section 4: Akun */}
+      <section className="space-y-4">
+        <SectionHeader
+          title="Akun"
+          description="Keluar dari sesi portal mitra pada perangkat ini."
+        />
+        <SurfaceCard>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0">
+              <p className="text-[14px] leading-[20px] font-semibold text-[var(--ink)]">
+                Keluar dari akun
+              </p>
+              <p className="text-[13px] leading-[18px] text-[var(--ink-muted)]">
+                Anda perlu masuk kembali untuk mengakses data stok dan pesanan.
+              </p>
+            </div>
+            <AdminButton
               type="button"
-              variant="danger-ghost"
+              variant="danger-soft"
               onClick={onLogout}
-              className="w-full border border-[var(--mitra-line)] sm:w-auto"
+              className="w-full sm:w-auto shrink-0"
             >
               <LogOut className="size-4" aria-hidden="true" />
               <span>Keluar dari akun</span>
-            </MitraButton>
+            </AdminButton>
           </div>
-        </div>
-      </form>
+        </SurfaceCard>
+      </section>
     </section>
   )
 }

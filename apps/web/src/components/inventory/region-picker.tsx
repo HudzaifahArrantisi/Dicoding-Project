@@ -1,5 +1,4 @@
 import { useQuery } from '@tanstack/react-query'
-import { MapPin } from 'lucide-react'
 import {
   getProvinces,
   getRegencies,
@@ -69,25 +68,14 @@ export function RegionPicker({
 
   if (theme === 'mitra') {
     return (
-      <fieldset className="rounded-[var(--mitra-radius-card)] border border-[var(--mitra-line)] bg-[var(--mitra-bg-app)] p-4 sm:p-5">
+      <fieldset className="border-0 p-0 m-0">
         <legend className="sr-only">Wilayah</legend>
-        <div className="mb-4 flex items-center gap-2.5">
-          <span
-            aria-hidden="true"
-            className="grid size-8 shrink-0 place-items-center rounded-full border border-[var(--mitra-line)] bg-[var(--mitra-surface)] text-[var(--mitra-ink)]"
-          >
-            <MapPin className="size-4" />
-          </span>
-          <span className="font-[var(--mitra-font-display)] text-sm font-bold text-[var(--mitra-ink)]">
-            Wilayah
-          </span>
-        </div>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           {fields.map((field) => (
-            <div key={field.key} className="group">
+            <div key={field.key} className="space-y-1.5">
               <label
                 htmlFor={`${idPrefix}-${field.key}`}
-                className="mb-1.5 block text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--mitra-ink-muted)] transition-colors group-focus-within:text-[var(--mitra-brand)]"
+                className="block text-[13px] leading-[18px] font-medium text-[var(--ink-muted)]"
               >
                 {field.label}
               </label>
@@ -122,7 +110,7 @@ export function RegionPicker({
                   if (field.key === 'village_code')
                     onChange({ ...value, village_code: code })
                 }}
-                className="min-h-12 w-full rounded-[var(--mitra-radius-input)] border border-[var(--mitra-line)] bg-[var(--mitra-surface)] px-3.5 text-base text-[var(--mitra-ink)] transition-colors focus:border-[var(--mitra-brand)] focus:outline-none focus:ring-2 focus:ring-[var(--mitra-brand)]/20 disabled:cursor-not-allowed disabled:bg-[var(--mitra-bg-app)]/70 disabled:text-[var(--mitra-ink-muted)]"
+                className="h-11 w-full rounded-[var(--r-control)] border border-[var(--border)] bg-[var(--surface)] px-3 text-[14px] text-[var(--ink)] transition-colors focus:border-[var(--brand)] focus:outline-none focus:ring-2 focus:ring-[var(--brand-soft)] disabled:cursor-not-allowed disabled:bg-[var(--surface-muted)] disabled:text-[var(--ink-muted)]"
               >
                 <option value="">
                   {field.query.isPending && field.enabled
@@ -139,7 +127,7 @@ export function RegionPicker({
                 <button
                   type="button"
                   onClick={() => void field.query.refetch()}
-                  className="mt-1 min-h-11 text-sm font-medium text-[var(--mitra-status-crit-fg)] underline focus-visible:outline-2 focus-visible:outline-[var(--mitra-brand)]"
+                  className="mt-1 inline-flex min-h-11 items-center text-[13px] font-medium text-[var(--danger)] underline"
                 >
                   Gagal memuat {field.label.toLowerCase()}. Coba lagi
                 </button>
