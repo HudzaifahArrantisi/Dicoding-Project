@@ -1,4 +1,5 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
+import '@/styles/admin-tokens.css'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Dialog } from 'radix-ui'
@@ -31,6 +32,12 @@ import {
 } from 'lucide-react'
 import { ORDER_STATUS_LABEL, getStockStatus, type OrderStatus } from '@daisuki/shared'
 import { toast } from 'sonner'
+import {
+  MitraDesktopPillNav,
+  MitraMobileBottomNav,
+  MitraMobileTopbar,
+} from '@/components/mitra/navigation'
+import { PageShell } from '@/components/ui-app'
 import {
   MitraButton,
   MitraSectionHeader,
@@ -160,19 +167,6 @@ function validOrderQuantity(qty: string): boolean {
   )
 }
 
-const tabItems: Array<{
-  id: PortalTab
-  label: string
-  Icon: typeof Store
-}> = [
-  { id: 'stocks', label: 'Stok saya', Icon: Store },
-  { id: 'order', label: 'Pesan', Icon: PackagePlus },
-  { id: 'history', label: 'Lacak', Icon: Truck },
-  { id: 'logs', label: 'Log Stok', Icon: History },
-  { id: 'profile', label: 'Profil', Icon: UserRound },
-  { id: 'chat', label: 'Chat AI', Icon: MessageSquare },
-]
-
 function errorMessage(error: unknown) {
   if (error instanceof Error) {
     const msg = error.message.trim()
@@ -197,11 +191,6 @@ function MitraPortal() {
   const [activeTab, setActiveTab] = useState<PortalTab>(chat ? 'chat' : 'stocks')
   const [lastChatId, setLastChatId] = useState<string | null>(chat ?? null)
   useEffect(() => { if (chat) { setActiveTab('chat'); setLastChatId(chat) } }, [chat])
-  const [hoveredIndex, setHoveredIndex] = useState<number | null>(null)
-  const activeIndex = Math.max(
-    0,
-    tabItems.findIndex((item) => item.id === activeTab),
-  )
   const [activeTour, setActiveTour] = useState<MitraTour | null>(null)
   const [deliveryTourStep, setDeliveryTourStep] = useState(-1)
   const [editedStocks, setEditedStocks] = useState<Partial<Record<string, number>>>({})
@@ -214,7 +203,6 @@ function MitraPortal() {
 
   const openTab = useCallback((nextTab: PortalTab) => {
     setActiveTab(nextTab)
-    setHoveredIndex(null)
     if (nextTab === 'chat') {
       const existingChatId = chat ?? lastChatId
       if (existingChatId) {
@@ -612,10 +600,8 @@ function MitraPortal() {
 
   if (authLoading || !user || user.role !== 'mitra') {
     return (
-      <main className="mitra-shell grid min-h-screen place-items-center">
-        <div className="mitra-shell-blob-top" aria-hidden="true" />
-        <div className="mitra-shell-blob-bottom" aria-hidden="true" />
-        <p className="text-sm font-medium text-[var(--mitra-ink-muted)]" role="status">
+      <main className="mitra-shell grid min-h-[100dvh] place-items-center bg-[var(--bg)]">
+        <p className="text-sm font-medium text-[var(--ink-muted)]" role="status">
           Memeriksa akses mitra...
         </p>
       </main>
@@ -624,25 +610,83 @@ function MitraPortal() {
 
   return (
     <div
-      className={`dashboard-page mitra-shell ${
+      className={`mitra-shell overflow-x-clip text-[var(--ink)] ${
         activeTab === 'chat'
-          ? 'flex h-dvh flex-col overflow-hidden'
-          : activeTab === 'order'
-            ? 'min-h-screen pb-[calc(5.75rem+env(safe-area-inset-bottom))] lg:pb-8'
-            : 'min-h-screen pb-[calc(6rem+env(safe-area-inset-bottom))] lg:pb-8'
+          ? 'flex h-[100dvh] flex-col overflow-hidden'
+          : 'app-scroll-main min-h-[100dvh]'
       }`}
     >
+      {activeTab !== 'chat' ? (
+        <MitraMobileTopbar
+          partnerName={user.partner_name ?? 'Portal Mitra'}
+          photoUrl={user.partner_photo_url ? resolveImageUrl(user.partner_photo_url) : null}
+          activeTab={activeTab}
+          onSelectProfile={() => openTab('profile')}
+          onLogout={handleLogout}
+        />
+      ) : null}
+
       <main
         className={
           activeTab === 'chat'
-            ? 'flex min-h-0 w-full flex-1 flex-col overflow-hidden p-0 pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:pr-0 lg:pb-0'
-            : activeTab === 'stocks'
-              ? 'mx-auto max-w-[1080px] px-4 pb-6 sm:px-6 sm:pb-8 lg:pr-28'
-              : activeTab === 'order'
-                ? 'mx-auto max-w-[1080px] px-4 pt-4 pb-2 sm:px-6 sm:pt-6 sm:pb-4 lg:pr-28'
-                : 'mx-auto max-w-[1080px] px-4 py-6 sm:px-6 sm:py-8 lg:pr-28'
+            ? 'flex min-h-0 w-full flex-1 flex-col overflow-hidden pb-[calc(64px+env(safe-area-inset-bottom))] lg:pr-[120px] lg:pb-0'
+            : 'min-w-0 lg:pr-[120px]'
         }
       >
+        {activeTab === 'chat' ? (
+          <MitraChatRoom
+            sessionId={chat ?? null}
+            partnerName={user.partner_name}
+            onSelectSession={(id) => {
+              setLastChatId(id)
+              void navigate({ to: '/mitra', search: { chat: id } })
+            }}
+            onSessionStarted={(id) => {
+              setLastChatId(id)
+              void navigate({ to: '/mitra', search: { chat: id }, replace: true })
+            }}
+            onNewSession={() => {
+              setLastChatId(null)
+              void navigate({ to: '/mitra', search: { chat: undefined }, replace: true })
+            }}
+            onStartTour={setActiveTour}
+            onQuickNav={(action) => {
+              if (action.target === 'restock') setActiveTab('order')
+              else if (action.target === 'delivery') setActiveTab('history')
+              else if (action.target === 'stock_report') setActiveTab('stocks')
+              else if (action.target === 'logs') setActiveTab('logs')
+              else if (action.target === 'profile') setActiveTab('profile')
+            }}
+            onApplyRestockDraft={(draft) => {
+              const available = stocksQuery.data ?? []
+              const nextItems: DraftOrderItem[] = []
+              for (const item of draft.items) {
+                const needle = item.product_name.trim().toLowerCase()
+                const matched = available.find(
+                  (stock) =>
+                    stock.product_name.toLowerCase() === needle ||
+                    stock.product_name.toLowerCase().includes(needle) ||
+                    needle.includes(stock.product_name.toLowerCase().split(' ')[0] ?? ''),
+                )
+                if (matched && Number(item.qty) > 0) {
+                  nextItems.push({
+                    product_id: matched.product_id,
+                    qty: String(Math.round(Number(item.qty))),
+                  })
+                }
+              }
+              if (nextItems.length > 0) {
+                setOrderItems(nextItems)
+                if (draft.note) setOrderNote(draft.note)
+                setActiveTab('order')
+                toast.success('Draft restock dimasukkan ke form pesan')
+              } else {
+                setActiveTab('order')
+              }
+            }}
+          />
+        ) : (
+          <PageShell variant="mitra">
         {activeTab === 'stocks' && financeQuery.data ? (
           <MitraIncomeHero
             salesToday={Number(financeQuery.data.sales_estimate_today)}
@@ -656,7 +700,7 @@ function MitraPortal() {
           />
         ) : null}
 
-        <div key={activeTab === 'chat' ? 'chat' : activeTab} className={activeTab === 'chat' ? '' : 'mitra-fade-up'}>
+        <div>
         {activeTab !== 'chat' && pendingRecalls.length > 0 ? (
           <section
             role="alert"
@@ -781,59 +825,8 @@ function MitraPortal() {
             onLogout={handleLogout}
           />
         ) : null}
-        {activeTab === 'chat' ? (
-          <MitraChatRoom
-            sessionId={chat ?? null}
-            partnerName={user.partner_name}
-            onSelectSession={(id) => {
-              setLastChatId(id)
-              void navigate({ to: '/mitra', search: { chat: id } })
-            }}
-            onSessionStarted={(id) => {
-              setLastChatId(id)
-              void navigate({ to: '/mitra', search: { chat: id }, replace: true })
-            }}
-            onNewSession={() => {
-              setLastChatId(null)
-              void navigate({ to: '/mitra', search: { chat: undefined }, replace: true })
-            }}
-            onStartTour={setActiveTour}
-            onQuickNav={(action) => {
-              if (action.target === 'restock') setActiveTab('order')
-              else if (action.target === 'delivery') setActiveTab('history')
-              else if (action.target === 'stock_report') setActiveTab('stocks')
-              else if (action.target === 'logs') setActiveTab('logs')
-              else if (action.target === 'profile') setActiveTab('profile')
-            }}
-            onApplyRestockDraft={(draft) => {
-              const available = stocksQuery.data ?? []
-              const nextItems: DraftOrderItem[] = []
-              for (const item of draft.items) {
-                const needle = item.product_name.trim().toLowerCase()
-                const matched = available.find(
-                  (stock) =>
-                    stock.product_name.toLowerCase() === needle ||
-                    stock.product_name.toLowerCase().includes(needle) ||
-                    needle.includes(stock.product_name.toLowerCase().split(' ')[0] ?? ''),
-                )
-                if (matched && Number(item.qty) > 0) {
-                  nextItems.push({
-                    product_id: matched.product_id,
-                    qty: String(Math.round(Number(item.qty))),
-                  })
-                }
-              }
-              if (nextItems.length > 0) {
-                setOrderItems(nextItems)
-                if (draft.note) setOrderNote(draft.note)
-                setActiveTab('order')
-                toast.success('Draft restock dimasukkan ke form pesan')
-              } else {
-                setActiveTab('order')
-              }
-            }}
-          />
-        ) : null}
+          </PageShell>
+        )}
       </main>
 
       {activeTour ? (
@@ -990,141 +983,18 @@ function MitraPortal() {
         </Dialog.Portal>
       </Dialog.Root>
 
-      <div className="fixed inset-x-0 bottom-0 z-30 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2 lg:pointer-events-none lg:inset-x-auto lg:right-4 lg:bottom-auto lg:top-1/2 lg:-translate-y-1/2 lg:p-0">
-        <div className="mx-auto flex max-w-[1080px] items-center justify-center gap-2 sm:px-3 lg:mx-0 lg:max-w-none lg:flex-col lg:gap-2.5 lg:p-0">
-          <nav
-            onMouseLeave={() => setHoveredIndex(null)}
-            style={
-              {
-                '--active-index': activeIndex,
-                '--hover-index': hoveredIndex ?? activeIndex,
-              } as React.CSSProperties
-            }
-            className="pointer-events-auto relative grid min-w-0 flex-1 max-w-[460px] grid-cols-7 items-center rounded-[var(--mitra-radius-pill)] border border-[var(--mitra-line)] bg-[var(--mitra-surface)]/88 p-1.5 shadow-[var(--mitra-shadow-float)] backdrop-blur-2xl backdrop-saturate-150 sm:max-w-[520px] lg:flex lg:max-h-[calc(100dvh-6.5rem)] lg:w-[86px] lg:flex-none lg:flex-col lg:gap-2 lg:overflow-visible lg:rounded-[var(--mitra-radius-panel)] lg:p-2"
-            aria-label="Menu mitra"
-          >
-            {/* Track Kliping Internal untuk Kapsul Geser (agar tooltip desktop tidak terpotong) */}
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit]"
-            >
-              {/* Kapsul Hover Geser (Tint Brand-Soft) */}
-              <div
-                className={`liquid-pill-hover-mitra pointer-events-none absolute z-0 rounded-[var(--mitra-radius-pill)] lg:rounded-[20px] bg-[var(--mitra-brand-soft)]/85
-                  top-1.5 bottom-1.5 left-1.5 w-[calc((100%-12px)/7)]
-                  lg:top-2 lg:bottom-auto lg:left-2 lg:h-[62px] lg:w-[calc(100%-16px)]
-                  ${
-                    hoveredIndex !== null && hoveredIndex !== activeIndex
-                      ? 'opacity-100 scale-100'
-                      : 'pointer-events-none opacity-0 scale-95'
-                  }`}
-              />
+      <MitraMobileBottomNav
+        activeTab={activeTab}
+        onSelectTab={openTab}
+        trackingNotificationCount={trackingNotificationCount}
+      />
 
-              {/* Kapsul Aktif Geser (Merah Brand Solid tanpa gradasi/glow) */}
-              <div
-                className="liquid-pill-active-mitra pointer-events-none absolute z-0 rounded-[var(--mitra-radius-pill)] lg:rounded-[20px] bg-[var(--mitra-brand)]
-                  top-1.5 bottom-1.5 left-1.5 w-[calc((100%-12px)/7)]
-                  lg:top-2 lg:bottom-auto lg:left-2 lg:h-[62px] lg:w-[calc(100%-16px)]"
-              />
-            </div>
-
-            {tabItems.map(({ id, label, Icon }, index) => {
-              const isActive = activeTab === id
-              return (
-                <button
-                  key={id}
-                  data-tour={id === 'logs' ? 'logs-tab' : undefined}
-                  type="button"
-                  onMouseEnter={() => setHoveredIndex(index)}
-                  onClick={() => openTab(id)}
-                  aria-current={isActive ? 'page' : undefined}
-                  className={`mitra-press group relative z-10 flex min-h-[52px] w-full flex-col items-center justify-center gap-1 rounded-[var(--mitra-radius-pill)] px-1 py-1 text-[10px] font-semibold cursor-pointer lg:h-[62px] lg:rounded-[20px] ${
-                    isActive
-                      ? 'scale-[1.02] text-white lg:scale-100'
-                      : 'text-[var(--mitra-ink-muted)] hover:text-[var(--mitra-brand-deep)]'
-                  }`}
-                >
-                  <Icon
-                    className={`size-4.5 shrink-0 transition-transform duration-200 ease-[var(--mitra-ease)] sm:size-5 ${
-                      isActive ? 'scale-105' : 'group-hover:-translate-y-0.5'
-                    }`}
-                    aria-hidden="true"
-                  />
-                  <span
-                    className={`max-w-full truncate leading-none tracking-tight ${
-                      isActive ? 'block' : 'hidden sm:block'
-                    }`}
-                  >
-                    {label}
-                  </span>
-
-                  {/* Tooltip Desktop di sisi kiri pill */}
-                  <span
-                    role="tooltip"
-                    className="pointer-events-none absolute right-[calc(100%+12px)] top-1/2 hidden -translate-y-1/2 translate-x-1 whitespace-nowrap rounded-[var(--mitra-radius-pill)] border border-[var(--mitra-line)] bg-[var(--mitra-ink)] px-3 py-1.5 text-xs font-semibold text-white opacity-0 shadow-[var(--mitra-shadow-card)] transition-all duration-200 ease-[var(--mitra-ease)] lg:block lg:group-hover:translate-x-0 lg:group-hover:opacity-100"
-                  >
-                    {label}
-                  </span>
-
-                  {id === 'history' && trackingNotificationCount > 0 ? (
-                    <span
-                      className={`absolute right-1 top-1 grid min-w-4 place-items-center rounded-[var(--mitra-radius-pill)] px-1 text-[9px] tabular-nums font-bold shadow-xs transition-colors sm:right-2 sm:text-[10px] ${
-                        isActive
-                          ? 'bg-white text-[var(--mitra-brand)]'
-                          : 'bg-[var(--mitra-brand)] text-white ring-2 ring-[var(--mitra-surface)]'
-                      }`}
-                      aria-label={`${trackingNotificationCount} pesanan perlu dilacak atau ditindaklanjuti`}
-                    >
-                      {trackingNotificationCount}
-                    </span>
-                  ) : null}
-                </button>
-              )
-            })}
-
-            {/* Tombol Keluar menyatu di dalam pill nav saat mode mobile (< lg) */}
-            <button
-              type="button"
-              onMouseEnter={() => setHoveredIndex(null)}
-              onClick={handleLogout}
-              aria-label="Keluar dari akun"
-              title="Keluar"
-              className="mitra-press group relative z-10 flex min-h-[52px] w-full flex-col items-center justify-center gap-1 rounded-[var(--mitra-radius-pill)] px-1 py-1 text-[10px] font-semibold text-[var(--mitra-ink-muted)] transition-colors hover:bg-[var(--mitra-brand-soft)]/80 hover:text-[var(--mitra-brand)] cursor-pointer lg:hidden"
-            >
-              <LogOut
-                className="size-4.5 shrink-0 transition-transform duration-200 ease-[var(--mitra-ease)] group-hover:-translate-y-0.5 sm:size-5"
-                aria-hidden="true"
-              />
-              <span className="hidden max-w-full truncate leading-none tracking-tight sm:block">
-                Keluar
-              </span>
-            </button>
-          </nav>
-
-          {/* Tombol Keluar terpisah di bawah pill nav hanya pada mode desktop (>= lg) */}
-          <button
-            type="button"
-            onClick={handleLogout}
-            aria-label="Keluar dari akun"
-            title="Keluar"
-            className="mitra-press pointer-events-auto group relative hidden shrink-0 flex-col items-center justify-center gap-1 border border-[var(--mitra-line)] bg-[var(--mitra-surface)]/88 text-[10px] font-semibold text-[var(--mitra-ink-muted)] shadow-[var(--mitra-shadow-float)] backdrop-blur-2xl backdrop-saturate-150 transition-colors hover:border-[var(--mitra-brand-soft)] hover:bg-[var(--mitra-brand-soft)]/80 hover:text-[var(--mitra-brand)] cursor-pointer lg:flex lg:h-[74px] lg:w-[86px] lg:rounded-[var(--mitra-radius-panel)] lg:p-2"
-          >
-            <LogOut
-              className="size-4.5 shrink-0 transition-transform duration-200 ease-[var(--mitra-ease)] group-hover:-translate-y-0.5 sm:size-5"
-              aria-hidden="true"
-            />
-            <span className="hidden max-w-full truncate leading-none tracking-tight sm:block">
-              Keluar
-            </span>
-            <span
-              role="tooltip"
-              className="pointer-events-none absolute right-[calc(100%+12px)] top-1/2 hidden -translate-y-1/2 translate-x-1 whitespace-nowrap rounded-[var(--mitra-radius-pill)] bg-[var(--mitra-brand-deep)] px-3 py-1.5 text-xs font-semibold text-white opacity-0 shadow-[var(--mitra-shadow-brand)] transition-all duration-200 ease-[var(--mitra-ease)] lg:block lg:group-hover:translate-x-0 lg:group-hover:opacity-100"
-            >
-              Keluar
-            </span>
-          </button>
-        </div>
-      </div>
+      <MitraDesktopPillNav
+        activeTab={activeTab}
+        onSelectTab={openTab}
+        onLogout={handleLogout}
+        trackingNotificationCount={trackingNotificationCount}
+      />
     </div>
   )
 }
