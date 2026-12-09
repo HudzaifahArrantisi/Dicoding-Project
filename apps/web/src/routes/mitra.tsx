@@ -1012,9 +1012,26 @@ interface StocksPanelProps {
 }
 
 function stockStatusToBadge(status: 'aman' | 'waspada' | 'kritis') {
-  if (status === 'kritis') return <StatusBadge tone="danger">Kritis</StatusBadge>
-  if (status === 'waspada') return <StatusBadge tone="warning">Menipis</StatusBadge>
-  return <StatusBadge tone="success">Aman</StatusBadge>
+  const dotClass =
+    status === 'kritis'
+      ? 'bg-[var(--danger)]'
+      : status === 'waspada'
+        ? 'bg-[var(--warning)]'
+        : 'bg-[var(--success)]'
+  const label =
+    status === 'kritis'
+      ? 'Status stok kritis'
+      : status === 'waspada'
+        ? 'Status stok waspada'
+        : 'Status stok aman'
+  return (
+    <span
+      role="img"
+      aria-label={label}
+      title={label}
+      className={`mt-1.5 inline-block size-2.5 shrink-0 rounded-full ${dotClass}`}
+    />
+  )
 }
 
 function StocksPanel({
@@ -1546,14 +1563,14 @@ function OrderForm({
                             <Store className="size-5 text-[var(--ink-muted)]" aria-hidden="true" />
                           )}
                         </div>
-                        <div className="min-w-0 flex-1">
+                        <div className="flex min-w-0 flex-1 items-start justify-between gap-2">
                           <h2
                             className="line-clamp-2 text-[15px] leading-[22px] font-semibold text-[var(--ink)]"
                             title={stock.product_name}
                           >
                             {stock.product_name}
                           </h2>
-                          <div className="mt-1">{stockStatusToBadge(status)}</div>
+                          {stockStatusToBadge(status)}
                         </div>
                       </div>
 
