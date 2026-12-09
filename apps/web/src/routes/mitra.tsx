@@ -37,13 +37,26 @@ import {
   MitraMobileBottomNav,
   MitraMobileTopbar,
 } from '@/components/mitra/navigation'
-import { PageShell } from '@/components/ui-app'
+import {
+  AdminButton,
+  AdminEmptyState,
+  AdminErrorState,
+  AdminModal,
+  AdminSkeleton,
+  PageHeader,
+  PageShell,
+  ProductCard,
+  SectionHeader,
+  StatCard,
+  StatusBadge,
+  StickyActionBar,
+  SurfaceCard,
+  adminInputClass,
+} from '@/components/ui-app'
 import {
   MitraButton,
   MitraSectionHeader,
   MitraStatusChip,
-  MITRA_TINT_BG,
-  getMitraProductTint,
   type MitraStatusTone,
 } from '@/components/mitra/ui'
 import {
@@ -111,50 +124,6 @@ const PRODUCT_IMAGE_BY_NAME: Record<string, string> = {
 /** Mengembalikan path foto resmi produk dari folder public berdasarkan nama produk. */
 function getProductImageUrl(productName: string): string | null {
   return PRODUCT_IMAGE_BY_NAME[productName.trim().toLowerCase()] ?? null
-}
-
-/** Hook visual count-up halus untuk angka statistik (menghormati prefers-reduced-motion). */
-function useCountUp(target: number, durationMs = 450): number {
-  const [displayValue, setDisplayValue] = useState(target)
-  const prevRef = useRef(target)
-
-  useEffect(() => {
-    if (typeof window === 'undefined') {
-      setDisplayValue(target)
-      prevRef.current = target
-      return
-    }
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    if (reduced || prevRef.current === target) {
-      setDisplayValue(target)
-      prevRef.current = target
-      return
-    }
-    const startVal = prevRef.current
-    const startTime = performance.now()
-    let rafId = 0
-
-    const step = (now: number) => {
-      const progress = Math.min(1, (now - startTime) / durationMs)
-      const eased = 1 - (1 - progress) ** 3
-      setDisplayValue(Math.round(startVal + (target - startVal) * eased))
-      if (progress < 1) {
-        rafId = window.requestAnimationFrame(step)
-      } else {
-        prevRef.current = target
-      }
-    }
-    rafId = window.requestAnimationFrame(step)
-    return () => window.cancelAnimationFrame(rafId)
-  }, [target, durationMs])
-
-  return displayValue
-}
-
-function stockStatusLabel(status: 'aman' | 'waspada' | 'kritis'): string {
-  if (status === 'kritis') return 'Kritis'
-  if (status === 'waspada') return 'Waspada'
-  return 'Aman'
 }
 
 function validOrderQuantity(qty: string): boolean {
@@ -687,46 +656,30 @@ function MitraPortal() {
           />
         ) : (
           <PageShell variant="mitra">
-        {activeTab === 'stocks' && financeQuery.data ? (
-          <MitraIncomeHero
-            salesToday={Number(financeQuery.data.sales_estimate_today)}
-            outflowToday={financeQuery.data.stock_outflow_units_today}
-            salesWeek={Number(financeQuery.data.sales_estimate_current_week)}
-            outflowWeek={financeQuery.data.stock_outflow_units_current_week}
-            currentWeek={financeQuery.data.current_week}
-            weekStartDay={Number(financeQuery.data.current_week_start_date.slice(8))}
-            weekEndDay={Number(financeQuery.data.current_week_end_date.slice(8))}
-            monthLabel={financeQuery.data.current_month_label}
-          />
-        ) : null}
-
         <div>
         {activeTab !== 'chat' && pendingRecalls.length > 0 ? (
           <section
             role="alert"
             aria-labelledby="mitra-recall-alert-title"
-            className={`${activeTab === 'stocks' && financeQuery.data ? 'relative z-20 -mt-7 mb-6' : 'mb-4'} overflow-hidden rounded-[22px] border border-[var(--mitra-line)] bg-[var(--mitra-surface)] px-3.5 py-3 shadow-[var(--mitra-shadow-card)] sm:px-4 sm:py-3.5`}
+            className="mb-4 overflow-hidden rounded-[var(--r-card)] border border-[var(--danger)]/25 bg-[var(--danger-soft)]/50 px-4 py-3.5"
           >
             <div className="flex items-center justify-between gap-3">
               <div className="flex min-w-0 items-center gap-3">
-                <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-[var(--mitra-status-crit-bg)] text-[var(--mitra-status-crit-fg)]">
+                <span className="grid size-10 shrink-0 place-items-center rounded-[var(--r-control)] bg-[var(--danger-soft)] text-[var(--danger)]">
                   <AlertTriangle className="size-5" aria-hidden="true" />
                 </span>
                 <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <h2
                       id="mitra-recall-alert-title"
-                      className="truncate font-[family-name:var(--font-display)] text-sm font-bold tracking-tight text-[var(--mitra-ink)] sm:text-base"
+                      className="truncate text-[15px] leading-[22px] font-semibold text-[var(--ink)]"
                     >
-                      Stok Ditarik Admin
+                      Stok ditarik admin
                     </h2>
-                    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[var(--mitra-status-warn-bg)] px-2 py-0.5 text-[11px] font-semibold text-[var(--mitra-status-warn-fg)]">
-                      <Truck className="size-3" aria-hidden="true" />
-                      Menunggu penjemputan
-                    </span>
+                    <StatusBadge tone="warning">Menunggu penjemputan</StatusBadge>
                   </div>
-                  <p className="mt-0.5 truncate text-xs text-[var(--mitra-ink-muted)]">
-                    <strong className="num font-semibold text-[var(--mitra-status-crit-fg)]">
+                  <p className="mt-0.5 truncate text-[13px] leading-[18px] text-[var(--ink-muted)]">
+                    <strong className="font-semibold tabular-nums text-[var(--danger)]">
                       {pendingRecallSummary.totalQty.toLocaleString('id-ID')} pcs
                     </strong>{' '}
                     · {pendingRecallSummary.items.length} produk · Restock dikunci sementara
@@ -734,14 +687,14 @@ function MitraPortal() {
                 </div>
               </div>
 
-              <button
-                type="button"
+              <AdminButton
+                variant="outline"
+                size="sm"
                 onClick={() => setManualRecallModalOpen(true)}
-                className="inline-flex min-h-10 shrink-0 items-center gap-1 rounded-full bg-[var(--mitra-ink)] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-[var(--mitra-ink)]/90 cursor-pointer"
               >
                 <span>Detail</span>
-                <ChevronRight className="size-3.5" aria-hidden="true" />
-              </button>
+                <ChevronRight className="size-4" aria-hidden="true" />
+              </AdminButton>
             </div>
           </section>
         ) : null}
@@ -749,13 +702,13 @@ function MitraPortal() {
           <StocksPanel
             query={stocksQuery}
             centralProductsQuery={centralProductsQuery}
+            financeData={financeQuery.data}
             editedStocks={editedStocks}
             changedIds={new Set(changedStocks.map((stock) => stock.product_id))}
             onQtyChange={setStockQty}
             onSave={() => updateStocks.mutate()}
             isSaving={updateStocks.isPending}
             onOpenLogs={() => setActiveTab('logs')}
-            hasHero={Boolean(financeQuery.data) && pendingRecalls.length === 0}
           />
         ) : null}
         </div>
@@ -1068,478 +1021,202 @@ function NumericStockInput({
   )
 }
 
-function MitraIncomeHero({
-  salesToday,
-  outflowToday,
-  salesWeek,
-  outflowWeek,
-  currentWeek,
-  weekStartDay,
-  weekEndDay,
-  monthLabel,
-}: {
-  salesToday: number
-  outflowToday: number
-  salesWeek: number
-  outflowWeek: number
-  currentWeek: number
-  weekStartDay: number
-  weekEndDay: number
-  monthLabel: string
-}) {
-  const animatedToday = useCountUp(salesToday)
-  const animatedWeek = useCountUp(salesWeek)
-
-  return (
-    <section
-      aria-label="Ringkasan estimasi penjualan"
-      className="relative -mx-4 overflow-hidden rounded-b-[var(--mitra-radius-panel)] bg-gradient-to-br from-[var(--mitra-brand)] to-[var(--mitra-brand-deep)] px-4 pt-5 pb-12 shadow-[var(--mitra-shadow-brand)] sm:mx-0 sm:px-6 sm:pt-6 sm:pb-14"
-    >
-      {/* 3 Lingkaran dekoratif transparan */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute -right-10 -top-12 size-44 rounded-[var(--mitra-radius-pill)] bg-white/12 blur-xl"
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute right-24 top-10 size-24 rounded-[var(--mitra-radius-pill)] border border-white/15 bg-white/8"
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute -bottom-14 -left-10 size-40 rounded-[var(--mitra-radius-pill)] bg-black/15 blur-xl"
-      />
-
-      <div className="relative">
-        <div className="mb-3.5 flex items-center justify-between gap-2 px-0.5">
-          <div className="flex items-center gap-2 text-white">
-            <span className="grid size-8 place-items-center rounded-[var(--mitra-radius-input)] border border-white/25 bg-white/15 backdrop-blur-md">
-              <Wallet className="size-4 text-white" aria-hidden="true" />
-            </span>
-            <span className="font-display text-sm font-bold tracking-tight sm:text-base">
-              Ringkasan Pemasukan
-            </span>
-          </div>
-          <span className="inline-flex items-center gap-1 rounded-[var(--mitra-radius-pill)] border border-white/25 bg-white/15 px-3 py-1 text-[11px] font-semibold text-white/95 backdrop-blur-md">
-            <TrendingUp className="size-3" aria-hidden="true" />
-            <span>Estimasi WIB</span>
-          </span>
-        </div>
-
-        <div className="grid grid-cols-1 gap-3 min-[480px]:grid-cols-2">
-          <div className="mitra-fade-up mitra-stagger-1 min-w-0 rounded-[var(--mitra-radius-card)] border border-white/25 bg-white/15 p-4 backdrop-blur-md sm:p-5">
-            <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-white/85">
-              Estimasi penjualan hari ini (WIB)
-            </p>
-            <strong className="mitra-stat-value mt-1.5 block break-words text-white">
-              {animatedToday.toLocaleString('id-ID', {
-                style: 'currency',
-                currency: 'IDR',
-                maximumFractionDigits: 0,
-              })}
-            </strong>
-            <span className="mt-1.5 block text-xs font-medium tabular-nums text-white/85">
-              {outflowToday.toLocaleString('id-ID')} pcs keluar hari ini
-            </span>
-          </div>
-          <div className="mitra-fade-up mitra-stagger-2 min-w-0 rounded-[var(--mitra-radius-card)] border border-white/25 bg-white/15 p-4 backdrop-blur-md sm:p-5">
-            <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-white/85">
-              Estimasi minggu ini (Minggu {currentWeek})
-            </p>
-            <strong className="mitra-stat-value mt-1.5 block break-words text-white">
-              {animatedWeek.toLocaleString('id-ID', {
-                style: 'currency',
-                currency: 'IDR',
-                maximumFractionDigits: 0,
-              })}
-            </strong>
-            <span className="mt-1.5 block text-xs font-medium tabular-nums text-white/85">
-              {outflowWeek.toLocaleString('id-ID')} pcs keluar · {weekStartDay}–{weekEndDay} {monthLabel}
-            </span>
-          </div>
-        </div>
-      </div>
-    </section>
-  )
-}
-
 interface StocksPanelProps {
   query: ReturnType<typeof useQuery<StockItem[]>>
   centralProductsQuery: ReturnType<typeof useQuery<Product[]>>
+  financeData?: FinanceSummary
   editedStocks: Partial<Record<string, number>>
   changedIds: Set<string>
   onQtyChange: (stock: StockItem, qty: number) => void
   onSave: () => void
   isSaving: boolean
   onOpenLogs?: () => void
-  hasHero?: boolean
 }
 
-function getCentralStockPastelClass(productName: string): string {
-  const lower = productName.toLowerCase()
-  if (lower.includes('basreng')) {
-    return 'bg-[#FDEAEA] border-[#F5C2C2]'
-  }
-  if (lower.includes('keripik') || lower.includes('pisang')) {
-    return 'bg-[#EAF5FE] border-[#C2E0FA]'
-  }
-  if (lower.includes('makaroni')) {
-    return 'bg-[#FFF3DF] border-[#FAD9A5]'
-  }
-  if (lower.includes('seblak')) {
-    return 'bg-[#F5EAE7] border-[#DFC0B7]'
-  }
-  return 'bg-[var(--mitra-surface-2)] border-[var(--mitra-line)]'
+function stockStatusToBadge(status: 'aman' | 'waspada' | 'kritis') {
+  if (status === 'kritis') return <StatusBadge tone="danger">Kritis</StatusBadge>
+  if (status === 'waspada') return <StatusBadge tone="warning">Menipis</StatusBadge>
+  return <StatusBadge tone="success">Aman</StatusBadge>
 }
 
 function StocksPanel({
   query,
   centralProductsQuery,
+  financeData,
   editedStocks,
   changedIds,
   onQtyChange,
   onSave,
   isSaving,
   onOpenLogs,
-  hasHero = false,
 }: StocksPanelProps) {
-  const carouselRef = useRef<HTMLDivElement>(null)
-  const [activeSlide, setActiveSlide] = useState(0)
   const [confirmSaveOpen, setConfirmSaveOpen] = useState(false)
   const stockList = query.data ?? []
   const changedStocks = stockList.filter((s) => changedIds.has(s.product_id))
 
-  const scrollToSlide = useCallback((index: number) => {
-    const container = carouselRef.current
-    if (!container) return
-    const clamped = Math.max(0, Math.min(index, container.children.length - 1))
-    const target = container.children[clamped] as HTMLElement | undefined
-    if (!target) return
-    const padLeft = Number.parseFloat(window.getComputedStyle(container).paddingLeft) || 0
-    container.scrollTo({
-      left: Math.max(0, target.offsetLeft - padLeft),
-      behavior: 'smooth',
+  const formatRp = (val: number) =>
+    val.toLocaleString('id-ID', {
+      style: 'currency',
+      currency: 'IDR',
+      maximumFractionDigits: 0,
     })
-    setActiveSlide(clamped)
-  }, [])
-
-  const handleCarouselScroll = useCallback(() => {
-    const container = carouselRef.current
-    if (!container || container.children.length === 0) return
-    const padLeft = Number.parseFloat(window.getComputedStyle(container).paddingLeft) || 0
-    const currentLeft = container.scrollLeft + padLeft
-    let closestIndex = 0
-    let minDiff = Number.POSITIVE_INFINITY
-    for (let i = 0; i < container.children.length; i++) {
-      const child = container.children[i] as HTMLElement
-      const diff = Math.abs(child.offsetLeft - currentLeft)
-      if (diff < minDiff) {
-        minDiff = diff
-        closestIndex = i
-      }
-    }
-    setActiveSlide(closestIndex)
-  }, [])
 
   return (
-    <section
-      aria-labelledby="stock-heading"
-      className={`mitra-fade-up relative z-10 rounded-[var(--mitra-radius-panel)] border border-[var(--mitra-line)] bg-[var(--mitra-surface)] p-4 shadow-[var(--mitra-shadow-card)] sm:p-6 ${
-        hasHero ? '-mt-6 sm:mx-2' : 'mt-5'
-      }`}
-    >
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <p className="mitra-eyebrow">Manajemen persediaan</p>
-          <h2 className="mitra-page-title mt-1">
-            Laporan stok fisik & stok toko
-          </h2>
-        </div>
-        {onOpenLogs ? (
-          <MitraButton
-            variant="secondary"
-            size="sm"
-            data-tour="logs-tab"
-            onClick={onOpenLogs}
-          >
-            <History className="size-4" aria-hidden="true" />
-            <span>Lihat log stok</span>
-          </MitraButton>
-        ) : null}
-      </div>
-
-      {/* 1. Strip Ringkas Stok Gudang Pusat Daisuki (4 Chip Pastel Berbeda) */}
-      <div className="mt-5">
-        <div
-          data-tour="central-stock-card"
-          className="mb-2.5 flex items-center justify-between gap-3 px-0.5"
-        >
-          <div className="flex items-center gap-2">
-            <span
-              className="grid size-7 shrink-0 place-items-center overflow-hidden rounded-[10px] border border-[var(--mitra-line)] bg-[var(--mitra-surface)] p-0.5"
-              aria-hidden="true"
+    <section aria-labelledby="stock-heading" className="space-y-6 pb-20 lg:space-y-8 lg:pb-0">
+      <PageHeader
+        title="Laporan stok fisik & stok toko"
+        titleId="stock-heading"
+        description="Pantau estimasi penjualan, stok gudang pusat, dan perbarui sisa fisik rak toko Anda."
+        actions={
+          onOpenLogs ? (
+            <AdminButton
+              variant="outline"
+              size="md"
+              data-tour="logs-tab"
+              onClick={onOpenLogs}
             >
-              <img
-                src="/icons/Maskot%20Camilan%20Daisuki%20Ceria.png"
-                alt=""
-                width={28}
-                height={28}
-                className="size-full object-contain"
-              />
-            </span>
-            <h2 className="font-display text-sm font-bold text-[var(--mitra-ink)]">
-              Stok gudang pusat Daisuki
-            </h2>
-          </div>
-          <span className="text-xs font-medium text-[var(--mitra-ink-muted)]">Siap kirim</span>
+              <History className="size-4" aria-hidden="true" />
+              <span>Lihat log stok</span>
+            </AdminButton>
+          ) : null
+        }
+      />
+
+      {/* 1. Dua StatCard Flat Estimasi Penjualan */}
+      {financeData ? (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4">
+          <StatCard
+            label="Estimasi penjualan hari ini (WIB)"
+            value={formatRp(Number(financeData.sales_estimate_today))}
+            helper={`${financeData.stock_outflow_units_today.toLocaleString('id-ID')} pcs keluar hari ini`}
+            icon={<Wallet className="size-4" />}
+          />
+          <StatCard
+            label={`Estimasi minggu ini (minggu ${financeData.current_week})`}
+            value={formatRp(Number(financeData.sales_estimate_current_week))}
+            helper={`${financeData.stock_outflow_units_current_week.toLocaleString('id-ID')} pcs keluar · ${Number(financeData.current_week_start_date.slice(8))}–${Number(financeData.current_week_end_date.slice(8))} ${financeData.current_month_label}`}
+            icon={<TrendingUp className="size-4" />}
+          />
+        </div>
+      ) : null}
+
+      {/* 2. Stok Gudang Pusat Daisuki (1 Kartu Putih Netral) */}
+      <SurfaceCard data-tour="central-stock-card">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-[15px] leading-[22px] font-semibold text-[var(--ink)]">
+            Stok gudang pusat Daisuki
+          </h2>
+          <StatusBadge tone="success">Siap kirim</StatusBadge>
         </div>
 
         {centralProductsQuery.isLoading ? (
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-            {[0, 1, 2, 3].map((idx) => (
-              <div key={idx} className="mitra-shimmer h-20 rounded-[var(--mitra-radius-card)]" />
-            ))}
-          </div>
-        ) : null}
-        {centralProductsQuery.isError ? (
-          <div className="p-4">
-            <ErrorState
-              message={errorMessage(centralProductsQuery.error)}
-              onRetry={() => void centralProductsQuery.refetch()}
-            />
-          </div>
-        ) : null}
-        {centralProductsQuery.data?.length === 0 ? (
-          <div className="p-4">
-            <EmptyState
-              title="Stok pusat daisuki belum tersedia"
-              description="Admin belum mengaktifkan produk untuk gudang pusat."
-            />
-          </div>
-        ) : null}
-        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-3">
-          {centralProductsQuery.data?.map((product, idx) => {
-            const pastelClass = getCentralStockPastelClass(product.name)
-            return (
+          <AdminSkeleton label="Memuat stok gudang pusat..." rows={2} />
+        ) : centralProductsQuery.isError ? (
+          <AdminErrorState
+            message={errorMessage(centralProductsQuery.error)}
+            onRetry={() => void centralProductsQuery.refetch()}
+          />
+        ) : centralProductsQuery.data?.length === 0 ? (
+          <AdminEmptyState
+            icon={<Store className="size-5" />}
+            title="Stok pusat belum tersedia"
+            description="Admin belum mengaktifkan produk untuk gudang pusat."
+          />
+        ) : (
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-4">
+            {centralProductsQuery.data?.map((product) => (
               <div
                 key={product.id}
-                className={`mitra-fade-up ${
-                  idx === 0
-                    ? 'mitra-stagger-1'
-                    : idx === 1
-                      ? 'mitra-stagger-2'
-                      : idx === 2
-                        ? 'mitra-stagger-3'
-                        : 'mitra-stagger-4'
-                } min-w-0 rounded-[var(--mitra-radius-card)] border px-3.5 py-3 sm:px-4 ${pastelClass}`}
+                className="min-w-0 rounded-[var(--r-control)] bg-[var(--surface-muted)] px-3.5 py-3"
               >
                 <p
-                  className="truncate text-[11px] font-semibold text-[var(--mitra-ink)]/75"
+                  className="truncate text-[13px] leading-[18px] font-medium text-[var(--ink-muted)]"
                   title={product.name}
                 >
                   {product.name}
                 </p>
-                <p className="mt-1 flex items-baseline gap-1 font-display text-2xl font-extrabold tabular-nums text-[var(--mitra-ink)]">
-                  <span>{product.central_stock.toLocaleString('id-ID')}</span>
-                  <span className="font-sans text-xs font-medium text-[var(--mitra-ink-muted)]">
+                <div className="mt-1 flex items-baseline gap-1">
+                  <strong className="text-[20px] leading-[26px] font-bold tabular-nums text-[var(--ink)]">
+                    {product.central_stock.toLocaleString('id-ID')}
+                  </strong>
+                  <span className="text-[13px] leading-[18px] font-medium text-[var(--ink-muted)]">
                     {product.unit}
                   </span>
-                  {product.central_stock <= 0 ? (
-                    <span className="ml-1 font-sans text-[11px] font-bold text-[var(--mitra-brand-deep)]">
-                      Habis
-                    </span>
-                  ) : null}
-                </p>
-              </div>
-            )
-          })}
-        </div>
-      </div>
-
-      {/* 2. Bagian Stok Saya (Carousel Kartu Produk Tint Pastel) */}
-      <div className="mt-6 border-t border-[var(--mitra-line)] pt-5">
-        <MitraSectionHeader
-          data-tour="daily-report-card"
-          titleId="stock-heading"
-          title="Stok Saya"
-          subtitle="Sesuaikan angka dengan sisa fisik di rak toko, lalu simpan laporan harian."
-          icon={<Store className="size-5 text-[var(--mitra-ink)]" />}
-          iconTint="surface-2"
-          action={
-            <div className="flex flex-wrap items-center gap-2">
-              {changedIds.size > 0 ? (
-                <MitraStatusChip tone="aman" showDot>
-                  {changedIds.size} produk diubah
-                </MitraStatusChip>
-              ) : null}
-              {stockList.length > 1 ? (
-                <div className="flex items-center gap-1.5">
-                  <MitraButton
-                    variant="secondary"
-                    size="icon"
-                    onClick={() => scrollToSlide(activeSlide - 1)}
-                    disabled={activeSlide <= 0}
-                    aria-label="Geser ke produk sebelumnya"
-                  >
-                    <ChevronLeft className="size-4" aria-hidden="true" />
-                  </MitraButton>
-                  <MitraButton
-                    variant="secondary"
-                    size="icon"
-                    onClick={() => scrollToSlide(activeSlide + 1)}
-                    disabled={activeSlide >= stockList.length - 1}
-                    aria-label="Geser ke produk berikutnya"
-                  >
-                    <ChevronRight className="size-4" aria-hidden="true" />
-                  </MitraButton>
                 </div>
-              ) : null}
-            </div>
+                {product.central_stock <= 0 ? (
+                  <p className="mt-1 text-[12px] leading-[16px] font-semibold text-[var(--danger)]">
+                    Stok habis
+                  </p>
+                ) : null}
+              </div>
+            ))}
+          </div>
+        )}
+      </SurfaceCard>
+
+      {/* 3. Section Stok Saya (Grid ProductCard) */}
+      <div className="space-y-4" data-tour="daily-report-card">
+        <SectionHeader
+          title="Stok saya"
+          description="Sesuaikan angka dengan sisa fisik di rak toko, lalu simpan laporan harian."
+          action={
+            changedIds.size > 0 ? (
+              <StatusBadge tone="neutral">{changedIds.size} produk diubah</StatusBadge>
+            ) : undefined
           }
         />
 
         {query.isLoading ? (
-          <div className="mt-4 flex gap-3.5 overflow-hidden">
-            {[0, 1, 2].map((idx) => (
-              <div
-                key={idx}
-                className="mitra-shimmer h-80 w-[84%] max-w-[300px] shrink-0 rounded-[var(--mitra-radius-card)]"
-              />
-            ))}
-          </div>
-        ) : null}
-        {query.isError ? (
-          <div className="py-6">
-            <ErrorState
-              message={errorMessage(query.error)}
-              onRetry={() => void query.refetch()}
-            />
-          </div>
-        ) : null}
-        {query.data?.length === 0 ? (
-          <div className="py-6">
-            <EmptyState
-              title="Belum ada stok cabang"
-              description="Admin perlu menambahkan produk untuk cabang ini."
-            />
-          </div>
-        ) : null}
+          <AdminSkeleton label="Memuat stok cabang..." rows={4} />
+        ) : query.isError ? (
+          <AdminErrorState
+            message={errorMessage(query.error)}
+            onRetry={() => void query.refetch()}
+          />
+        ) : query.data?.length === 0 ? (
+          <AdminEmptyState
+            icon={<Store className="size-5" />}
+            title="Belum ada stok cabang"
+            description="Admin perlu menambahkan produk untuk cabang ini."
+          />
+        ) : query.data && query.data.length > 0 ? (
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-[repeat(auto-fill,minmax(220px,1fr))]">
+            {query.data.map((stock) => {
+              const qty = editedStocks[stock.product_id] ?? stock.current_qty
+              const delta = stock.current_qty - qty
+              const status = getStockStatus(qty, stock.par_level)
+              const changed = changedIds.has(stock.product_id)
+              const productImage = getProductImageUrl(stock.product_name)
 
-        {/* Carousel Card Produk Horizontal */}
-        {query.data && query.data.length > 0 ? (
-          <div className="relative mt-4">
-            <div
-              ref={carouselRef}
-              onScroll={handleCarouselScroll}
-              role="region"
-              aria-label="Daftar kartu produk stok cabang"
-              style={{ touchAction: 'pan-x pan-y' }}
-              className="-mx-1 flex gap-3.5 overflow-x-auto scroll-smooth snap-x snap-mandatory px-1 pt-2 pb-3 sm:gap-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-            >
-              {query.data.map((stock, index) => {
-                const qty = editedStocks[stock.product_id] ?? stock.current_qty
-                const delta = stock.current_qty - qty
-                const status = getStockStatus(qty, stock.par_level)
-                const changed = changedIds.has(stock.product_id)
-                const productImage = getProductImageUrl(stock.product_name)
-                const tint = getMitraProductTint(stock.product_name)
-                const staggerClass =
-                  index === 0
-                    ? 'mitra-stagger-1'
-                    : index === 1
-                      ? 'mitra-stagger-2'
-                      : index === 2
-                        ? 'mitra-stagger-3'
-                        : 'mitra-stagger-4'
-                return (
-                  <article
-                    key={stock.product_id}
-                    className={`mitra-fade-up ${staggerClass} mitra-lift group flex w-[84%] max-w-[310px] shrink-0 snap-start flex-col justify-between overflow-hidden rounded-[var(--mitra-radius-card)] border p-4 sm:w-[290px] sm:p-5 ${MITRA_TINT_BG[tint]} ${
-                      changed
-                        ? 'border-2 border-[var(--mitra-brand)]'
-                        : 'border-[var(--mitra-line)] shadow-[var(--mitra-shadow-card)]'
-                    }`}
-                  >
-                    <div>
-                      {/* Indikator titik warna status stok */}
-                      <div
-                        data-tour="stock-status-badge"
-                        className="flex items-center justify-start"
-                      >
-                        <span
-                          role="img"
-                          aria-label={`Status stok: ${stockStatusLabel(status)}`}
-                          title={`Status stok: ${stockStatusLabel(status)}`}
-                          className={`inline-block size-3 shrink-0 rounded-full ${
-                            status === 'aman'
-                              ? 'bg-[var(--mitra-status-ok-dot)]'
-                              : status === 'waspada'
-                                ? 'bg-[var(--mitra-status-warn-dot)]'
-                                : 'bg-[var(--mitra-status-crit-dot)]'
-                          }`}
-                        />
-                      </div>
-
-                      {/* Foto Produk Besar dengan Drop Shadow & Rotate -3deg */}
-                      <div className="my-3 flex h-36 items-center justify-center sm:h-40">
-                        {productImage ? (
-                          <img
-                            src={productImage}
-                            alt={stock.product_name}
-                            loading="lazy"
-                            decoding="async"
-                            className="max-h-full max-w-[82%] -rotate-3 rounded-[var(--mitra-radius-input)] object-contain drop-shadow-[0_14px_20px_rgba(27,27,47,0.18)] transition-transform duration-300 ease-[var(--mitra-ease)] group-hover:scale-105 group-hover:-rotate-1"
-                          />
-                        ) : (
-                          <div className="grid size-24 place-items-center rounded-[var(--mitra-radius-card)] bg-[var(--mitra-surface)]/70 text-[var(--mitra-ink-muted)]">
-                            <Store className="size-8" aria-hidden="true" />
-                          </div>
-                        )}
-                      </div>
-
-                      {/* Nama Produk */}
-                      <h2
-                        className="truncate font-display text-lg font-bold text-[var(--mitra-ink)]"
-                        title={stock.product_name}
-                      >
-                        {stock.product_name}
-                      </h2>
-
-                      {/* 2 Mini Stat: Tercatat & Buffer */}
-                      <div className="mt-2.5 grid grid-cols-2 gap-2" aria-live="polite">
-                        <div className="rounded-[var(--mitra-radius-input)] bg-[var(--mitra-surface)]/80 px-3 py-2 backdrop-blur-xs">
-                          <span className="block text-[10px] font-bold uppercase tracking-wider text-[var(--mitra-ink-muted)]">
-                            Tercatat
-                          </span>
-                          <strong className="num font-display text-base font-extrabold tabular-nums text-[var(--mitra-ink)]">
-                            {stock.current_qty.toLocaleString('id-ID')}{' '}
-                            <span className="font-sans text-[11px] font-medium text-[var(--mitra-ink-muted)]">
-                              {stock.product_unit}
-                            </span>
-                          </strong>
-                        </div>
-                        <div className="rounded-[var(--mitra-radius-input)] bg-[var(--mitra-surface)]/80 px-3 py-2 backdrop-blur-xs">
-                          <span className="block text-[10px] font-bold uppercase tracking-wider text-[var(--mitra-ink-muted)]">
-                            Buffer
-                          </span>
-                          <strong className="num font-display text-base font-extrabold tabular-nums text-[var(--mitra-ink)]">
-                            {stock.par_level.toLocaleString('id-ID')}{' '}
-                            <span className="font-sans text-[11px] font-medium text-[var(--mitra-ink-muted)]">
-                              {stock.product_unit}
-                            </span>
-                          </strong>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Input Sisa Fisik + Stepper Bulat -5 / -10 / - / + */}
-                    <div className="mt-3 space-y-2.5 rounded-[var(--mitra-radius-input)] bg-[var(--mitra-surface)]/92 p-3 backdrop-blur-xs">
-                      <div className="flex items-center justify-between gap-2">
+              return (
+                <ProductCard
+                  key={stock.product_id}
+                  imageUrl={productImage}
+                  name={stock.product_name}
+                  badge={stockStatusToBadge(status)}
+                  highlighted={changed}
+                  dataTour="stock-status-badge"
+                  stats={[
+                    {
+                      label: 'Tercatat',
+                      value: stock.current_qty.toLocaleString('id-ID'),
+                      unit: stock.product_unit,
+                    },
+                    {
+                      label: 'Buffer',
+                      value: stock.par_level.toLocaleString('id-ID'),
+                      unit: stock.product_unit,
+                    },
+                  ]}
+                  footer={
+                    <div className="space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <label
                           htmlFor={`stock-${stock.product_id}`}
-                          className="text-xs font-semibold text-[var(--mitra-ink-muted)]"
+                          className="text-[13px] leading-[18px] font-medium text-[var(--ink-muted)]"
                         >
                           {delta > 0 ? (
-                            <span className="font-bold tabular-nums text-[var(--mitra-status-ok-fg)]">
+                            <span className="font-semibold tabular-nums text-[var(--ink)]">
                               −{delta.toLocaleString('id-ID')} {stock.product_unit} keluar
                             </span>
                           ) : (
@@ -1551,7 +1228,7 @@ function StocksPanel({
                             type="button"
                             onClick={() => onQtyChange(stock, Math.max(0, qty - 5))}
                             disabled={qty <= 0}
-                            className="mitra-press grid size-10 place-items-center rounded-[var(--mitra-radius-pill)] border border-[var(--mitra-line)] bg-[var(--mitra-bg-app)] text-xs font-bold tabular-nums text-[var(--mitra-ink)] hover:bg-[var(--mitra-brand-soft)] disabled:cursor-not-allowed disabled:opacity-35 cursor-pointer"
+                            className="inline-flex h-9 min-w-9 cursor-pointer items-center justify-center rounded-[var(--r-control)] bg-[var(--surface-muted)] px-2 text-[12px] font-semibold tabular-nums text-[var(--ink)] transition-colors hover:bg-[var(--border)] disabled:cursor-not-allowed disabled:opacity-40"
                             aria-label={`Kurangi 5 ${stock.product_name}`}
                           >
                             −5
@@ -1560,7 +1237,7 @@ function StocksPanel({
                             type="button"
                             onClick={() => onQtyChange(stock, Math.max(0, qty - 10))}
                             disabled={qty <= 0}
-                            className="mitra-press grid size-10 place-items-center rounded-[var(--mitra-radius-pill)] border border-[var(--mitra-line)] bg-[var(--mitra-bg-app)] text-xs font-bold tabular-nums text-[var(--mitra-ink)] hover:bg-[var(--mitra-brand-soft)] disabled:cursor-not-allowed disabled:opacity-35 cursor-pointer"
+                            className="inline-flex h-9 min-w-9 cursor-pointer items-center justify-center rounded-[var(--r-control)] bg-[var(--surface-muted)] px-2 text-[12px] font-semibold tabular-nums text-[var(--ink)] transition-colors hover:bg-[var(--border)] disabled:cursor-not-allowed disabled:opacity-40"
                             aria-label={`Kurangi 10 ${stock.product_name}`}
                           >
                             −10
@@ -1569,7 +1246,7 @@ function StocksPanel({
                             <button
                               type="button"
                               onClick={() => onQtyChange(stock, stock.current_qty)}
-                              className="mitra-press inline-flex h-10 items-center rounded-[var(--mitra-radius-pill)] px-2 text-[11px] font-bold text-[var(--mitra-brand)] hover:bg-[var(--mitra-brand-soft)] cursor-pointer"
+                              className="inline-flex h-9 cursor-pointer items-center rounded-[var(--r-control)] px-2 text-[12px] font-semibold text-[var(--brand)] hover:bg-[var(--brand-soft)]"
                               aria-label={`Reset ${stock.product_name}`}
                             >
                               Reset
@@ -1580,13 +1257,13 @@ function StocksPanel({
 
                       <div
                         data-tour="daily-report-counter"
-                        className="flex items-center justify-between gap-2"
+                        className="flex items-center gap-2"
                       >
                         <button
                           type="button"
                           onClick={() => onQtyChange(stock, qty - 1)}
                           disabled={qty <= 0}
-                          className="mitra-press grid size-11 shrink-0 place-items-center rounded-[var(--mitra-radius-pill)] border border-[var(--mitra-line)] bg-[var(--mitra-bg-app)] text-[var(--mitra-ink)] hover:bg-[var(--mitra-brand-soft)] disabled:cursor-not-allowed disabled:opacity-35 cursor-pointer"
+                          className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-[var(--r-control)] border border-[var(--border)] bg-[var(--surface)] text-[var(--ink)] transition-colors hover:bg-[var(--surface-muted)] disabled:cursor-not-allowed disabled:opacity-40 sm:size-10"
                           aria-label={`Kurangi ${stock.product_name}`}
                         >
                           <Minus className="size-4" aria-hidden="true" />
@@ -1596,14 +1273,14 @@ function StocksPanel({
                           value={qty}
                           max={stock.current_qty}
                           onChange={(val) => onQtyChange(stock, val)}
-                          className="h-11 min-w-0 flex-1 rounded-[var(--mitra-radius-input)] border border-[var(--mitra-line)] bg-[var(--mitra-surface)] text-center font-display text-lg font-extrabold tabular-nums text-[var(--mitra-ink)]"
+                          className="h-11 min-w-0 flex-1 rounded-[var(--r-control)] border border-[var(--border)] bg-[var(--surface)] text-center text-[15px] font-semibold tabular-nums text-[var(--ink)] focus:border-[var(--brand)] focus:outline-none sm:h-10"
                           aria-label={`Jumlah stok ${stock.product_name}`}
                         />
                         <button
                           type="button"
                           onClick={() => onQtyChange(stock, qty + 1)}
                           disabled={qty >= stock.current_qty}
-                          className="mitra-press grid size-11 shrink-0 place-items-center rounded-[var(--mitra-radius-pill)] border border-[var(--mitra-line)] bg-[var(--mitra-bg-app)] text-[var(--mitra-ink)] hover:bg-[var(--mitra-brand-soft)] disabled:cursor-not-allowed disabled:opacity-35 cursor-pointer"
+                          className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-[var(--r-control)] border border-[var(--border)] bg-[var(--surface)] text-[var(--ink)] transition-colors hover:bg-[var(--surface-muted)] disabled:cursor-not-allowed disabled:opacity-40 sm:size-10"
                           aria-label={`Tambah ${stock.product_name}`}
                           title={`Maksimal ${stock.current_qty} pcs sesuai stok tercatat`}
                         >
@@ -1611,142 +1288,105 @@ function StocksPanel({
                         </button>
                       </div>
                     </div>
-                  </article>
-                )
-              })}
-            </div>
-
-            {activeSlide < query.data.length - 1 ? (
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-y-0 right-0 hidden w-10 bg-gradient-to-l from-[var(--mitra-surface)]/90 to-transparent sm:block"
-              />
-            ) : null}
-
-            {/* Dots Indikator Slide */}
-            {query.data.length > 1 ? (
-              <div
-                className="flex items-center justify-center gap-2 pt-2 pb-1"
-                role="tablist"
-                aria-label="Navigasi kategori produk"
-              >
-                {query.data.map((stock, index) => {
-                  const isCurrent = activeSlide === index
-                  return (
-                    <button
-                      key={stock.product_id}
-                      type="button"
-                      role="tab"
-                      aria-selected={isCurrent}
-                      aria-label={`Lihat ${stock.product_name}`}
-                      onClick={() => scrollToSlide(index)}
-                      className={`h-2.5 rounded-[var(--mitra-radius-pill)] transition-[width,background-color] duration-300 ease-[var(--mitra-ease)] cursor-pointer ${
-                        isCurrent
-                          ? 'w-7 bg-[var(--mitra-brand)]'
-                          : 'w-2.5 bg-[var(--mitra-line)] hover:bg-[var(--mitra-brand-soft)]'
-                      }`}
-                    />
-                  )
-                })}
-              </div>
-            ) : null}
+                  }
+                />
+              )
+            })}
           </div>
         ) : null}
+      </div>
 
-        {/* Footer tombol simpan primary pill merah */}
-        {query.data && query.data.length > 0 ? (
-          <div className="mt-5 flex justify-center border-t border-[var(--mitra-line)] pt-4 sm:pt-5">
-            <MitraButton
+      {/* StickyActionBar untuk Simpan Laporan Harian */}
+      {query.data && query.data.length > 0 ? (
+        <StickyActionBar
+          left={
+            <p className="text-[14px] leading-[20px] font-semibold tabular-nums text-[var(--ink)]">
+              {changedIds.size > 0
+                ? `${changedIds.size} produk diubah`
+                : 'Belum ada perubahan stok'}
+            </p>
+          }
+          right={
+            <AdminButton
               data-tour="save-stock-button"
               variant="primary"
-              size="lg"
+              size="md"
               onClick={() => setConfirmSaveOpen(true)}
               disabled={changedIds.size === 0 || isSaving}
-              className="w-full max-w-sm"
             >
               {isSaving ? (
                 <Loader2 className="size-4 animate-spin" aria-hidden="true" />
               ) : (
                 <Save className="size-4" aria-hidden="true" />
               )}
-              <span>
-                {changedIds.size > 0
-                  ? `Simpan Laporan Stok Fisik (${changedIds.size})`
-                  : 'Belum ada perubahan stok'}
-              </span>
-            </MitraButton>
-          </div>
-        ) : null}
-      </div>
+              <span>Simpan laporan harian</span>
+            </AdminButton>
+          }
+        />
+      ) : null}
 
       {/* Modal Konfirmasi Simpan Perubahan Stok */}
-      <Dialog.Root open={confirmSaveOpen} onOpenChange={setConfirmSaveOpen}>
-        <Dialog.Portal>
-          <Dialog.Overlay className="fixed inset-0 z-50 bg-ink-900/50 backdrop-blur-xs animate-in fade-in duration-150" />
-          <Dialog.Content className="fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-xl border border-line bg-surface p-5 shadow-2xl focus:outline-none animate-in fade-in zoom-in-95 duration-150 sm:p-6">
-            <Dialog.Title className="font-display text-lg font-bold text-ink-900">
-              Konfirmasi perubahan stok
-            </Dialog.Title>
-            <Dialog.Description className="mt-1.5 text-sm text-ink-700">
-              Apakah Anda setuju dengan perubahan ini?
-            </Dialog.Description>
-
-            {changedStocks.length > 0 ? (
-              <ul className="mt-4 divide-y divide-line/70 rounded-lg border border-line bg-paper/40 px-3.5 py-1 text-xs">
-                {changedStocks.map((stock) => {
-                  const nextQty = editedStocks[stock.product_id] ?? stock.current_qty
-                  const delta = stock.current_qty - nextQty
-                  return (
-                    <li
-                      key={stock.product_id}
-                      className="flex items-center justify-between gap-3 py-2"
-                    >
-                      <span className="min-w-0 truncate font-medium text-ink-900">
-                        {stock.product_name}
-                      </span>
-                      <span className="shrink-0 tabular-nums text-muted">
-                        {stock.current_qty.toLocaleString('id-ID')} →{' '}
-                        <strong className="font-bold text-ink-900">
-                          {nextQty.toLocaleString('id-ID')} {stock.product_unit}
-                        </strong>
-                        {delta > 0 ? (
-                          <span className="ml-1.5 font-semibold text-emerald-700">
-                            (−{delta.toLocaleString('id-ID')})
-                          </span>
-                        ) : null}
-                      </span>
-                    </li>
-                  )
-                })}
-              </ul>
-            ) : null}
-
-            <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-              <Dialog.Close asChild>
-                <button
-                  type="button"
-                  disabled={isSaving}
-                  className="inline-flex min-h-11 items-center justify-center rounded-lg border border-line bg-surface px-4 text-sm font-semibold text-ink-700 transition-colors hover:bg-paper cursor-pointer disabled:opacity-50"
+      <AdminModal
+        open={confirmSaveOpen}
+        onOpenChange={setConfirmSaveOpen}
+        maxWidthClass="sm:max-w-md"
+        title="Konfirmasi perubahan stok"
+        description="Periksa ringkasan perubahan stok fisik berikut sebelum menyimpan laporan harian."
+        footer={
+          <>
+            <AdminButton
+              variant="outline"
+              size="md"
+              disabled={isSaving}
+              onClick={() => setConfirmSaveOpen(false)}
+            >
+              Batal
+            </AdminButton>
+            <AdminButton
+              variant="primary"
+              size="md"
+              disabled={isSaving}
+              onClick={() => {
+                setConfirmSaveOpen(false)
+                onSave()
+              }}
+            >
+              {isSaving ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : null}
+              <span>Simpan laporan</span>
+            </AdminButton>
+          </>
+        }
+      >
+        {changedStocks.length > 0 ? (
+          <ul className="divide-y divide-[var(--border)] rounded-[var(--r-control)] border border-[var(--border)] bg-[var(--surface-muted)] px-3.5 py-1 text-[13px]">
+            {changedStocks.map((stock) => {
+              const nextQty = editedStocks[stock.product_id] ?? stock.current_qty
+              const delta = stock.current_qty - nextQty
+              return (
+                <li
+                  key={stock.product_id}
+                  className="flex items-center justify-between gap-3 py-2.5"
                 >
-                  Batal
-                </button>
-              </Dialog.Close>
-              <button
-                type="button"
-                disabled={isSaving}
-                onClick={() => {
-                  setConfirmSaveOpen(false)
-                  onSave()
-                }}
-                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-ink-900 px-5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-ink-700 cursor-pointer disabled:opacity-50"
-              >
-                {isSaving ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : null}
-                <span>Oke</span>
-              </button>
-            </div>
-          </Dialog.Content>
-        </Dialog.Portal>
-      </Dialog.Root>
+                  <span className="min-w-0 truncate font-medium text-[var(--ink)]">
+                    {stock.product_name}
+                  </span>
+                  <span className="shrink-0 tabular-nums text-[var(--ink-muted)]">
+                    {stock.current_qty.toLocaleString('id-ID')} →{' '}
+                    <strong className="font-semibold text-[var(--ink)]">
+                      {nextQty.toLocaleString('id-ID')} {stock.product_unit}
+                    </strong>
+                    {delta > 0 ? (
+                      <span className="ml-1.5 font-medium text-[var(--ink-muted)]">
+                        (−{delta.toLocaleString('id-ID')})
+                      </span>
+                    ) : null}
+                  </span>
+                </li>
+              )
+            })}
+          </ul>
+        ) : null}
+      </AdminModal>
     </section>
   )
 }
@@ -1823,218 +1463,165 @@ function OrderForm({
   }
 
   return (
-    <section aria-labelledby="order-heading" className="mitra-fade-up space-y-4">
-      <div className="overflow-hidden rounded-[var(--mitra-radius-panel)] border border-[var(--mitra-line)] bg-[var(--mitra-surface)] shadow-[var(--mitra-shadow-card)]">
-        {/* Header Ajukan Restock */}
-        <div className="border-b border-[var(--mitra-line)] p-4 sm:p-6">
-          <MitraSectionHeader
-            titleId="order-heading"
-            title="Ajukan restock"
-            subtitle="Isi jumlah pcs pada produk yang ingin dipesan, lalu kirim pengajuan."
-            icon={<PackagePlus className="size-5 text-[var(--mitra-brand-deep)]" />}
-            iconTint="peach"
-            action={
-              isRestockLockedByRecall ? (
-                <MitraStatusChip tone="menipis" showDot>
-                  Dikunci sementara
-                </MitraStatusChip>
-              ) : orderItems.length > 0 ? (
-                <MitraStatusChip tone="aman" showDot>
-                  <span className="tabular-nums">
-                    {orderItems.length} produk • {totalOrderQty.toLocaleString('id-ID')} pcs
-                  </span>
-                </MitraStatusChip>
-              ) : null
-            }
-          />
-        </div>
+    <section aria-labelledby="order-heading" className="space-y-6 pb-20 lg:space-y-8 lg:pb-0">
+      <PageHeader
+        title="Ajukan restock"
+        titleId="order-heading"
+        description="Isi jumlah pcs pada produk yang ingin dipesan, lalu kirim pengajuan."
+        actions={
+          isRestockLockedByRecall ? (
+            <StatusBadge tone="warning">Dikunci sementara</StatusBadge>
+          ) : undefined
+        }
+      />
 
-        {isRestockLockedByRecall ? (
-          <div
-            role="status"
-            className="mx-4 mt-4 flex flex-col gap-3 rounded-2xl border border-[var(--mitra-status-warn-fg)]/25 bg-[var(--mitra-status-warn-bg)]/80 p-4 sm:mx-6 sm:mt-5 sm:flex-row sm:items-center sm:justify-between"
-          >
-            <div className="flex items-start gap-3">
-              <div className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl bg-[var(--mitra-surface)] text-[var(--mitra-status-warn-fg)]">
-                <AlertTriangle className="size-4" aria-hidden="true" />
-              </div>
-              <div>
-                <p className="text-sm font-bold text-[var(--mitra-ink)]">
-                  Pengajuan restock sementara dinonaktifkan
-                </p>
-                <p className="mt-0.5 text-xs leading-relaxed text-[var(--mitra-ink-muted)]">
-                  Stok cabang Anda sedang dalam proses penarikan oleh Admin Pusat. Pengajuan restock akan dibuka kembali secara otomatis setelah Admin mengonfirmasi barang penarikan telah diterima di gudang.
-                </p>
-              </div>
+      {isRestockLockedByRecall ? (
+        <div
+          role="status"
+          className="flex flex-col gap-3 rounded-[var(--r-card)] border border-[var(--warning)]/30 bg-[var(--warning-soft)] p-4 sm:flex-row sm:items-center sm:justify-between"
+        >
+          <div className="flex items-start gap-3">
+            <AlertTriangle className="mt-0.5 size-5 shrink-0 text-[var(--warning)]" aria-hidden="true" />
+            <div>
+              <p className="text-[14px] leading-[20px] font-semibold text-[var(--ink)]">
+                Pengajuan restock sementara dinonaktifkan
+              </p>
+              <p className="mt-0.5 text-[13px] leading-[18px] text-[var(--ink-muted)]">
+                Stok cabang Anda sedang dalam proses penarikan oleh Admin Pusat. Pengajuan restock akan dibuka kembali secara otomatis setelah Admin mengonfirmasi barang penarikan telah diterima di gudang.
+              </p>
             </div>
-            <MitraButton
-              type="button"
-              variant="secondary"
-              className="min-h-10 shrink-0 px-4 text-xs"
-              onClick={onOpenRecallDetail}
-            >
-              Lihat Detail Penarikan
-            </MitraButton>
           </div>
-        ) : null}
-
-        {stocksQuery.isLoading ? (
-          <div className="grid grid-cols-1 gap-3.5 p-4 sm:grid-cols-2 sm:p-6">
-            {[0, 1, 2, 3].map((idx) => (
-              <div key={idx} className="mitra-shimmer h-56 rounded-[var(--mitra-radius-card)]" />
-            ))}
-          </div>
-        ) : null}
-
-        {stocksQuery.isError ? (
-          <div className="p-6">
-            <ErrorState
-              message={errorMessage(stocksQuery.error)}
-              onRetry={() => void stocksQuery.refetch()}
-            />
-          </div>
-        ) : null}
-
-        {stocksQuery.data?.length === 0 ? (
-          <div className="p-6">
-            <EmptyState
-              title="Belum ada produk untuk dipesan"
-              description="Produk akan muncul setelah admin menambahkan stok untuk cabang Anda."
-            />
-          </div>
-        ) : null}
-
-        {products.length > 0 ? (
-          <fieldset
-            disabled={isRestockLockedByRecall}
-            className={isRestockLockedByRecall ? 'p-4 opacity-55 sm:p-6' : 'p-4 sm:p-6'}
+          <AdminButton
+            variant="outline"
+            size="sm"
+            onClick={onOpenRecallDetail}
+            className="shrink-0"
           >
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              {products.map((stock, idx) => {
-                const selected = orderItems.find(
-                  (item) => item.product_id === stock.product_id,
-                )
-                const currentOrderQty = selected ? Number(selected.qty || 0) : 0
-                const isSelected = currentOrderQty > 0
-                const centralItem = centralProducts.find(
-                  (p) => p.id === stock.product_id,
-                )
-                const centralQty = centralItem?.central_stock ?? stock.central_stock
-                const status = getStockStatus(stock.current_qty, stock.par_level)
-                const suggestedQty = Math.max(0, stock.par_level - stock.current_qty)
-                const isExceeded = Boolean(
-                  selected &&
-                    centralQty !== undefined &&
-                    currentOrderQty > centralQty,
-                )
-                const productImage = getProductImageUrl(stock.product_name)
-                const tint = getMitraProductTint(stock.product_name)
-                const staggerClass =
-                  idx === 0
-                    ? 'mitra-stagger-1'
-                    : idx === 1
-                      ? 'mitra-stagger-2'
-                      : idx === 2
-                        ? 'mitra-stagger-3'
-                        : 'mitra-stagger-4'
+            Lihat detail penarikan
+          </AdminButton>
+        </div>
+      ) : null}
 
-                return (
-                  <article
-                    key={stock.product_id}
-                    className={`mitra-fade-up ${staggerClass} mitra-lift relative flex flex-col justify-between rounded-[var(--mitra-radius-card)] p-4 sm:p-5 ${MITRA_TINT_BG[tint]} ${
-                      isExceeded
-                        ? 'border-2 border-[var(--mitra-status-warn-fg)]/45'
-                        : isSelected
-                          ? 'border-2 border-[var(--mitra-brand)]'
-                          : 'border border-[var(--mitra-line)] shadow-[var(--mitra-shadow-card)]'
-                    }`}
-                  >
-                    {/* Badge Jumlah Terpilih di Pojok */}
-                    {isSelected ? (
-                      <span className="absolute -right-2 -top-2 z-10 inline-flex items-center rounded-[var(--mitra-radius-pill)] bg-[var(--mitra-brand)] px-3 py-1 text-xs font-extrabold tabular-nums text-white">
-                        +{currentOrderQty.toLocaleString('id-ID')} {stock.product_unit}
-                      </span>
-                    ) : null}
+      {stocksQuery.isLoading ? (
+        <AdminSkeleton label="Memuat daftar produk..." rows={4} />
+      ) : stocksQuery.isError ? (
+        <AdminErrorState
+          message={errorMessage(stocksQuery.error)}
+          onRetry={() => void stocksQuery.refetch()}
+        />
+      ) : stocksQuery.data?.length === 0 ? (
+        <AdminEmptyState
+          icon={<PackagePlus className="size-5" />}
+          title="Belum ada produk untuk dipesan"
+          description="Produk akan muncul setelah admin menambahkan stok untuk cabang Anda."
+        />
+      ) : products.length > 0 ? (
+        <fieldset
+          disabled={isRestockLockedByRecall}
+          className={isRestockLockedByRecall ? 'opacity-55' : ''}
+        >
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 sm:gap-4">
+            {products.map((stock) => {
+              const selected = orderItems.find(
+                (item) => item.product_id === stock.product_id,
+              )
+              const currentOrderQty = selected ? Number(selected.qty || 0) : 0
+              const isSelected = currentOrderQty > 0
+              const centralItem = centralProducts.find(
+                (p) => p.id === stock.product_id,
+              )
+              const centralQty = centralItem?.central_stock ?? stock.central_stock
+              const status = getStockStatus(stock.current_qty, stock.par_level)
+              const suggestedQty = Math.max(0, stock.par_level - stock.current_qty)
+              const isExceeded = Boolean(
+                selected &&
+                  centralQty !== undefined &&
+                  currentOrderQty > centralQty,
+              )
+              const productImage = getProductImageUrl(stock.product_name)
 
-                    <div>
-                      {/* Baris Atas: Thumbnail Lebih Besar + Nama + Status */}
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="flex min-w-0 flex-1 items-center gap-3.5">
+              return (
+                <SurfaceCard
+                  key={stock.product_id}
+                  className={
+                    isExceeded
+                      ? 'border-[var(--warning)] ring-1 ring-[var(--warning)]'
+                      : isSelected
+                        ? 'border-[var(--brand)] ring-1 ring-[var(--brand)]'
+                        : undefined
+                  }
+                >
+                  <div className="flex h-full flex-col justify-between gap-4">
+                    <div className="space-y-3">
+                      {/* Thumbnail + Nama + StatusBadge */}
+                      <div className="flex items-start gap-3">
+                        <div className="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-[var(--r-control)] bg-[var(--surface-muted)] p-1.5 sm:size-16">
                           {productImage ? (
                             <img
                               src={productImage}
                               alt={stock.product_name}
                               loading="lazy"
                               decoding="async"
-                              className="size-16 shrink-0 rounded-[var(--mitra-radius-input)] bg-[var(--mitra-surface)]/80 object-cover shadow-[var(--mitra-shadow-card)] sm:size-20"
+                              className="h-full w-full object-contain"
                             />
-                          ) : null}
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-2">
-                              <span
-                                role="img"
-                                aria-label={`Status stok: ${stockStatusLabel(status)}`}
-                                title={`Status stok: ${stockStatusLabel(status)}`}
-                                className={`inline-block size-2.5 shrink-0 rounded-full ${
-                                  status === 'aman'
-                                    ? 'bg-[var(--mitra-status-ok-dot)]'
-                                    : status === 'waspada'
-                                      ? 'bg-[var(--mitra-status-warn-dot)]'
-                                      : 'bg-[var(--mitra-status-crit-dot)]'
-                                }`}
-                              />
-                              <h2
-                                className="truncate font-display text-base font-bold text-[var(--mitra-ink)] sm:text-lg"
-                                title={stock.product_name}
-                              >
-                                {stock.product_name}
-                              </h2>
-                            </div>
-                          </div>
+                          ) : (
+                            <Store className="size-5 text-[var(--ink-muted)]" aria-hidden="true" />
+                          )}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <h2
+                            className="line-clamp-2 text-[15px] leading-[22px] font-semibold text-[var(--ink)]"
+                            title={stock.product_name}
+                          >
+                            {stock.product_name}
+                          </h2>
+                          <div className="mt-1">{stockStatusToBadge(status)}</div>
                         </div>
                       </div>
 
-                      {/* 2 Mini Stat: Stok Toko & Stok Pusat */}
-                      <div className="mt-3 grid grid-cols-2 gap-2">
-                        <div className="rounded-[var(--mitra-radius-input)] bg-[var(--mitra-surface)]/80 px-3 py-2 backdrop-blur-xs">
-                          <span className="block text-[10px] font-bold uppercase tracking-wider text-[var(--mitra-ink-muted)]">
+                      {/* 2 Stat: Stok toko & Stok pusat */}
+                      <div className="grid grid-cols-2 gap-3 rounded-[var(--r-control)] bg-[var(--surface-muted)] px-3.5 py-2.5">
+                        <div className="min-w-0">
+                          <span className="block text-[13px] leading-[18px] font-medium text-[var(--ink-muted)]">
                             Stok toko
                           </span>
-                          <strong className="num font-display text-base font-extrabold tabular-nums text-[var(--mitra-ink)]">
-                            {stock.current_qty.toLocaleString('id-ID')}{' '}
-                            <span className="font-sans text-[11px] font-medium text-[var(--mitra-ink-muted)]">
+                          <div className="mt-0.5 flex items-baseline gap-1">
+                            <strong className="text-[18px] leading-[24px] font-bold tabular-nums text-[var(--ink)]">
+                              {stock.current_qty.toLocaleString('id-ID')}
+                            </strong>
+                            <span className="text-[13px] text-[var(--ink-muted)]">
                               {stock.product_unit}
                             </span>
-                          </strong>
+                          </div>
                         </div>
-                        <div className="rounded-[var(--mitra-radius-input)] bg-[var(--mitra-surface)]/80 px-3 py-2 backdrop-blur-xs">
-                          <span className="block text-[10px] font-bold uppercase tracking-wider text-[var(--mitra-ink-muted)]">
+                        <div className="min-w-0">
+                          <span className="block text-[13px] leading-[18px] font-medium text-[var(--ink-muted)]">
                             Stok pusat
                           </span>
-                          <strong
-                            className={`num font-display text-base font-extrabold tabular-nums ${
-                              isExceeded
-                                ? 'text-[var(--mitra-status-warn-fg)]'
-                                : 'text-[var(--mitra-ink)]'
-                            }`}
-                          >
-                            {centralQty === undefined
-                              ? 'Belum tersedia'
-                              : centralQty.toLocaleString('id-ID')}{' '}
+                          <div className="mt-0.5 flex items-baseline gap-1">
+                            <strong
+                              className={`text-[18px] leading-[24px] font-bold tabular-nums ${
+                                isExceeded ? 'text-[var(--warning)]' : 'text-[var(--ink)]'
+                              }`}
+                            >
+                              {centralQty === undefined
+                                ? '—'
+                                : centralQty.toLocaleString('id-ID')}
+                            </strong>
                             {centralQty !== undefined ? (
-                              <span className="font-sans text-[11px] font-medium text-[var(--mitra-ink-muted)]">
+                              <span className="text-[13px] text-[var(--ink-muted)]">
                                 {stock.product_unit}
                               </span>
                             ) : null}
-                          </strong>
+                          </div>
                         </div>
                       </div>
                     </div>
 
-                    {/* Baris Kontrol Jumlah: Chip Pill Kuning +10/+20 & Stepper Bulat */}
-                    <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2.5 rounded-[var(--mitra-radius-input)] bg-[var(--mitra-surface)]/92 p-3 backdrop-blur-xs">
+                    {/* Baris Aksi: Chip Saran / +10 / +20 lalu Stepper */}
+                    <div className="space-y-3 border-t border-[var(--border)] pt-3.5">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        {suggestedQty > 0 && currentOrderQty === 0 ? (
+                        {suggestedQty > 0 ? (
                           <button
                             type="button"
                             onClick={() =>
@@ -2045,15 +1632,15 @@ function OrderForm({
                                   : suggestedQty,
                               )
                             }
-                            className="mitra-press inline-flex min-h-10 items-center rounded-[var(--mitra-radius-pill)] bg-[var(--mitra-brand-soft)] px-3 text-xs font-bold text-[var(--mitra-brand-deep)] hover:bg-[var(--mitra-brand)] hover:text-white cursor-pointer"
+                            className="inline-flex h-9 cursor-pointer items-center rounded-[var(--r-pill)] bg-[var(--brand-soft)] px-3 text-[12px] font-semibold tabular-nums text-[var(--brand)] transition-colors hover:bg-[var(--brand)] hover:text-white"
                           >
-                            Saran +{suggestedQty}
+                            Saran {suggestedQty}
                           </button>
                         ) : null}
                         <button
                           type="button"
                           onClick={() => setDirectQty(stock, currentOrderQty + 10)}
-                          className="mitra-press inline-flex min-h-10 items-center rounded-[var(--mitra-radius-pill)] border border-[var(--mitra-line)] bg-[var(--mitra-surface-2)] px-3 text-xs font-bold tabular-nums text-[var(--mitra-ink)] hover:border-[var(--mitra-brand-soft)] hover:bg-[var(--mitra-brand-soft)]/50 cursor-pointer"
+                          className="inline-flex h-9 cursor-pointer items-center rounded-[var(--r-pill)] bg-[var(--surface-muted)] px-3 text-[12px] font-semibold tabular-nums text-[var(--ink)] transition-colors hover:bg-[var(--border)]"
                           aria-label={`Tambah 10 ${stock.product_unit} ${stock.product_name}`}
                         >
                           +10
@@ -2061,7 +1648,7 @@ function OrderForm({
                         <button
                           type="button"
                           onClick={() => setDirectQty(stock, currentOrderQty + 20)}
-                          className="mitra-press inline-flex min-h-10 items-center rounded-[var(--mitra-radius-pill)] border border-[var(--mitra-line)] bg-[var(--mitra-surface-2)] px-3 text-xs font-bold tabular-nums text-[var(--mitra-ink)] hover:border-[var(--mitra-brand-soft)] hover:bg-[var(--mitra-brand-soft)]/50 cursor-pointer"
+                          className="inline-flex h-9 cursor-pointer items-center rounded-[var(--r-pill)] bg-[var(--surface-muted)] px-3 text-[12px] font-semibold tabular-nums text-[var(--ink)] transition-colors hover:bg-[var(--border)]"
                           aria-label={`Tambah 20 ${stock.product_unit} ${stock.product_name}`}
                         >
                           +20
@@ -2070,20 +1657,20 @@ function OrderForm({
                           <button
                             type="button"
                             onClick={() => onRemove(stock.product_id)}
-                            className="mitra-press inline-flex min-h-10 items-center rounded-[var(--mitra-radius-pill)] px-2.5 text-xs font-bold text-[var(--mitra-brand)] hover:bg-[var(--mitra-brand-soft)] cursor-pointer"
-                            aria-label={`Hapus ${stock.product_name} dari pengajuan`}
+                            className="inline-flex h-9 cursor-pointer items-center rounded-[var(--r-pill)] px-2.5 text-[12px] font-semibold text-[var(--brand)] hover:bg-[var(--brand-soft)]"
+                            aria-label={`Reset ${stock.product_name}`}
                           >
                             Reset
                           </button>
                         ) : null}
                       </div>
 
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex items-center justify-end gap-2">
                         <button
                           type="button"
                           onClick={() => setDirectQty(stock, currentOrderQty - 1)}
                           disabled={currentOrderQty <= 0}
-                          className="mitra-press grid size-10 place-items-center rounded-[var(--mitra-radius-pill)] border border-[var(--mitra-line)] bg-[var(--mitra-bg-app)] text-[var(--mitra-ink)] hover:bg-[var(--mitra-brand-soft)] disabled:cursor-not-allowed disabled:opacity-35 cursor-pointer"
+                          className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-[var(--r-control)] border border-[var(--border)] bg-[var(--surface)] text-[var(--ink)] transition-colors hover:bg-[var(--surface-muted)] disabled:cursor-not-allowed disabled:opacity-40 sm:size-10"
                           aria-label={`Kurangi jumlah ${stock.product_name}`}
                         >
                           <Minus className="size-4" aria-hidden="true" />
@@ -2107,136 +1694,97 @@ function OrderForm({
                             const parsed = digits ? Number(digits) : 0
                             setDirectQty(stock, parsed)
                           }}
-                          className={`h-10 w-16 rounded-[var(--mitra-radius-input)] border text-center font-display text-base font-extrabold tabular-nums ${
+                          className={`h-11 w-20 rounded-[var(--r-control)] border text-center text-[15px] font-semibold tabular-nums focus:border-[var(--brand)] focus:outline-none sm:h-10 ${
                             isExceeded
-                              ? 'border-[var(--mitra-status-warn-fg)]/45 bg-[var(--mitra-surface)] text-[var(--mitra-status-warn-fg)]'
+                              ? 'border-[var(--warning)] bg-[var(--surface)] text-[var(--warning)]'
                               : selected
-                                ? 'border-[var(--mitra-brand)] bg-[var(--mitra-surface)] text-[var(--mitra-ink)]'
-                                : 'border-[var(--mitra-line)] bg-[var(--mitra-surface)] text-[var(--mitra-ink-muted)]'
+                                ? 'border-[var(--brand)] bg-[var(--surface)] text-[var(--ink)]'
+                                : 'border-[var(--border)] bg-[var(--surface)] text-[var(--ink-muted)]'
                           }`}
                         />
                         <button
                           type="button"
                           onClick={() => setDirectQty(stock, currentOrderQty + 1)}
-                          className="mitra-press grid size-10 place-items-center rounded-[var(--mitra-radius-pill)] border border-[var(--mitra-line)] bg-[var(--mitra-bg-app)] text-[var(--mitra-ink)] hover:bg-[var(--mitra-brand-soft)] cursor-pointer"
+                          className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-[var(--r-control)] border border-[var(--border)] bg-[var(--surface)] text-[var(--ink)] transition-colors hover:bg-[var(--surface-muted)] sm:size-10"
                           aria-label={`Tambah jumlah ${stock.product_name}`}
                         >
                           <Plus className="size-4" aria-hidden="true" />
                         </button>
                       </div>
+
+                      {selected && isExceeded && centralQty !== undefined ? (
+                        <div className="flex items-start gap-2 rounded-[var(--r-control)] bg-[var(--warning-soft)] px-3 py-2 text-[12px] leading-[16px] font-medium text-[var(--warning)]">
+                          <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                          <span>
+                            Stok pusat tersedia {centralQty.toLocaleString('id-ID')}{' '}
+                            {stock.product_unit}. Sisanya menunggu pasokan pabrik.
+                          </span>
+                        </div>
+                      ) : null}
                     </div>
-
-                    {selected && isExceeded && centralQty !== undefined ? (
-                      <div className="mt-2.5 flex items-center gap-2 text-xs font-medium text-[var(--mitra-status-warn-fg)]">
-                        <AlertTriangle className="size-3.5 shrink-0" aria-hidden="true" />
-                        <span>
-                          Stok pusat tersedia {centralQty.toLocaleString('id-ID')}{' '}
-                          {stock.product_unit}. Sisanya menunggu pasokan pabrik.
-                        </span>
-                      </div>
-                    ) : null}
-                  </article>
-                )
-              })}
-            </div>
-          </fieldset>
-        ) : null}
-      </div>
-
-      {/* Ringkasan pesanan, catatan, dan kirim mengikuti alur halaman */}
-      <div className="mt-4 rounded-[var(--mitra-radius-card)] border border-[var(--mitra-line)] bg-[var(--mitra-surface)] p-4 sm:mt-5 sm:p-5">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <span className="font-display text-sm font-bold tabular-nums text-[var(--mitra-ink)]">
-            {orderItems.length} produk • {totalOrderQty.toLocaleString('id-ID')} pcs
-          </span>
-          {orderItems.length > 0 ? (
-            <div className="flex flex-wrap items-center gap-1.5">
-              {orderItems.map((item) => {
-                const stock = stocksQuery.data?.find(
-                  (entry) => entry.product_id === item.product_id,
-                )
-                const centralItem = centralProducts.find(
-                  (p) => p.id === item.product_id,
-                )
-                const centralQty =
-                  centralItem?.central_stock ?? stock?.central_stock
-                const itemExceeded =
-                  centralQty !== undefined && Number(item.qty) > centralQty
-
-                return (
-                  <div
-                    key={item.product_id}
-                    className={`inline-flex items-center gap-1.5 rounded-[var(--mitra-radius-pill)] px-2.5 py-1 text-[11px] font-semibold ${
-                      itemExceeded
-                        ? 'bg-[var(--mitra-status-warn-bg)] text-[var(--mitra-status-warn-fg)]'
-                        : 'bg-[var(--mitra-surface-2)] text-[var(--mitra-ink)] border border-[var(--mitra-line)]'
-                    }`}
-                  >
-                    <span className="max-w-[110px] truncate">{stock?.product_name ?? 'Produk'}</span>
-                    <strong className="tabular-nums font-bold">
-                      {item.qty || '0'} {stock?.product_unit ?? 'pcs'}
-                    </strong>
-                    <button
-                      type="button"
-                      onClick={() => onRemove(item.product_id)}
-                      className="ml-0.5 text-[var(--mitra-ink-muted)] hover:text-[var(--mitra-brand)] cursor-pointer"
-                      aria-label={`Hapus ${stock?.product_name ?? 'produk'} dari ringkasan`}
-                    >
-                      ×
-                    </button>
                   </div>
-                )
-              })}
+                </SurfaceCard>
+              )
+            })}
+          </div>
+        </fieldset>
+      ) : null}
+
+      {/* Section Catatan untuk admin (opsional) */}
+      <SurfaceCard>
+        <div className="space-y-3">
+          {hasAnyExceeded ? (
+            <div className="flex items-start gap-2 rounded-[var(--r-control)] bg-[var(--warning-soft)] px-3.5 py-2.5 text-[13px] leading-[18px] text-[var(--warning)]">
+              <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+              <div>
+                <p className="font-semibold">Sebagian pesanan menjadi pre-order</p>
+                <p className="mt-0.5 text-[var(--ink-muted)]">
+                  Stok yang tersedia langsung dipesan. Sisanya ditunda sampai pasokan pabrik masuk, lalu diproses sesuai urutan pengajuan.
+                </p>
+              </div>
             </div>
           ) : null}
-        </div>
 
-        {hasAnyExceeded ? (
-          <div className="mb-3 flex items-start gap-2 text-xs text-[var(--mitra-status-warn-fg)]">
-            <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-            <div>
-              <p className="font-semibold">Sebagian pesanan menjadi pre-order</p>
-              <p className="mt-0.5 text-[var(--mitra-ink-muted)]">
-                Stok yang tersedia langsung dipesan. Sisanya ditunda sampai pasokan pabrik masuk, lalu diproses sesuai urutan pengajuan.
-              </p>
-            </div>
-          </div>
-        ) : null}
+          {hasInvalidQty ? (
+            <p role="alert" className="text-[13px] font-semibold text-[var(--danger)]">
+              Isi jumlah minimal 1 pcs untuk setiap barang yang dipilih.
+            </p>
+          ) : null}
 
-        {hasInvalidQty ? (
-          <p role="alert" className="mb-3 text-xs font-bold text-[var(--mitra-brand-deep)]">
-            Isi jumlah minimal 1 pcs untuk setiap barang yang dipilih.
-          </p>
-        ) : null}
-
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
           <div>
             <label
               htmlFor="order-note"
-              className="mitra-eyebrow block"
+              className="block text-[13px] leading-[18px] font-medium text-[var(--ink-muted)]"
             >
-              Catatan untuk admin{' '}
-              <span className="font-normal normal-case tracking-normal text-[var(--mitra-ink-muted)]">
-                (opsional)
-              </span>
+              Catatan untuk admin (opsional)
             </label>
-            <input
+            <textarea
               data-tour="restock-note-input"
               id="order-note"
-              type="text"
+              rows={2}
               value={note}
               onChange={(event) => onNoteChange(event.target.value)}
               disabled={isRestockLockedByRecall}
               placeholder="Contoh: dibutuhkan sebelum Jumat untuk akhir pekan"
-              className="mt-1.5 min-h-12 w-full rounded-[var(--mitra-radius-input)] border border-[var(--mitra-line)] bg-[var(--mitra-bg-app)]/50 px-4 text-base text-[var(--mitra-ink)] placeholder:text-[var(--mitra-ink-muted)] disabled:cursor-not-allowed disabled:opacity-55 sm:text-sm"
+              className={`${adminInputClass} mt-1.5 min-h-[76px] resize-y py-2.5`}
               maxLength={500}
             />
           </div>
+        </div>
+      </SurfaceCard>
 
-          <MitraButton
+      {/* StickyActionBar Pengajuan */}
+      <StickyActionBar
+        left={
+          <span className="text-[14px] leading-[20px] font-semibold tabular-nums text-[var(--ink)]">
+            {orderItems.length} produk · {totalOrderQty.toLocaleString('id-ID')} pcs
+          </span>
+        }
+        right={
+          <AdminButton
             data-tour="submit-order-button"
             variant="primary"
-            size="lg"
+            size="md"
             onClick={onSubmit}
             disabled={
               isRestockLockedByRecall ||
@@ -2244,21 +1792,20 @@ function OrderForm({
               hasInvalidQty ||
               isSubmitting
             }
-            className="w-full sm:w-auto"
           >
             {isSubmitting ? (
               <Loader2 className="size-4 animate-spin" aria-hidden="true" />
             ) : null}
-            <span className="tabular-nums">
+            <span>
               {isRestockLockedByRecall
-                ? 'Restock dikunci selama penarikan'
+                ? 'Restock dikunci'
                 : orderItems.length === 0
                   ? 'Pilih produk dulu'
-                  : `Kirim Pengajuan · ${totalOrderQty.toLocaleString('id-ID')} pcs`}
+                  : 'Kirim pengajuan'}
             </span>
-          </MitraButton>
-        </div>
-      </div>
+          </AdminButton>
+        }
+      />
     </section>
   )
 }
