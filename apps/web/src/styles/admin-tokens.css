@@ -1,10 +1,13 @@
 /* ==========================================================================
-   Daisuki Admin Dashboard — Design Tokens & Scoped Utilities
-   Scoped to .admin-shell and .admin-modal so /mitra and /login remain untouched.
+   Daisuki App (Admin & Mitra) — Shared Design Tokens & Scoped Utilities
+   Scoped to .admin-shell, .admin-modal, .mitra-shell, and .mitra-modal so
+   /login remains untouched.
    ========================================================================== */
 
 .admin-shell,
-.admin-modal {
+.admin-modal,
+.mitra-shell,
+.mitra-modal {
   /* Core Palette Tokens */
   --bg: #faf6f3;
   --surface: #ffffff;
@@ -39,6 +42,7 @@
   --sidebar-w: 248px;
   --sidebar-w-collapsed: 72px;
   --content-max: 1200px;
+  --content-max-mitra: 880px;
 
   /* Typography */
   --font-admin: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
@@ -88,11 +92,12 @@
   font-family: var(--font-admin);
 }
 
-.admin-shell {
+.admin-shell,
+.mitra-shell {
   background-color: var(--bg);
 }
 
-/* Enforce single font family (Plus Jakarta Sans) across all Admin headings & text */
+/* Enforce single font family (Plus Jakarta Sans) across all Admin & Mitra headings & text */
 .admin-shell h1,
 .admin-shell h2,
 .admin-shell h3,
@@ -106,19 +111,48 @@
 .admin-modal h4,
 .admin-modal h5,
 .admin-modal h6,
-.admin-modal .font-display {
+.admin-modal .font-display,
+.mitra-shell h1,
+.mitra-shell h2,
+.mitra-shell h3,
+.mitra-shell h4,
+.mitra-shell h5,
+.mitra-shell h6,
+.mitra-shell .font-display,
+.mitra-modal h1,
+.mitra-modal h2,
+.mitra-modal h3,
+.mitra-modal h4,
+.mitra-modal h5,
+.mitra-modal h6,
+.mitra-modal .font-display {
   font-family: var(--font-admin);
 }
 
 /* Visible accessible focus ring on all interactive elements */
 .admin-shell :focus-visible,
-.admin-modal :focus-visible {
+.admin-modal :focus-visible,
+.mitra-shell :focus-visible,
+.mitra-modal :focus-visible {
   outline: 2px solid var(--brand);
   outline-offset: 2px;
 }
 
+/* Prevent iOS Safari zoom on input focus (<640px) */
+@media (max-width: 639px) {
+  .mitra-shell input:not([type='checkbox']):not([type='radio']),
+  .mitra-shell select,
+  .mitra-shell textarea,
+  .mitra-modal input:not([type='checkbox']):not([type='radio']),
+  .mitra-modal select,
+  .mitra-modal textarea {
+    font-size: 16px;
+  }
+}
+
 /* Stable scrollbar gutter to prevent horizontal layout shift across pages */
-.admin-scroll-main {
+.admin-scroll-main,
+.app-scroll-main {
   scrollbar-gutter: stable;
 }
 
