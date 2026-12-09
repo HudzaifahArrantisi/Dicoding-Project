@@ -138,6 +138,7 @@ export interface StatCardProps {
   icon?: ReactNode
   tone?: 'default' | 'danger' | 'success'
   cornerAction?: ReactNode
+  trailingVisual?: ReactNode
   onClick?: () => void
   className?: string
 }
@@ -154,6 +155,7 @@ export function StatCard({
   icon,
   tone = 'default',
   cornerAction,
+  trailingVisual,
   onClick,
   className,
 }: StatCardProps) {
@@ -202,14 +204,28 @@ export function StatCard({
         ) : null}
       </div>
 
-      <div
-        className={cn(
-          'mt-3 break-words text-[28px] leading-[36px] font-bold tabular-nums tracking-[-0.02em]',
-          valueClass,
-        )}
-      >
-        {value}
-      </div>
+      {trailingVisual ? (
+        <div className="mt-3 flex items-end justify-between gap-2.5">
+          <div
+            className={cn(
+              'min-w-0 break-words text-[22px] leading-[30px] font-bold tabular-nums tracking-[-0.02em] sm:text-[24px] sm:leading-[32px]',
+              valueClass,
+            )}
+          >
+            {value}
+          </div>
+          <div className="shrink-0">{trailingVisual}</div>
+        </div>
+      ) : (
+        <div
+          className={cn(
+            'mt-3 break-words text-[28px] leading-[36px] font-bold tabular-nums tracking-[-0.02em]',
+            valueClass,
+          )}
+        >
+          {value}
+        </div>
+      )}
 
       {helper ? (
         <div className="mt-2 flex items-center justify-between gap-2 text-[13px] leading-[18px] font-medium text-[var(--ink-muted)]">

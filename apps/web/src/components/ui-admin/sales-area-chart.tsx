@@ -259,3 +259,109 @@ export function SalesAreaChart({
     </div>
   )
 }
+
+/**
+ * Mini Area Sparkline untuk ditampilkan di samping nominal KPI pada kartu ringkasan.
+ */
+export function SalesSparkline({
+  values,
+  highlightIndex,
+  ariaLabel,
+}: {
+  values: number[]
+  highlightIndex?: number
+  ariaLabel: string
+}) {
+  const gradientId = useId()
+  const width = 108
+  const height = 40
+  const padX = 4
+  const padTop = 5
+  const padBottom = 4
+  const plotW = width - padX * 2
+  const plotH = height - padTop - padBottom
+  const baselineY = padTop + plotH
+
+  if (values.length === 0) {
+    return (
+      <svg
+        viewBox={`0 0 ${width} ${height}`}
+        aria-hidden="true"
+        className="h-[34px] w-[88px] shrink-0 sm:h-[38px] sm:w-[98px]"
+      >
+        <line
+          x1={padX}
+          x2={width - padX}
+          y1={baselineY - 4}
+          y2={baselineY - 4}
+          stroke="var(--border)"
+          strokeWidth="2"
+          strokeDasharray="3 3"
+          strokeLinecap="round"
+        />
+      </svg>
+    )
+  }
+
+  const maxRaw = Math.max(...values, 0)
+  const maxValue = maxRaw > 0 ? maxRaw * 1.15 : 1
+
+  const coords = values.map((val, idx) => {
+    const x =
+      values.length === 1
+        ? padX + plotW / 2
+        : padX + (idx / (values.length - 1)) * plotW
+    const ratio = Math.max(0, Math.min(1, val / maxValue))
+    const y = baselineY - ratio * plotH
+    return { x, y }
+  })
+
+  const linePath = buildSmoothLinePath(coords)
+  const areaPath =
+    coords.length > 1
+      ? `${linePath} L ${coords[coords.length - 1].x.toFixed(2)} ${baselineY.toFixed(2)} L ${coords[0].x.toFixed(2)} ${baselineY.toFixed(2)} Z`
+      : ''
+
+  const dotIdx =
+    highlightIndex !== undefined &&
+    highlightIndex >= 0 &&
+    highlightIndex < coords.length
+      ? highlightIndex
+      : coords.length - 1
+  const dot = coords[dotIdx]
+
+  return (
+    <svg
+      viewBox={`0 0 ${width} ${height}`}
+      role="img"
+      aria-label={ariaLabel}
+      className="h-[34px] w-[88px] shrink-0 overflow-visible sm:h-[38px] sm:w-[98px]"
+    >
+      <defs>
+        <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="var(--brand)" stopOpacity="0.26" />
+          <stop offset="100%" stopColor="var(--brand)" stopOpacity="0.01" />
+        </linearGradient>
+      </defs>
+      {areaPath ? <path d={areaPath} fill={`url(#${gradientId})`} /> : null}
+      {linePath ? (
+        <path
+          d={linePath}
+          fill="none"
+          stroke="var(--brand)"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      ) : null}
+      <circle
+        cx={dot.x}
+        cy={dot.y}
+        r={3.25}
+        fill="var(--brand)"
+        stroke="var(--surface)"
+        strokeWidth="1.75"
+      />
+    </svg>
+  )
+}

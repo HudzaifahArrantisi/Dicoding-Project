@@ -17,6 +17,7 @@ import {
   PageHeader,
   PageShell,
   SalesAreaChart,
+  SalesSparkline,
   SectionHeader,
   StatCard,
   StatusBadge,
@@ -3484,19 +3485,19 @@ function AdminDashboard() {
   const dailyHistory = useQuery<FinanceDailyHistory>({
     queryKey: ['admin-finance-daily-history'],
     queryFn: getFinanceDailyHistory,
-    enabled: user?.role === 'admin' && dailyHistoryOpen,
+    enabled: user?.role === 'admin' && (tab === 'stocks' || dailyHistoryOpen),
     staleTime: 60_000,
   })
   const weeklyHistory = useQuery<FinanceWeeklyHistory>({
     queryKey: ['admin-finance-weekly-history', weeklyHistoryMonth],
     queryFn: () => getFinanceWeeklyHistory(weeklyHistoryMonth ?? undefined),
-    enabled: user?.role === 'admin' && weeklyHistoryOpen,
+    enabled: user?.role === 'admin' && (tab === 'stocks' || weeklyHistoryOpen),
     staleTime: 60_000,
   })
   const monthlyHistory = useQuery<FinanceMonthlyHistory>({
     queryKey: ['admin-finance-monthly-history', monthlyHistoryYear],
     queryFn: () => getFinanceMonthlyHistory(monthlyHistoryYear ?? undefined),
-    enabled: user?.role === 'admin' && monthlyHistoryOpen,
+    enabled: user?.role === 'admin' && (tab === 'stocks' || monthlyHistoryOpen),
     staleTime: 60_000,
   })
   const stocks = useQuery<StockItem[]>({
@@ -3826,6 +3827,18 @@ function AdminDashboard() {
                     currency: 'IDR',
                     maximumFractionDigits: 0,
                   })}
+                  trailingVisual={(() => {
+                    const daysChrono = dailyHistory.data ? [...dailyHistory.data.days].reverse() : []
+                    const values = daysChrono.map((d) => Number(d.gross))
+                    const todayIdx = daysChrono.findIndex((d) => d.is_today)
+                    return (
+                      <SalesSparkline
+                        values={values}
+                        highlightIndex={todayIdx >= 0 ? todayIdx : undefined}
+                        ariaLabel="Tren penjualan harian minggu ini"
+                      />
+                    )
+                  })()}
                   helper={
                     <>
                       <span className="tabular-nums">
@@ -3842,6 +3855,12 @@ function AdminDashboard() {
                     finance.data.current_week_end_date,
                     finance.data.today_day,
                   )
+                  const weeklyValues = weeklyHistory.data
+                    ? weeklyHistory.data.weeks.map((w) => Number(w.gross))
+                    : []
+                  const currentWeekIdx = weeklyHistory.data
+                    ? weeklyHistory.data.weeks.findIndex((w) => w.is_current)
+                    : -1
                   return (
                     <StatCard
                       label={`Minggu ${finance.data.current_week}`}
@@ -3856,6 +3875,13 @@ function AdminDashboard() {
                         currency: 'IDR',
                         maximumFractionDigits: 0,
                       })}
+                      trailingVisual={
+                        <SalesSparkline
+                          values={weeklyValues}
+                          highlightIndex={currentWeekIdx >= 0 ? currentWeekIdx : undefined}
+                          ariaLabel="Tren penjualan mingguan bulan ini"
+                        />
+                      }
                       helper={
                         <>
                           <span className="truncate tabular-nums">
@@ -3883,6 +3909,21 @@ function AdminDashboard() {
                     currency: 'IDR',
                     maximumFractionDigits: 0,
                   })}
+                  trailingVisual={(() => {
+                    const monthlyValues = monthlyHistory.data
+                      ? monthlyHistory.data.months.map((m) => Number(m.gross))
+                      : []
+                    const currentMonthIdx = monthlyHistory.data
+                      ? monthlyHistory.data.months.findIndex((m) => m.is_current)
+                      : -1
+                    return (
+                      <SalesSparkline
+                        values={monthlyValues}
+                        highlightIndex={currentMonthIdx >= 0 ? currentMonthIdx : undefined}
+                        ariaLabel="Tren penjualan bulanan 12 bulan"
+                      />
+                    )
+                  })()}
                   helper="Estimasi dalam 30 hari terakhir"
                 />
               </div>

@@ -37,5 +37,6 @@ export {
 
 export {
   SalesAreaChart,
+  SalesSparkline,
   type SalesAreaChartPoint,
 } from './sales-area-chart'
