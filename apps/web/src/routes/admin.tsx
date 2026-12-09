@@ -6,6 +6,7 @@ import {
   AdminMobileDrawer,
   AdminMobileTopBar,
 } from '@/components/admin/navigation'
+import { PageShell } from '@/components/ui-admin'
 import {
   AdminCountUp,
   AdminDangerButton,
@@ -3672,10 +3673,10 @@ function AdminDashboard() {
 
   return (
     <div
-      className={`admin-shell overflow-x-clip text-[var(--mitra-ink)] ${
+      className={`admin-shell overflow-x-clip text-[var(--ink)] ${
         tab === 'chat'
-          ? 'flex h-dvh flex-col overflow-hidden lg:flex-row'
-          : 'min-h-screen lg:flex'
+          ? 'flex h-dvh flex-col overflow-hidden sm:flex-row'
+          : 'min-h-screen sm:flex'
       }`}
     >
       <AdminDesktopSidebar
@@ -3692,7 +3693,7 @@ function AdminDashboard() {
         className={
           tab === 'chat'
             ? 'flex min-h-0 min-w-0 flex-1 flex-col'
-            : 'flex min-h-screen min-w-0 flex-1 flex-col'
+            : 'admin-scroll-main flex min-h-screen min-w-0 flex-1 flex-col overflow-y-auto'
         }
       >
         <AdminMobileTopBar
@@ -3706,18 +3707,45 @@ function AdminDashboard() {
         <main
           className={
             tab === 'chat'
-              ? 'flex min-h-0 w-full flex-1 flex-col overflow-hidden p-0 pb-[calc(5.25rem+env(safe-area-inset-bottom))] lg:pb-0'
-              : 'mx-auto min-w-0 w-full max-w-[1180px] flex-1 space-y-6 px-4 py-4 pb-28 sm:px-6 sm:py-6 lg:px-6 lg:py-6 lg:pb-8'
+              ? 'flex min-h-0 w-full flex-1 flex-col overflow-hidden p-0 pb-[calc(3.75rem+env(safe-area-inset-bottom))] sm:pb-0'
+              : 'min-w-0 flex-1'
           }
         >
-          <div
-            key={tab}
-            className={
-              tab === 'chat'
-                ? 'mitra-fade-up flex min-h-0 flex-1 flex-col'
-                : 'mitra-fade-up space-y-6'
-            }
-          >
+          {tab === 'chat' ? (
+            <div className="flex min-h-0 flex-1 flex-col">
+              <AdminChatRoom
+                sessionId={chat ?? null}
+                onSelectSession={(id) => {
+                  setLastChatId(id)
+                  void navigate({ to: '/admin', search: { chat: id } })
+                }}
+                onSessionStarted={(id) => {
+                  setLastChatId(id)
+                  void navigate({ to: '/admin', search: { chat: id }, replace: true })
+                }}
+                onNewSession={() => {
+                  setLastChatId(null)
+                  void navigate({ to: '/admin', search: { chat: undefined }, replace: true })
+                }}
+                onQuickNav={(action) => {
+                  if (action.target === 'orders') {
+                    setTab('orders')
+                  } else if (action.target === 'delivery') {
+                    setTab('shipments')
+                  } else if (action.target === 'branches') {
+                    handleNavigateToStock(action.partner_name)
+                  } else if (action.target === 'warehouse') {
+                    setTab('stocks')
+                  } else if (action.target === 'logs') {
+                    setTab('data-science')
+                  } else if (action.target === 'insights') {
+                    setTab('ai-insights')
+                  }
+                }}
+              />
+            </div>
+          ) : (
+            <PageShell>
           {tab === 'stocks' && finance.data ? (
             <section aria-label="Estimasi penjualan titip jual" className="space-y-3">
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -3971,39 +3999,8 @@ function AdminDashboard() {
               }}
             />
           ) : null}
-          {tab === 'chat' ? (
-            <AdminChatRoom
-              sessionId={chat ?? null}
-              onSelectSession={(id) => {
-                setLastChatId(id)
-                void navigate({ to: '/admin', search: { chat: id } })
-              }}
-              onSessionStarted={(id) => {
-                setLastChatId(id)
-                void navigate({ to: '/admin', search: { chat: id }, replace: true })
-              }}
-              onNewSession={() => {
-                setLastChatId(null)
-                void navigate({ to: '/admin', search: { chat: undefined }, replace: true })
-              }}
-              onQuickNav={(action) => {
-                if (action.target === 'orders') {
-                  setTab('orders')
-                } else if (action.target === 'delivery') {
-                  setTab('shipments')
-                } else if (action.target === 'branches') {
-                  handleNavigateToStock(action.partner_name)
-                } else if (action.target === 'warehouse') {
-                  setTab('stocks')
-                } else if (action.target === 'logs') {
-                  setTab('data-science')
-                } else if (action.target === 'insights') {
-                  setTab('ai-insights')
-                }
-              }}
-            />
-          ) : null}
-          </div>
+            </PageShell>
+          )}
         </main>
       </div>
 

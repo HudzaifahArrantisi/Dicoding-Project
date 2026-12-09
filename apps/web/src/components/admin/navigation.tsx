@@ -34,12 +34,12 @@ export type AdminNavTabId =
 const PAGE_TITLES: Record<AdminNavTabId, string> = {
   stocks: 'Stok cabang',
   recalls: 'Penarikan',
-  orders: 'Persetujuan',
+  orders: 'Persetujuan pesanan',
   shipments: 'Log pengiriman',
   'data-science': 'Log & Data',
   'ai-insights': 'AI Insights',
   chat: 'Chat AI',
-  partners: 'Manajemen mitra',
+  partners: 'Mitra',
 }
 
 interface NavGroupItem {
@@ -81,15 +81,20 @@ function useNavItems(orderStatusBadges: ReadonlyArray<AdminOrderStatusBadge>) {
   return { operationalNavItems, analysisNavItems }
 }
 
+/**
+ * Item menu sidebar: tinggi 40px, radius 10px, ikon 20px, gap 12px.
+ * Aktif: bg brand-soft, teks + ikon brand, font semibold, tanpa garis merah di kiri.
+ * Hover: surface-muted.
+ */
 function SidebarNavItem({
   item,
   isActive,
-  collapsed,
+  railOnly,
   onSelect,
 }: {
   item: NavGroupItem
   isActive: boolean
-  collapsed: boolean
+  railOnly: boolean
   onSelect: () => void
 }) {
   const { label, Icon, badges } = item
@@ -107,49 +112,44 @@ function SidebarNavItem({
       aria-label={badgeSummary ? `${label} (${badgeSummary})` : label}
       title={buttonTitle}
       className={cn(
-        'mitra-press group relative flex h-11 w-full items-center rounded-[14px] text-sm transition-colors cursor-pointer',
-        collapsed ? 'justify-center px-0' : 'gap-3 px-3 text-left',
+        'relative flex h-10 w-full items-center rounded-[var(--r-control)] text-[14px] leading-[20px] transition-colors duration-150 ease-out cursor-pointer',
+        railOnly ? 'justify-center px-0' : 'gap-3 px-3 text-left',
         isActive
-          ? 'border border-[var(--mitra-line)] bg-[var(--mitra-surface)] font-bold text-[var(--mitra-ink)]'
-          : 'border border-transparent font-medium text-[var(--mitra-ink-muted)] hover:bg-[var(--mitra-surface)] hover:text-[var(--mitra-ink)]',
+          ? 'bg-[var(--brand-soft)] font-semibold text-[var(--brand)]'
+          : 'font-medium text-[var(--ink-muted)] hover:bg-[var(--surface-muted)] hover:text-[var(--ink)]',
       )}
     >
-      {isActive ? (
-        <span
-          aria-hidden="true"
-          className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r-full bg-[var(--mitra-brand)]"
-        />
-      ) : null}
       <Icon
         className={cn(
-          'size-[18px] shrink-0',
-          isActive
-            ? 'text-[var(--mitra-brand)]'
-            : 'text-[var(--mitra-ink-muted)] group-hover:text-[var(--mitra-ink)]',
+          'size-5 shrink-0',
+          isActive ? 'text-[var(--brand)]' : 'text-[var(--ink-muted)]',
         )}
         aria-hidden="true"
       />
-      {!collapsed ? (
-        <span className="min-w-0 flex-1 truncate">{label}</span>
-      ) : null}
-      {!collapsed && totalBadgeCount > 0 ? (
+      {!railOnly ? <span className="min-w-0 flex-1 truncate">{label}</span> : null}
+      {!railOnly && totalBadgeCount > 0 ? (
         <span
           title={badgeSummary}
-          className="grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-[var(--mitra-brand-soft)] px-1.5 text-[11px] font-bold leading-none text-[var(--mitra-brand-deep)] tabular-nums"
+          className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-[var(--r-pill)] bg-[var(--surface-muted)] px-1.5 text-[12px] leading-[16px] font-semibold tabular-nums text-[var(--ink)]"
         >
           {totalBadgeCount > 99 ? '99+' : totalBadgeCount}
         </span>
-      ) : collapsed && totalBadgeCount > 0 ? (
+      ) : railOnly && totalBadgeCount > 0 ? (
         <span
           aria-hidden="true"
-          className="absolute right-2 top-2 size-2 rounded-full bg-[var(--mitra-brand)] ring-2 ring-[var(--mitra-surface-2)]"
+          className="absolute right-2 top-2 size-2 rounded-full bg-[var(--brand)] ring-2 ring-[var(--surface)]"
         />
       ) : null}
     </button>
   )
 }
 
-/** Desktop Sidebar (248px expanded, 76px collapsed), surface-2 solid, border-r line, no shadow. */
+/**
+ * Sidebar adaptif:
+ * - >=1024px (lg): lebar 248px penuh (collapsible ke 72px via 1 tombol toggle)
+ * - 640-1023px (sm..md): rail 72px (ikon saja + tooltip)
+ * - <640px: tersembunyi (digantikan drawer + bottom nav)
+ */
 export function AdminDesktopSidebar({
   tab,
   onSelectTab,
@@ -169,54 +169,61 @@ export function AdminDesktopSidebar({
       data-collapsed={collapsed}
       aria-label="Navigasi admin pusat"
       className={cn(
-        'admin-nav-sidebar sticky top-0 z-20 hidden h-screen shrink-0 overflow-hidden lg:flex',
-        collapsed ? 'lg:w-[76px]' : 'lg:w-[248px]',
+        'admin-sidebar-shell sticky top-0 z-20 hidden h-screen shrink-0 overflow-hidden sm:flex',
+        'sm:w-[var(--sidebar-w-collapsed)]',
+        collapsed
+          ? 'lg:w-[var(--sidebar-w-collapsed)]'
+          : 'lg:w-[var(--sidebar-w)]',
       )}
     >
       <div
         className={cn(
-          'mitra-scroll-thin flex h-full w-full flex-col overflow-y-auto py-5',
-          collapsed ? 'px-2.5' : 'px-3.5',
+          'admin-scroll-thin flex h-full w-full flex-col overflow-y-auto py-4',
+          collapsed ? 'px-2.5' : 'px-2.5 lg:px-3',
         )}
       >
-        {/* Header Brand + Collapse */}
+        {/* Header Brand + 1 tombol toggle sidebar (hanya di lg+) */}
         <div
           className={cn(
-            'flex items-center',
-            collapsed ? 'justify-center' : 'justify-between gap-2.5',
+            'flex items-center justify-center',
+            !collapsed && 'lg:justify-between lg:gap-2',
           )}
         >
-          {!collapsed ? (
-            <div className="flex min-w-0 flex-1 items-center gap-2.5">
-              <span className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-full border border-[var(--mitra-line)] bg-[var(--mitra-surface)] p-1">
-                <img
-                  src="/icons/Maskot%20Camilan%20Daisuki%20Ceria.png"
-                  alt="Daisuki"
-                  className="size-full object-contain"
-                />
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="truncate font-display text-base font-bold leading-tight text-[var(--mitra-ink)]">
-                  Daisuki
-                </p>
-                <p className="truncate text-xs font-medium text-[var(--mitra-ink-muted)]">
-                  Admin Pusat
-                </p>
-              </div>
+          <div
+            className={cn(
+              'flex min-w-0 items-center gap-2.5',
+              collapsed ? 'hidden' : 'sm:justify-center lg:flex-1 lg:justify-start',
+            )}
+          >
+            <span className="grid size-9 shrink-0 place-items-center overflow-hidden rounded-[var(--r-control)] border border-[var(--border)] bg-[var(--brand-soft)] p-1">
+              <img
+                src="/icons/Maskot%20Camilan%20Daisuki%20Ceria.png"
+                alt="Daisuki"
+                className="size-full object-contain"
+              />
+            </span>
+            <div className={cn('min-w-0 flex-1', 'hidden lg:block')}>
+              <p className="truncate text-[15px] leading-[20px] font-bold text-[var(--ink)]">
+                Daisuki
+              </p>
+              <p className="truncate text-[12px] leading-[16px] font-medium text-[var(--ink-muted)]">
+                Admin pusat
+              </p>
             </div>
-          ) : null}
+          </div>
+
           <button
             type="button"
             onClick={() => setCollapsed((current) => !current)}
-            className="mitra-press grid size-11 shrink-0 place-items-center rounded-[14px] border border-[var(--mitra-line)] bg-[var(--mitra-surface)] text-[var(--mitra-ink-muted)] transition-colors hover:text-[var(--mitra-ink)] cursor-pointer"
-            aria-label={collapsed ? 'Buka sidebar' : 'Tutup sidebar'}
+            className="hidden lg:grid size-9 shrink-0 place-items-center rounded-[var(--r-control)] text-[var(--ink-muted)] transition-colors duration-150 ease-out hover:bg-[var(--surface-muted)] hover:text-[var(--ink)] cursor-pointer"
+            aria-label={collapsed ? 'Buka sidebar' : 'Ciutkan sidebar'}
             aria-controls="admin-sidebar"
             aria-expanded={!collapsed}
-            title={collapsed ? 'Buka sidebar' : 'Tutup sidebar'}
+            title={collapsed ? 'Buka sidebar' : 'Ciutkan sidebar'}
           >
             <PanelLeftClose
               className={cn(
-                'size-[18px] transition-transform duration-200',
+                'size-5 transition-transform duration-150 ease-out',
                 collapsed && 'rotate-180',
               )}
               aria-hidden="true"
@@ -224,55 +231,97 @@ export function AdminDesktopSidebar({
           </button>
         </div>
 
-        {/* Groups: OPERASIONAL & ANALISIS */}
-        <nav className="mt-6 flex-1 space-y-6" aria-label="Menu admin">
+        {/* Menu Operasional & Analisis */}
+        <nav className="mt-6 flex-1 space-y-5" aria-label="Menu admin">
           <div>
-            {collapsed ? (
-              <div
-                className="mx-auto mb-2.5 h-px w-6 bg-[var(--mitra-line)]"
-                aria-hidden="true"
-              />
-            ) : (
-              <p className="mitra-eyebrow px-3 pb-2 !text-[11px]">Operasional</p>
-            )}
+            <p
+              className={cn(
+                'px-3 pb-2 text-[12px] leading-[16px] font-semibold text-[var(--ink-muted)]',
+                collapsed ? 'hidden' : 'hidden lg:block',
+              )}
+            >
+              Operasional
+            </p>
+            <div
+              className={cn(
+                'mx-auto mb-2 h-px w-6 bg-[var(--border)]',
+                collapsed ? 'block' : 'block lg:hidden',
+              )}
+              aria-hidden="true"
+            />
             <div className="flex flex-col gap-1">
               {operationalNavItems.map((item) => (
-                <SidebarNavItem
-                  key={item.id}
-                  item={item}
-                  isActive={tab === item.id}
-                  collapsed={collapsed}
-                  onSelect={() => onSelectTab(item.id)}
-                />
+                <div key={item.id}>
+                  {/* Rail view (<lg or collapsed) */}
+                  <div className={collapsed ? 'block' : 'block lg:hidden'}>
+                    <SidebarNavItem
+                      item={item}
+                      isActive={tab === item.id}
+                      railOnly
+                      onSelect={() => onSelectTab(item.id)}
+                    />
+                  </div>
+                  {/* Expanded view (lg+ and not collapsed) */}
+                  {!collapsed ? (
+                    <div className="hidden lg:block">
+                      <SidebarNavItem
+                        item={item}
+                        isActive={tab === item.id}
+                        railOnly={false}
+                        onSelect={() => onSelectTab(item.id)}
+                      />
+                    </div>
+                  ) : null}
+                </div>
               ))}
             </div>
           </div>
 
           <div>
-            {collapsed ? (
-              <div
-                className="mx-auto mb-2.5 h-px w-6 bg-[var(--mitra-line)]"
-                aria-hidden="true"
-              />
-            ) : (
-              <p className="mitra-eyebrow px-3 pb-2 !text-[11px]">Analisis</p>
-            )}
+            <p
+              className={cn(
+                'px-3 pb-2 text-[12px] leading-[16px] font-semibold text-[var(--ink-muted)]',
+                collapsed ? 'hidden' : 'hidden lg:block',
+              )}
+            >
+              Analisis
+            </p>
+            <div
+              className={cn(
+                'mx-auto mb-2 h-px w-6 bg-[var(--border)]',
+                collapsed ? 'block' : 'block lg:hidden',
+              )}
+              aria-hidden="true"
+            />
             <div className="flex flex-col gap-1">
               {analysisNavItems.map((item) => (
-                <SidebarNavItem
-                  key={item.id}
-                  item={item}
-                  isActive={tab === item.id}
-                  collapsed={collapsed}
-                  onSelect={() => onSelectTab(item.id)}
-                />
+                <div key={item.id}>
+                  <div className={collapsed ? 'block' : 'block lg:hidden'}>
+                    <SidebarNavItem
+                      item={item}
+                      isActive={tab === item.id}
+                      railOnly
+                      onSelect={() => onSelectTab(item.id)}
+                    />
+                  </div>
+                  {!collapsed ? (
+                    <div className="hidden lg:block">
+                      <SidebarNavItem
+                        item={item}
+                        isActive={tab === item.id}
+                        railOnly={false}
+                        onSelect={() => onSelectTab(item.id)}
+                      />
+                    </div>
+                  ) : null}
+                </div>
               ))}
             </div>
           </div>
         </nav>
 
-        {/* Footer: Notifikasi, Mitra, Keluar */}
-        <div className="mt-4 space-y-1 border-t border-[var(--mitra-line)] pt-3">
+        {/* Footer: Notifikasi, Mitra, Keluar dipisah divider 1px */}
+        <div className="mt-4 space-y-1 border-t border-[var(--border)] pt-3">
           <button
             type="button"
             onClick={onOpenNotifications}
@@ -285,60 +334,81 @@ export function AdminDesktopSidebar({
                 : 'Notifikasi'
             }
             className={cn(
-              'mitra-press relative flex h-11 w-full items-center rounded-[14px] text-sm font-medium text-[var(--mitra-ink-muted)] transition-colors hover:bg-[var(--mitra-surface)] hover:text-[var(--mitra-ink)] cursor-pointer',
-              collapsed ? 'justify-center px-0' : 'gap-3 px-3 text-left',
+              'relative flex h-10 w-full items-center rounded-[var(--r-control)] text-[14px] leading-[20px] font-medium text-[var(--ink-muted)] transition-colors duration-150 ease-out hover:bg-[var(--surface-muted)] hover:text-[var(--ink)] cursor-pointer',
+              collapsed
+                ? 'justify-center px-0'
+                : 'justify-center px-0 lg:justify-start lg:gap-3 lg:px-3 lg:text-left',
             )}
           >
-            <Bell className="size-[18px] shrink-0" aria-hidden="true" />
+            <Bell className="size-5 shrink-0" aria-hidden="true" />
             {!collapsed ? (
-              <span className="min-w-0 flex-1 truncate">Notifikasi</span>
+              <span className="hidden min-w-0 flex-1 truncate lg:inline">
+                Notifikasi
+              </span>
             ) : null}
             {unreadNotifications > 0 ? (
-              <span
-                className={
-                  collapsed
-                    ? 'absolute right-2 top-2 size-2 rounded-full bg-[var(--mitra-brand)] ring-2 ring-[var(--mitra-surface-2)]'
-                    : 'grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-[var(--mitra-brand)] px-1.5 text-[11px] font-bold text-white tabular-nums'
-                }
-              >
-                {collapsed
-                  ? null
-                  : unreadNotifications > 99
-                    ? '99+'
-                    : unreadNotifications}
-              </span>
+              <>
+                <span
+                  className={cn(
+                    'absolute right-2 top-2 size-2 rounded-full bg-[var(--danger)] ring-2 ring-[var(--surface)]',
+                    !collapsed && 'lg:hidden',
+                  )}
+                  aria-hidden="true"
+                />
+                {!collapsed ? (
+                  <span className="hidden lg:inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-[var(--r-pill)] bg-[var(--danger-soft)] px-1.5 text-[12px] leading-[16px] font-semibold tabular-nums text-[var(--danger)]">
+                    {unreadNotifications > 99 ? '99+' : unreadNotifications}
+                  </span>
+                ) : null}
+              </>
             ) : null}
           </button>
 
-          <SidebarNavItem
-            item={{ id: 'partners', label: 'Mitra', Icon: Building2 }}
-            isActive={tab === 'partners'}
-            collapsed={collapsed}
-            onSelect={() => onSelectTab('partners')}
-          />
-
-          <div className="pt-1">
-            <button
-              type="button"
-              onClick={onLogout}
-              aria-label="Keluar"
-              title="Keluar"
-              className={cn(
-                'mitra-press flex h-11 w-full items-center rounded-[14px] text-sm font-medium text-[var(--mitra-ink-muted)] transition-colors hover:bg-[var(--mitra-brand-soft)] hover:text-[var(--mitra-brand-deep)] cursor-pointer',
-                collapsed ? 'justify-center px-0' : 'gap-3 px-3 text-left',
-              )}
-            >
-              <LogOut className="size-[18px] shrink-0" aria-hidden="true" />
-              {!collapsed ? <span>Keluar</span> : null}
-            </button>
+          <div>
+            <div className={collapsed ? 'block' : 'block lg:hidden'}>
+              <SidebarNavItem
+                item={{ id: 'partners', label: 'Mitra', Icon: Building2 }}
+                isActive={tab === 'partners'}
+                railOnly
+                onSelect={() => onSelectTab('partners')}
+              />
+            </div>
+            {!collapsed ? (
+              <div className="hidden lg:block">
+                <SidebarNavItem
+                  item={{ id: 'partners', label: 'Mitra', Icon: Building2 }}
+                  isActive={tab === 'partners'}
+                  railOnly={false}
+                  onSelect={() => onSelectTab('partners')}
+                />
+              </div>
+            ) : null}
           </div>
+
+          <button
+            type="button"
+            onClick={onLogout}
+            aria-label="Keluar"
+            title="Keluar"
+            className={cn(
+              'flex h-10 w-full items-center rounded-[var(--r-control)] text-[14px] leading-[20px] font-medium text-[var(--ink-muted)] transition-colors duration-150 ease-out hover:bg-[var(--danger-soft)] hover:text-[var(--danger)] cursor-pointer',
+              collapsed
+                ? 'justify-center px-0'
+                : 'justify-center px-0 lg:justify-start lg:gap-3 lg:px-3 lg:text-left',
+            )}
+          >
+            <LogOut className="size-5 shrink-0" aria-hidden="true" />
+            {!collapsed ? (
+              <span className="hidden lg:inline">Keluar</span>
+            ) : null}
+          </button>
         </div>
       </div>
     </aside>
   )
 }
 
-/** Mobile (<1024px) Top App Bar (56px, putih, border bawah line). */
+/** Mobile (<640px) Top App Bar (56px, surface, border bawah 1px). */
 export function AdminMobileTopBar({
   tab,
   unreadNotifications = 0,
@@ -353,21 +423,19 @@ export function AdminMobileTopBar({
   onOpenNotifications: () => void
 }) {
   return (
-    <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-2 border-b border-[var(--mitra-line)] bg-[var(--mitra-surface)] px-3 lg:hidden">
+    <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--surface)] px-3 sm:hidden">
       <button
         type="button"
         onClick={onOpenDrawer}
         aria-label="Buka menu navigasi"
-        className="mitra-press grid size-11 shrink-0 place-items-center rounded-full text-[var(--mitra-ink)] hover:bg-[var(--mitra-surface-2)] cursor-pointer"
+        className="grid size-11 shrink-0 place-items-center rounded-[var(--r-control)] text-[var(--ink)] hover:bg-[var(--surface-muted)] cursor-pointer"
       >
         <Menu className="size-5" aria-hidden="true" />
       </button>
 
-      <div className="flex min-w-0 flex-1 items-center justify-center gap-2">
-        <span className="truncate font-display text-base font-bold text-[var(--mitra-ink)]">
-          {PAGE_TITLES[tab]}
-        </span>
-      </div>
+      <span className="min-w-0 flex-1 truncate text-center text-[15px] leading-[22px] font-semibold text-[var(--ink)]">
+        {PAGE_TITLES[tab]}
+      </span>
 
       <button
         type="button"
@@ -375,11 +443,11 @@ export function AdminMobileTopBar({
         aria-haspopup="dialog"
         aria-expanded={notificationModalOpen}
         aria-label={`${unreadNotifications} notifikasi belum dibaca`}
-        className="mitra-press relative grid size-11 shrink-0 place-items-center rounded-full text-[var(--mitra-ink)] hover:bg-[var(--mitra-surface-2)] cursor-pointer"
+        className="relative grid size-11 shrink-0 place-items-center rounded-[var(--r-control)] text-[var(--ink)] hover:bg-[var(--surface-muted)] cursor-pointer"
       >
         <Bell className="size-5" aria-hidden="true" />
         {unreadNotifications > 0 ? (
-          <span className="absolute right-1.5 top-1.5 grid h-4 min-w-4 place-items-center rounded-full bg-[var(--mitra-brand)] px-1 text-[10px] font-bold leading-none text-white tabular-nums">
+          <span className="absolute right-1.5 top-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-[var(--r-pill)] bg-[var(--danger)] px-1 text-[12px] leading-none font-semibold text-white tabular-nums">
             {unreadNotifications > 99 ? '99+' : unreadNotifications}
           </span>
         ) : null}
@@ -388,7 +456,7 @@ export function AdminMobileTopBar({
   )
 }
 
-/** Mobile (<1024px) Slide-over Drawer from left with blur overlay. */
+/** Mobile (<640px) Slide-over Drawer from left. */
 export function AdminMobileDrawer({
   open,
   onClose,
@@ -424,24 +492,22 @@ export function AdminMobileDrawer({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex lg:hidden"
+      className="fixed inset-0 z-50 flex sm:hidden"
       role="dialog"
       aria-modal="true"
       aria-label="Menu navigasi admin"
     >
-      {/* Backdrop blur */}
       <button
         type="button"
         aria-label="Tutup menu navigasi"
         onClick={onClose}
-        className="fixed inset-0 bg-[var(--mitra-ink)]/30 backdrop-blur-xs"
+        className="fixed inset-0 bg-[var(--ink)]/35 backdrop-blur-[2px]"
       />
 
-      {/* Drawer Panel */}
-      <div className="mitra-scroll-thin relative z-10 flex h-full w-[276px] max-w-[85vw] flex-col overflow-y-auto border-r border-[var(--mitra-line)] bg-[var(--mitra-surface-2)] px-4 py-5 shadow-[var(--mitra-shadow-float)]">
-        <div className="flex items-center justify-between gap-2">
+      <div className="admin-scroll-thin relative z-10 flex h-full w-[272px] max-w-[85vw] flex-col overflow-y-auto border-r border-[var(--border)] bg-[var(--surface)] px-3 py-4 shadow-[var(--shadow-modal)]">
+        <div className="flex items-center justify-between gap-2 px-1">
           <div className="flex min-w-0 items-center gap-2.5">
-            <span className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-full border border-[var(--mitra-line)] bg-[var(--mitra-surface)] p-1">
+            <span className="grid size-9 shrink-0 place-items-center overflow-hidden rounded-[var(--r-control)] border border-[var(--border)] bg-[var(--brand-soft)] p-1">
               <img
                 src="/icons/Maskot%20Camilan%20Daisuki%20Ceria.png"
                 alt="Daisuki"
@@ -449,11 +515,11 @@ export function AdminMobileDrawer({
               />
             </span>
             <div className="min-w-0">
-              <p className="truncate font-display text-base font-bold leading-tight text-[var(--mitra-ink)]">
+              <p className="truncate text-[15px] leading-[20px] font-bold text-[var(--ink)]">
                 Daisuki
               </p>
-              <p className="truncate text-xs font-medium text-[var(--mitra-ink-muted)]">
-                Admin Pusat
+              <p className="truncate text-[12px] leading-[16px] font-medium text-[var(--ink-muted)]">
+                Admin pusat
               </p>
             </div>
           </div>
@@ -461,22 +527,24 @@ export function AdminMobileDrawer({
             type="button"
             onClick={onClose}
             aria-label="Tutup menu"
-            className="mitra-press grid size-11 shrink-0 place-items-center rounded-full border border-[var(--mitra-line)] bg-[var(--mitra-surface)] text-[var(--mitra-ink-muted)] hover:text-[var(--mitra-ink)] cursor-pointer"
+            className="grid size-11 shrink-0 place-items-center rounded-[var(--r-control)] text-[var(--ink-muted)] hover:bg-[var(--surface-muted)] hover:text-[var(--ink)] cursor-pointer"
           >
             <X className="size-5" aria-hidden="true" />
           </button>
         </div>
 
-        <nav className="mt-6 flex-1 space-y-6" aria-label="Menu lengkap admin">
+        <nav className="mt-6 flex-1 space-y-5" aria-label="Menu lengkap admin">
           <div>
-            <p className="mitra-eyebrow px-3 pb-2 !text-[11px]">Operasional</p>
+            <p className="px-3 pb-2 text-[12px] leading-[16px] font-semibold text-[var(--ink-muted)]">
+              Operasional
+            </p>
             <div className="flex flex-col gap-1">
               {operationalNavItems.map((item) => (
                 <SidebarNavItem
                   key={item.id}
                   item={item}
                   isActive={tab === item.id}
-                  collapsed={false}
+                  railOnly={false}
                   onSelect={() => selectAndClose(item.id)}
                 />
               ))}
@@ -484,14 +552,16 @@ export function AdminMobileDrawer({
           </div>
 
           <div>
-            <p className="mitra-eyebrow px-3 pb-2 !text-[11px]">Analisis</p>
+            <p className="px-3 pb-2 text-[12px] leading-[16px] font-semibold text-[var(--ink-muted)]">
+              Analisis
+            </p>
             <div className="flex flex-col gap-1">
               {analysisNavItems.map((item) => (
                 <SidebarNavItem
                   key={item.id}
                   item={item}
                   isActive={tab === item.id}
-                  collapsed={false}
+                  railOnly={false}
                   onSelect={() => selectAndClose(item.id)}
                 />
               ))}
@@ -499,7 +569,7 @@ export function AdminMobileDrawer({
           </div>
         </nav>
 
-        <div className="mt-4 space-y-1 border-t border-[var(--mitra-line)] pt-3">
+        <div className="mt-4 space-y-1 border-t border-[var(--border)] pt-3">
           <button
             type="button"
             onClick={() => {
@@ -508,12 +578,12 @@ export function AdminMobileDrawer({
             }}
             aria-haspopup="dialog"
             aria-expanded={notificationModalOpen}
-            className="mitra-press flex h-11 w-full items-center gap-3 rounded-[14px] px-3 text-left text-sm font-medium text-[var(--mitra-ink-muted)] transition-colors hover:bg-[var(--mitra-surface)] hover:text-[var(--mitra-ink)] cursor-pointer"
+            className="flex h-11 w-full items-center gap-3 rounded-[var(--r-control)] px-3 text-left text-[14px] font-medium text-[var(--ink-muted)] hover:bg-[var(--surface-muted)] hover:text-[var(--ink)] cursor-pointer"
           >
-            <Bell className="size-[18px] shrink-0" aria-hidden="true" />
+            <Bell className="size-5 shrink-0" aria-hidden="true" />
             <span className="min-w-0 flex-1 truncate">Notifikasi</span>
             {unreadNotifications > 0 ? (
-              <span className="grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-[var(--mitra-brand)] px-1.5 text-[11px] font-bold text-white tabular-nums">
+              <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-[var(--r-pill)] bg-[var(--danger-soft)] px-1.5 text-[12px] leading-[16px] font-semibold tabular-nums text-[var(--danger)]">
                 {unreadNotifications > 99 ? '99+' : unreadNotifications}
               </span>
             ) : null}
@@ -522,30 +592,28 @@ export function AdminMobileDrawer({
           <SidebarNavItem
             item={{ id: 'partners', label: 'Mitra', Icon: Building2 }}
             isActive={tab === 'partners'}
-            collapsed={false}
+            railOnly={false}
             onSelect={() => selectAndClose('partners')}
           />
 
-          <div className="pt-1">
-            <button
-              type="button"
-              onClick={() => {
-                onClose()
-                onLogout()
-              }}
-              className="mitra-press flex h-11 w-full items-center gap-3 rounded-[14px] px-3 text-left text-sm font-medium text-[var(--mitra-ink-muted)] transition-colors hover:bg-[var(--mitra-brand-soft)] hover:text-[var(--mitra-brand-deep)] cursor-pointer"
-            >
-              <LogOut className="size-[18px] shrink-0" aria-hidden="true" />
-              <span>Keluar</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => {
+              onClose()
+              onLogout()
+            }}
+            className="flex h-11 w-full items-center gap-3 rounded-[var(--r-control)] px-3 text-left text-[14px] font-medium text-[var(--ink-muted)] hover:bg-[var(--danger-soft)] hover:text-[var(--danger)] cursor-pointer"
+          >
+            <LogOut className="size-5 shrink-0" aria-hidden="true" />
+            <span>Keluar</span>
+          </button>
         </div>
       </div>
     </div>
   )
 }
 
-/** Mobile (<1024px) Floating Bottom Nav: 4 primary tabs + Menu drawer trigger. */
+/** Mobile (<640px) Bottom Nav: 4 item utama + Menu drawer trigger. */
 export function AdminMobileBottomNav({
   tab,
   onSelectTab,
@@ -586,65 +654,50 @@ export function AdminMobileBottomNav({
     tab === 'partners'
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:hidden">
-      <nav
-        aria-label="Navigasi utama admin"
-        className="pointer-events-auto mx-auto grid w-full max-w-[460px] grid-cols-5 items-center rounded-full border border-[var(--mitra-line)] bg-[var(--mitra-surface)] p-1.5 shadow-[var(--mitra-shadow-float)]"
-      >
-        {primaryItems.map(({ id, label, Icon, badge }) => {
-          const isActive = tab === id
-          return (
-            <button
-              key={id}
-              type="button"
-              onClick={() => onSelectTab(id)}
-              aria-current={isActive ? 'page' : undefined}
-              className={cn(
-                'mitra-press relative flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-full px-1 py-1 text-[10px] font-semibold transition-colors cursor-pointer',
-                isActive
-                  ? 'bg-[var(--mitra-brand)] text-white'
-                  : 'text-[var(--mitra-ink-muted)] hover:text-[var(--mitra-ink)]',
-              )}
-            >
-              <Icon className="size-[18px] shrink-0" aria-hidden="true" />
-              <span className="max-w-full truncate leading-none">{label}</span>
-              {badge && badge > 0 ? (
-                <span
-                  className={cn(
-                    'absolute right-2 top-1 grid h-4 min-w-4 place-items-center rounded-full px-1 text-[9px] font-bold leading-none tabular-nums',
-                    isActive
-                      ? 'bg-[var(--mitra-surface)] text-[var(--mitra-brand)]'
-                      : 'bg-[var(--mitra-brand)] text-white',
-                  )}
-                >
-                  {badge > 99 ? '99+' : badge}
-                </span>
-              ) : null}
-            </button>
-          )
-        })}
+    <nav
+      aria-label="Navigasi utama admin"
+      className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-[var(--border)] bg-[var(--surface)] px-1 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] sm:hidden"
+    >
+      {primaryItems.map(({ id, label, Icon, badge }) => {
+        const isActive = tab === id
+        return (
+          <button
+            key={id}
+            type="button"
+            onClick={() => onSelectTab(id)}
+            aria-current={isActive ? 'page' : undefined}
+            className={cn(
+              'relative flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-[var(--r-control)] px-1 text-[12px] leading-[16px] font-semibold transition-colors duration-150 ease-out cursor-pointer',
+              isActive
+                ? 'text-[var(--brand)]'
+                : 'text-[var(--ink-muted)] hover:text-[var(--ink)]',
+            )}
+          >
+            <Icon className="size-5 shrink-0" aria-hidden="true" />
+            <span className="max-w-full truncate">{label}</span>
+            {badge && badge > 0 ? (
+              <span className="absolute right-2 top-1 inline-flex h-4 min-w-4 items-center justify-center rounded-[var(--r-pill)] bg-[var(--brand)] px-1 text-[12px] leading-none font-semibold text-white tabular-nums">
+                {badge > 99 ? '99+' : badge}
+              </span>
+            ) : null}
+          </button>
+        )
+      })}
 
-        <button
-          type="button"
-          onClick={onOpenDrawer}
-          aria-label="Menu lainnya"
-          className={cn(
-            'mitra-press relative flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-full px-1 py-1 text-[10px] font-semibold transition-colors cursor-pointer',
-            isDrawerTabActive
-              ? 'bg-[var(--mitra-surface-2)] text-[var(--mitra-ink)] font-bold'
-              : 'text-[var(--mitra-ink-muted)] hover:text-[var(--mitra-ink)]',
-          )}
-        >
-          <Menu className="size-[18px] shrink-0" aria-hidden="true" />
-          <span className="max-w-full truncate leading-none">Menu</span>
-          {isDrawerTabActive ? (
-            <span
-              aria-hidden="true"
-              className="absolute right-2.5 top-1.5 size-1.5 rounded-full bg-[var(--mitra-brand)]"
-            />
-          ) : null}
-        </button>
-      </nav>
-    </div>
+      <button
+        type="button"
+        onClick={onOpenDrawer}
+        aria-label="Menu lainnya"
+        className={cn(
+          'relative flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-[var(--r-control)] px-1 text-[12px] leading-[16px] font-semibold transition-colors duration-150 ease-out cursor-pointer',
+          isDrawerTabActive
+            ? 'text-[var(--brand)]'
+            : 'text-[var(--ink-muted)] hover:text-[var(--ink)]',
+        )}
+      >
+        <Menu className="size-5 shrink-0" aria-hidden="true" />
+        <span className="max-w-full truncate">Menu</span>
+      </button>
+    </nav>
   )
 }
