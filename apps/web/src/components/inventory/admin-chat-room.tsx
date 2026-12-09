@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Dialog } from 'radix-ui'
 import {
   ArrowUp,
   CheckCircle2,
@@ -14,6 +13,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react'
+import { AdminButton, AdminModal, adminInputClass } from '@/components/ui-admin'
 import {
   askAdminAssistant,
   AssistantQuotaError,
@@ -547,22 +547,22 @@ export function AdminChatRoom({
       : null
 
     return (
-      <div className="flex h-full flex-col bg-surface lg:bg-paper">
-        {/* Header Drawer ala Gambar 2: [X] Daisuki AI */}
-        <div className="flex items-center justify-between gap-2 px-3 py-3">
-          <div className="flex min-w-0 items-center gap-1.5">
+      <div className="flex h-full flex-col bg-[var(--surface)] lg:bg-[var(--surface-muted)]">
+        {/* Header Drawer */}
+        <div className="flex min-h-16 items-center justify-between gap-2 border-b border-[var(--border)] px-3.5 py-3">
+          <div className="flex min-w-0 items-center gap-2">
             {isMobile ? (
               <button
                 type="button"
                 onClick={() => setSidebarOpen(false)}
                 aria-label="Tutup sidebar"
-                className="grid size-11 shrink-0 place-items-center rounded-lg text-ink-700 hover:bg-paper focus-visible:outline-2 focus-visible:outline-ink-900"
+                className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-[var(--r-control)] text-[var(--ink-muted)] hover:bg-[var(--surface-muted)] hover:text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-[var(--brand)]"
               >
-                <X className="size-5" />
+                <X className="size-5" aria-hidden="true" />
               </button>
             ) : null}
-            <h2 className="truncate font-display text-base font-bold tracking-tight text-ink-950 lg:px-1 lg:text-sm">
-              Daisuki AI
+            <h2 className="truncate text-[15px] font-semibold text-[var(--ink)]">
+              Riwayat chat
             </h2>
           </div>
           {!isMobile ? (
@@ -570,59 +570,60 @@ export function AdminChatRoom({
               type="button"
               onClick={() => setDesktopSidebarOpen(false)}
               aria-label="Sembunyikan sidebar riwayat chat"
-              className="grid size-9 place-items-center rounded-lg text-ink-500 hover:bg-ink-100 hover:text-ink-900"
+              className="grid size-9 cursor-pointer place-items-center rounded-[var(--r-control)] text-[var(--ink-muted)] hover:bg-[var(--surface)] hover:text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-[var(--brand)]"
             >
-              <PanelLeftClose className="size-4" />
+              <PanelLeftClose className="size-4" aria-hidden="true" />
             </button>
           ) : null}
         </div>
 
         {/* Input Cari Riwayat + Tombol Buat Baru */}
-        <div className="space-y-2 px-3 pb-3">
+        <div className="space-y-2.5 p-3">
           <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-400" aria-hidden="true" />
+            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[var(--ink-muted)]" aria-hidden="true" />
             <input
               type="text"
               value={sessionSearch}
               onChange={(e) => setSessionSearch(e.target.value)}
               placeholder="Cari percakapan..."
               aria-label="Cari riwayat percakapan"
-              className="min-h-11 w-full rounded-xl border border-line bg-paper pl-9 pr-3 text-base text-ink-900 placeholder:text-ink-400 focus:border-ink-700 focus:bg-surface focus:outline-hidden sm:min-h-9 sm:text-xs"
+              className={`${adminInputClass} pl-9`}
             />
           </div>
 
-          <button
-            type="button"
+          <AdminButton
+            variant="outline"
+            size="md"
             onClick={() => {
               if (isMobile) setSidebarOpen(false)
               onNewSession()
             }}
-            className="mitra-press flex min-h-11 w-full items-center justify-center gap-2 rounded-full border border-[var(--mitra-line)] bg-[var(--mitra-surface)] px-4 py-2 text-xs font-semibold text-[var(--mitra-ink)] transition-colors hover:border-[var(--mitra-brand-soft)] hover:bg-[var(--mitra-surface-2)] cursor-pointer"
+            className="w-full"
           >
-            <Plus className="size-4 shrink-0" />
+            <Plus className="size-4 shrink-0" aria-hidden="true" />
             <span>Buat chat baru</span>
-          </button>
+          </AdminButton>
         </div>
 
         {/* Label Seksi */}
-        <div className="mitra-eyebrow px-4 pt-1 pb-1.5 !text-[11px]">
+        <div className="px-4 pt-1 pb-1.5 text-xs font-semibold text-[var(--ink-muted)]">
           Percakapan ({visibleSessions.length})
         </div>
 
-        {/* Daftar Sesi (1 Baris Bersih Tanpa Kartu Bertumpuk) */}
+        {/* Daftar Sesi */}
         <nav
           aria-label="Daftar sesi chat admin"
-          className="mitra-scroll-thin min-h-0 flex-1 space-y-0.5 overflow-y-auto px-2 pb-4"
+          className="admin-scroll-thin min-h-0 flex-1 space-y-1 overflow-y-auto px-2.5 pb-4"
         >
           {sessionActionError ? (
-            <div className="mx-2 mb-2 rounded-[14px] bg-[var(--mitra-brand-soft)] p-2.5 text-xs font-medium text-[var(--mitra-brand-deep)]">
+            <div className="mx-1 mb-2 rounded-[var(--r-control)] bg-[var(--danger-soft)] p-2.5 text-xs font-medium text-[var(--danger)]">
               {sessionActionError}
             </div>
           ) : null}
 
           {visibleSessions.length === 0 ? (
-            <div className="px-3 py-8 text-center text-xs text-[var(--mitra-ink-muted)]">
-              <Inbox className="mx-auto mb-2 size-7 text-[var(--mitra-ink-muted)]/50" />
+            <div className="px-3 py-8 text-center text-xs text-[var(--ink-muted)]">
+              <Inbox className="mx-auto mb-2 size-7 text-[var(--ink-muted)]/60" aria-hidden="true" />
               <p>{q ? 'Tidak ada percakapan cocok.' : 'Belum ada sesi percakapan.'}</p>
             </div>
           ) : null}
@@ -632,10 +633,10 @@ export function AdminChatRoom({
             return (
               <div
                 key={item.session_id}
-                className={`group relative flex items-center gap-1 rounded-[14px] px-1 transition-colors ${
+                className={`group relative flex items-center gap-1 rounded-[var(--r-control)] px-1 transition-colors duration-150 ${
                   isCurrent
-                    ? 'border border-[var(--mitra-line)] bg-[var(--mitra-surface)]'
-                    : 'border border-transparent hover:bg-[var(--mitra-surface)]/80'
+                    ? 'bg-[var(--brand-soft)]'
+                    : 'hover:bg-[var(--surface)]/80'
                 }`}
               >
                 <button
@@ -645,29 +646,28 @@ export function AdminChatRoom({
                     onSelectSession(item.session_id)
                   }}
                   aria-current={isCurrent ? 'page' : undefined}
-                  className="flex min-h-11 min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2 py-2 text-left cursor-pointer"
+                  className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-[var(--r-control)] px-2 py-2 text-left sm:min-h-10"
                 >
                   <span
                     className={`size-1.5 shrink-0 rounded-full ${
                       item.is_closed
-                        ? 'bg-[var(--mitra-ink-muted)]/50'
-                        : 'bg-[var(--mitra-status-ok-dot)]'
+                        ? 'bg-[var(--ink-muted)]/50'
+                        : 'bg-[var(--success)]'
                     }`}
                     aria-hidden="true"
                   />
                   <span
-                    className={`block min-w-0 flex-1 truncate text-sm lg:text-xs ${
+                    className={`block min-w-0 flex-1 truncate text-[13px] ${
                       isCurrent
-                        ? 'font-bold text-[var(--mitra-ink)]'
-                        : 'font-medium text-[var(--mitra-ink-muted)] group-hover:text-[var(--mitra-ink)]'
+                        ? 'font-semibold text-[var(--brand)]'
+                        : 'font-medium text-[var(--ink-muted)] group-hover:text-[var(--ink)]'
                     }`}
                   >
-                    {item.title || 'Percakapan Analitik'}
+                    {item.title || 'Percakapan analitik'}
                   </span>
                 </button>
 
-                {/* Sesi Toggle & Hapus Actions */}
-                <div className="flex shrink-0 items-center opacity-70 group-hover:opacity-100 transition-opacity">
+                <div className="flex shrink-0 items-center opacity-75 transition-opacity group-hover:opacity-100">
                   <button
                     type="button"
                     onClick={() => void toggleSession(item)}
@@ -685,10 +685,10 @@ export function AdminChatRoom({
                           ? 'Buka kembali sesi'
                           : 'Tutup sesi'
                     }
-                    className="grid min-h-11 min-w-11 place-items-center rounded-lg text-[11px] font-semibold text-[var(--mitra-ink-muted)] hover:bg-[var(--mitra-surface-2)] hover:text-[var(--mitra-ink)] disabled:opacity-30 cursor-pointer"
+                    className="grid min-h-11 min-w-11 cursor-pointer place-items-center rounded-[var(--r-control)] text-xs font-medium text-[var(--ink-muted)] hover:bg-[var(--surface)] hover:text-[var(--ink)] disabled:opacity-30 sm:min-h-9 sm:min-w-9"
                   >
                     {togglingSessionId === item.session_id ? (
-                      <Loader2 className="size-3.5 animate-spin" />
+                      <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
                     ) : item.is_closed ? (
                       'Buka'
                     ) : (
@@ -702,10 +702,11 @@ export function AdminChatRoom({
                       setDeleteTarget(item)
                     }}
                     disabled={deleting || busy || ending || Boolean(togglingSessionId)}
+                    aria-label={`Hapus sesi ${item.title || 'Percakapan analitik'}`}
                     title="Hapus sesi ini"
-                    className="grid min-h-11 min-w-11 place-items-center rounded-lg text-[var(--mitra-ink-muted)] hover:bg-[var(--mitra-brand-soft)] hover:text-[var(--mitra-brand-deep)] disabled:opacity-30 cursor-pointer"
+                    className="grid min-h-11 min-w-11 cursor-pointer place-items-center rounded-[var(--r-control)] text-[var(--ink-muted)] hover:bg-[var(--danger-soft)] hover:text-[var(--danger)] disabled:opacity-30 sm:min-h-9 sm:min-w-9"
                   >
-                    <Trash2 className="size-3.5" />
+                    <Trash2 className="size-3.5" aria-hidden="true" />
                   </button>
                 </div>
               </div>
@@ -714,15 +715,15 @@ export function AdminChatRoom({
         </nav>
 
         {/* Footer Akun Drawer */}
-        <div className="flex items-center justify-between gap-2 border-t border-[var(--mitra-line)] px-3.5 py-3">
+        <div className="flex items-center justify-between gap-2 border-t border-[var(--border)] px-3.5 py-3">
           <div className="flex min-w-0 items-center gap-2.5">
-            <span className="grid size-8 shrink-0 place-items-center rounded-full bg-[var(--mitra-ink)] font-display text-xs font-bold text-white">
+            <span className="grid size-8 shrink-0 place-items-center rounded-[var(--r-control)] bg-[var(--ink)] text-xs font-bold text-white">
               A
             </span>
             <div className="min-w-0">
-              <p className="truncate text-xs font-semibold text-[var(--mitra-ink)]">Admin Pusat</p>
+              <p className="truncate text-[13px] font-semibold text-[var(--ink)]">Admin Pusat</p>
               {remainingPct !== null ? (
-                <p className="text-[11px] tabular-nums text-[var(--mitra-ink-muted)]">Sisa kuota {remainingPct}%</p>
+                <p className="text-xs tabular-nums text-[var(--ink-muted)]">Sisa kuota {remainingPct}%</p>
               ) : null}
             </div>
           </div>
@@ -734,261 +735,263 @@ export function AdminChatRoom({
   return (
     <section
       aria-label="Ruang Chat AI Admin Daisuki Pusat"
-      className="flex min-h-0 w-full flex-1 overflow-hidden bg-[var(--mitra-bg-app)]"
+      className="flex min-h-0 w-full flex-1 overflow-hidden bg-[var(--bg)]"
     >
-      {/* Mobile Drawer Backdrop with Smooth Fade */}
+      {/* Mobile Drawer Backdrop */}
       <div
         aria-hidden="true"
         onClick={() => setSidebarOpen(false)}
-        className={`fixed inset-0 z-40 bg-[var(--mitra-ink)]/40 backdrop-blur-xs transition-opacity duration-300 lg:hidden ${
+        className={`fixed inset-0 z-40 bg-[var(--ink)]/40 backdrop-blur-xs transition-opacity duration-200 lg:hidden ${
           sidebarOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
         }`}
       />
 
-      {/* Mobile Drawer with Smooth Slide */}
+      {/* Mobile Drawer */}
       <aside
         id="admin-chat-history-drawer-mobile"
         aria-label="Riwayat Chat Admin Mobile"
         aria-hidden={!sidebarOpen}
         inert={!sidebarOpen}
-        className={`fixed inset-y-0 left-0 z-50 flex w-[min(86vw,320px)] flex-col border-r border-[var(--mitra-line)] bg-[var(--mitra-surface-2)] pb-[env(safe-area-inset-bottom)] shadow-[var(--mitra-shadow-float)] transition-transform duration-300 ease-out lg:hidden ${
+        className={`fixed inset-y-0 left-0 z-50 flex w-[min(86vw,320px)] flex-col border-r border-[var(--border)] bg-[var(--surface)] pb-[env(safe-area-inset-bottom)] shadow-xl transition-transform duration-200 ease-out lg:hidden ${
           sidebarOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
         {renderSessionList(true)}
       </aside>
 
-      {/* Desktop Sidebar with Smooth Width/Opacity Transition */}
+      {/* Desktop History Sidebar */}
       <aside
         id="admin-chat-history-sidebar-desktop"
         aria-label="Riwayat Chat Admin Desktop"
         aria-hidden={!desktopSidebarOpen}
         inert={!desktopSidebarOpen}
-        className={`hidden lg:flex flex-col shrink-0 border-r border-[var(--mitra-line)] bg-[var(--mitra-surface-2)]/70 transition-[width,opacity] duration-300 ease-in-out overflow-hidden ${
+        className={`hidden lg:flex flex-col shrink-0 border-r border-[var(--border)] bg-[var(--surface-muted)] transition-[width,opacity] duration-200 ease-out overflow-hidden ${
           desktopSidebarOpen ? 'w-72 opacity-100' : 'w-0 opacity-0 border-r-0 pointer-events-none'
         }`}
       >
-        <div className="w-72 flex flex-col h-full shrink-0">
+        <div className="flex h-full w-72 shrink-0 flex-col">
           {renderSessionList(false)}
         </div>
       </aside>
 
       {/* Main Admin Conversation Feed */}
-      <div className="flex min-w-0 flex-1 flex-col bg-[var(--mitra-bg-app)]">
-        {/* Header Ruang Chat */}
-        <header className="flex min-h-14 items-center justify-between gap-2 border-b border-[var(--mitra-line)] bg-[var(--mitra-surface)] px-3 py-2 sm:px-6">
-          <div className="flex min-w-0 items-center gap-2.5">
+      <div className="flex min-w-0 flex-1 flex-col bg-[var(--bg)]">
+        {/* Topbar matching PageHeader height & style */}
+        <header className="flex min-h-16 items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--surface)] px-4 py-3 sm:px-6">
+          <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
               onClick={() => setSidebarOpen(true)}
               aria-label="Buka riwayat chat"
-              className="grid size-11 shrink-0 place-items-center rounded-full text-[var(--mitra-ink)] hover:bg-[var(--mitra-surface-2)] cursor-pointer lg:hidden"
+              className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-[var(--r-control)] text-[var(--ink)] hover:bg-[var(--surface-muted)] focus-visible:outline-2 focus-visible:outline-[var(--brand)] lg:hidden"
             >
-              <Menu className="size-5" />
+              <Menu className="size-5" aria-hidden="true" />
             </button>
             {!desktopSidebarOpen ? (
               <button
                 type="button"
                 onClick={() => setDesktopSidebarOpen(true)}
                 aria-label="Buka riwayat chat"
-                className="hidden size-10 shrink-0 place-items-center rounded-full text-[var(--mitra-ink-muted)] hover:bg-[var(--mitra-surface-2)] hover:text-[var(--mitra-ink)] cursor-pointer lg:grid"
+                className="hidden size-10 shrink-0 cursor-pointer place-items-center rounded-[var(--r-control)] text-[var(--ink-muted)] hover:bg-[var(--surface-muted)] hover:text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-[var(--brand)] lg:grid"
               >
-                <PanelLeftOpen className="size-4" />
+                <PanelLeftOpen className="size-4" aria-hidden="true" />
               </button>
             ) : null}
 
-            <div className="hidden min-w-0 sm:block">
-              <h1 className="truncate font-display text-sm font-bold text-[var(--mitra-ink)] sm:text-base">
+            <div className="min-w-0">
+              <h1 className="truncate text-lg leading-6 font-bold text-[var(--ink)] sm:text-xl sm:leading-7">
                 Pusat Analisis Admin
               </h1>
-              <p className="truncate text-[11px] text-[var(--mitra-ink-muted)]">
+              <p className="truncate text-xs leading-4 text-[var(--ink-muted)]">
                 {closed ? 'Sesi diarsipkan' : 'Gudang pusat dan seluruh cabang'}
               </p>
             </div>
           </div>
 
-          {/* Action Header (1 Baris Ringkas) */}
-          <div className="flex shrink-0 items-center gap-1">
+          <div className="flex shrink-0 items-center gap-2">
             {closed ? (
-              <button
-                type="button"
+              <AdminButton
+                variant="outline"
+                size="sm"
                 onClick={() => active && void toggleSession(active)}
                 disabled={busy || Boolean(togglingSessionId)}
-                className="mitra-press inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-[var(--mitra-line)] bg-[var(--mitra-surface)] px-3.5 text-xs font-semibold text-[var(--mitra-ink)] hover:bg-[var(--mitra-surface-2)] transition-colors cursor-pointer"
               >
-                <RefreshCw className="size-3.5" />
-                <span className="whitespace-nowrap">Buka</span>
-              </button>
+                <RefreshCw className="size-4" aria-hidden="true" />
+                <span>Buka sesi</span>
+              </AdminButton>
             ) : (
-              <button
-                type="button"
+              <AdminButton
+                variant="outline"
+                size="sm"
                 onClick={() => void closeSession()}
                 disabled={busy || ending || closed || messages.length === 0}
-                className="mitra-press inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-[var(--mitra-line)] bg-[var(--mitra-surface)] px-3.5 text-xs font-semibold text-[var(--mitra-ink-muted)] hover:bg-[var(--mitra-surface-2)] hover:text-[var(--mitra-ink)] disabled:opacity-40 transition-colors cursor-pointer"
               >
                 {ending ? (
                   <>
-                    <Loader2 className="size-3.5 animate-spin" />
-                    <span className="whitespace-nowrap">Meringkas...</span>
+                    <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                    <span>Meringkas...</span>
                   </>
                 ) : (
                   <>
-                    <CheckCircle2 className="size-3.5" />
-                    <span className="hidden whitespace-nowrap sm:inline">Selesaikan Sesi</span>
-                    <span className="whitespace-nowrap sm:hidden">Selesai</span>
+                    <CheckCircle2 className="size-4" aria-hidden="true" />
+                    <span className="hidden sm:inline">Selesaikan sesi</span>
+                    <span className="sm:hidden">Selesai</span>
                   </>
                 )}
-              </button>
+              </AdminButton>
             )}
           </div>
         </header>
 
-        {/* Status Kuota Chat Akun & Cooldown 5 Jam */}
+        {/* Status Kuota Chat */}
         <ChatQuotaBar
           quota={quota}
           accountLabel="Akun Admin"
           onCooldownExpired={() => void refreshQuota()}
         />
 
-        {/* Feed Percakapan */}
+        {/* Feed Percakapan (max-width 720px center) */}
         <div
           ref={feedRef}
-          className="mitra-scroll-thin min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto"
+          className="admin-scroll-thin min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto"
           aria-live="polite"
         >
-          <div className="mx-auto min-h-full w-full max-w-4xl space-y-5 px-3 py-5 sm:px-6 sm:py-7">
-          {loading ? (
-            <div className="flex h-full items-center justify-center py-16 text-center text-xs text-[var(--mitra-ink-muted)]">
-              <Loader2 className="mr-2 size-4 animate-spin text-[var(--mitra-brand)]" />
-              <span>Tunggu Sebentar...</span>
-            </div>
-          ) : null}
-
-          {/* State Sesi Kosong Admin */}
-          {!loading && displayMessages.length === 0 && !closed ? (
-            <div className="mx-auto flex min-h-[46dvh] max-w-2xl flex-col items-center justify-center py-6 text-center sm:min-h-[52vh] sm:py-12">
-              <div className="mb-7 flex flex-col items-center">
-                <img
-                  src="/icons/Maskot%20Camilan%20Daisuki%20Ceria.png"
-                  alt="Daisuki AI"
-                  className="mb-3 size-16 object-contain sm:size-20"
-                />
-                <h2 className="font-display text-2xl font-bold tracking-tight text-[var(--mitra-ink)] sm:text-3xl">
-                  {getTimeGreeting()}, Admin
-                </h2>
+          <div className="mx-auto min-h-full w-full max-w-[720px] space-y-5 px-4 py-6 sm:px-6 sm:py-8">
+            {loading ? (
+              <div className="flex items-center justify-center py-16 text-center text-[13px] text-[var(--ink-muted)]">
+                <Loader2 className="mr-2 size-4 animate-spin text-[var(--brand)]" aria-hidden="true" />
+                <span>Memuat percakapan...</span>
               </div>
+            ) : null}
 
-              <div className="grid w-full grid-cols-1 gap-2.5 sm:grid-cols-2">
-                {ADMIN_SUGGESTIONS.map((item) => (
-                  <button
-                    key={item.title}
-                    type="button"
-                    onClick={() => void send(item.prompt)}
-                    className="mitra-lift mitra-press flex min-h-16 flex-col items-start justify-center rounded-[20px] border border-[var(--mitra-line)] bg-[var(--mitra-surface)] px-4 py-3.5 text-left shadow-[var(--mitra-shadow-card)] hover:border-[var(--mitra-brand-soft)] cursor-pointer"
-                  >
-                    <span className="font-display text-sm font-semibold text-[var(--mitra-ink)]">
-                      {item.title}
-                    </span>
-                    <span className="mt-0.5 line-clamp-2 text-xs text-[var(--mitra-ink-muted)]">
-                      {item.desc}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          ) : null}
+            {/* State Sesi Kosong */}
+            {!loading && displayMessages.length === 0 && !closed ? (
+              <div className="flex min-h-[44dvh] flex-col items-center justify-center py-6 text-center sm:min-h-[50vh] sm:py-10">
+                <div className="mb-7 flex flex-col items-center">
+                  <img
+                    src="/icons/Maskot%20Camilan%20Daisuki%20Ceria.png"
+                    alt="Daisuki AI"
+                    className="mb-3 size-16 object-contain sm:size-20"
+                  />
+                  <h2 className="text-2xl leading-8 font-bold tracking-tight text-[var(--ink)]">
+                    {getTimeGreeting()}, Admin
+                  </h2>
+                  <p className="mt-1.5 text-sm text-[var(--ink-muted)]">
+                    Pilih topik di bawah atau tulis pertanyaan analitik Anda.
+                  </p>
+                </div>
 
-          {/* Bubble Percakapan */}
-          {displayMessages.map((item) => {
-            const isUser = item.author === 'admin'
-            return (
-              <div
-                key={item.id}
-                className={`flex w-full min-w-0 max-w-3xl gap-2.5 ${
-                  isUser ? 'ml-auto justify-end' : 'mr-auto justify-start'
-                }`}
-              >
-                {!isUser ? (
-                  <div className="mt-0.5 size-8 shrink-0 overflow-hidden rounded-full border border-[var(--mitra-line)] bg-[var(--mitra-surface)] p-1">
-                    <img src="/icons/Maskot%20Camilan%20Daisuki%20Ceria.png" alt="" className="size-full object-contain" />
-                  </div>
-                ) : null}
-
-                <div
-                  className={`relative min-w-0 max-w-[calc(100%-2.75rem)] break-words rounded-[20px] px-4 py-3 text-sm leading-relaxed sm:max-w-[85%] ${
-                    isUser
-                      ? 'rounded-tr-xs bg-[var(--mitra-brand)] text-white'
-                      : 'rounded-tl-xs border border-[var(--mitra-line)] bg-[var(--mitra-surface)] text-[var(--mitra-ink)] shadow-[var(--mitra-shadow-card)]'
-                  }`}
-                >
-                  {isUser ? (
-                    <p className="whitespace-pre-wrap break-words">{item.text}</p>
-                  ) : (
-                    <AssistantMessageText text={item.text} onQuickNav={onQuickNav} />
-                  )}
-
-                  {item.time ? (
-                    <div
-                      className={`mt-1.5 text-right text-[11px] tabular-nums ${
-                        isUser ? 'text-white/75' : 'text-[var(--mitra-ink-muted)]'
-                      }`}
+                <div className="grid w-full grid-cols-1 gap-3 sm:grid-cols-2">
+                  {ADMIN_SUGGESTIONS.map((item) => (
+                    <button
+                      key={item.title}
+                      type="button"
+                      onClick={() => void send(item.prompt)}
+                      className="flex min-h-[76px] cursor-pointer flex-col items-start justify-center rounded-[var(--r-card)] border border-[var(--border)] bg-[var(--surface)] px-4 py-3.5 text-left shadow-[var(--shadow-card)] transition-colors duration-150 hover:bg-[var(--surface-muted)]/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand)]"
                     >
-                      {item.time}
-                    </div>
-                  ) : null}
+                      <span className="text-[15px] leading-[22px] font-semibold text-[var(--ink)]">
+                        {item.title}
+                      </span>
+                      <span className="mt-0.5 line-clamp-2 text-[13px] leading-[18px] text-[var(--ink-muted)]">
+                        {item.desc}
+                      </span>
+                    </button>
+                  ))}
                 </div>
               </div>
-            )
-          })}
+            ) : null}
 
-          {/* Loading Indicator Asisten */}
-          {busy ? (
-            <div className="flex max-w-3xl items-center gap-2.5">
-              <div className="size-8 shrink-0 overflow-hidden rounded-full border border-[var(--mitra-line)] bg-[var(--mitra-surface)] p-1">
-                <img src="/icons/Maskot%20Camilan%20Daisuki%20Ceria.png" alt="" className="size-full object-contain" />
-              </div>
-              <div className="flex items-center gap-2 rounded-[16px] border border-[var(--mitra-line)] bg-[var(--mitra-surface)] px-3.5 py-2.5 text-xs text-[var(--mitra-ink-muted)]">
-                <Loader2 className="size-3.5 animate-spin text-[var(--mitra-brand)]" />
-                <span>{inflight?.statusText || 'Menganalisis data jaringan & menyusun jawaban...'}</span>
-              </div>
-            </div>
-          ) : null}
+            {/* Bubble Percakapan */}
+            {displayMessages.map((item) => {
+              const isUser = item.author === 'admin'
+              return (
+                <div
+                  key={item.id}
+                  className={`flex w-full min-w-0 gap-2.5 ${
+                    isUser ? 'justify-end' : 'justify-start'
+                  }`}
+                >
+                  {!isUser ? (
+                    <div className="mt-0.5 size-8 shrink-0 overflow-hidden rounded-full border border-[var(--border)] bg-[var(--surface)] p-1">
+                      <img src="/icons/Maskot%20Camilan%20Daisuki%20Ceria.png" alt="" className="size-full object-contain" />
+                    </div>
+                  ) : null}
 
-          {/* Summary Box Jika Sesi Selesai */}
-          {closed && summary ? (
-            <div className="mx-auto my-4 max-w-2xl overflow-hidden rounded-[20px] border border-[var(--mitra-line)] bg-[var(--mitra-surface)] p-4 shadow-[var(--mitra-shadow-card)]">
-              <div className="flex items-center gap-2 border-b border-[var(--mitra-line)] pb-2">
-                <CheckCircle2 className="size-4 text-[var(--mitra-status-ok-fg)]" />
-                <h4 className="font-display text-xs font-bold text-[var(--mitra-ink)]">
-                  Ringkasan Kesimpulan Sesi Admin
-                </h4>
+                  <div
+                    className={`relative min-w-0 max-w-[85%] break-words rounded-[var(--r-card)] px-4 py-3 text-sm leading-6 ${
+                      isUser
+                        ? 'bg-[var(--ink)] text-white'
+                        : 'border border-[var(--border)] bg-[var(--surface)] text-[var(--ink)] shadow-[var(--shadow-card)]'
+                    }`}
+                  >
+                    {isUser ? (
+                      <p className="whitespace-pre-wrap break-words">{item.text}</p>
+                    ) : (
+                      <AssistantMessageText text={item.text} onQuickNav={onQuickNav} />
+                    )}
+
+                    {item.time ? (
+                      <div
+                        className={`mt-1.5 text-right text-xs tabular-nums ${
+                          isUser ? 'text-white/75' : 'text-[var(--ink-muted)]'
+                        }`}
+                      >
+                        {item.time}
+                      </div>
+                    ) : null}
+                  </div>
+                </div>
+              )
+            })}
+
+            {/* Loading Indicator Asisten */}
+            {busy ? (
+              <div className="flex items-center gap-2.5">
+                <div className="size-8 shrink-0 overflow-hidden rounded-full border border-[var(--border)] bg-[var(--surface)] p-1">
+                  <img src="/icons/Maskot%20Camilan%20Daisuki%20Ceria.png" alt="" className="size-full object-contain" />
+                </div>
+                <div className="flex items-center gap-2 rounded-[var(--r-card)] border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2.5 text-[13px] text-[var(--ink-muted)]">
+                  <Loader2 className="size-4 animate-spin text-[var(--brand)]" aria-hidden="true" />
+                  <span>{inflight?.statusText || 'Menganalisis data jaringan & menyusun jawaban...'}</span>
+                </div>
               </div>
-              <p className="mt-2 whitespace-pre-wrap text-xs leading-relaxed text-[var(--mitra-ink-muted)]">
-                {summary}
-              </p>
-            </div>
-          ) : null}
+            ) : null}
+
+            {/* Summary Box Jika Sesi Selesai */}
+            {closed && summary ? (
+              <div className="overflow-hidden rounded-[var(--r-card)] border border-[var(--border)] bg-[var(--surface)] p-4 shadow-[var(--shadow-card)]">
+                <div className="flex items-center gap-2 border-b border-[var(--border)] pb-2.5">
+                  <CheckCircle2 className="size-4 text-[var(--success)]" aria-hidden="true" />
+                  <h4 className="text-[13px] font-semibold text-[var(--ink)]">
+                    Ringkasan kesimpulan sesi admin
+                  </h4>
+                </div>
+                <p className="mt-2.5 whitespace-pre-wrap text-[13px] leading-5 text-[var(--ink-muted)]">
+                  {summary}
+                </p>
+              </div>
+            ) : null}
           </div>
         </div>
 
-        {/* Footer Input Area */}
-        <footer className="bg-[var(--mitra-bg-app)] px-3 pb-3 pt-1 sm:px-6 sm:pb-5">
+        {/* Footer Composer (max-width 720px center, safe-area padding) */}
+        <footer className="bg-[var(--bg)] px-4 pt-2 pb-[calc(12px+env(safe-area-inset-bottom))] sm:px-6">
           {error ? (
-            <p role="alert" className="mb-2 text-center text-xs font-medium text-[var(--mitra-brand-deep)]">
+            <p role="alert" className="mx-auto mb-2 max-w-[720px] text-center text-xs font-medium text-[var(--danger)]">
               {error}
             </p>
           ) : null}
 
           {closed ? (
-            <div className="mx-auto flex max-w-3xl flex-col gap-2 rounded-[20px] border border-[var(--mitra-line)] bg-[var(--mitra-surface)] p-3.5 text-xs text-[var(--mitra-ink-muted)] shadow-[var(--mitra-shadow-card)] sm:flex-row sm:items-center sm:justify-between sm:px-4">
-              <span className="text-[var(--mitra-ink)]">Sesi ini telah diakhiri. Buka kembali sesi atau buat chat baru.</span>
-              <button
-                type="button"
+            <div className="mx-auto flex max-w-[720px] flex-col gap-2.5 rounded-[20px] border border-[var(--border)] bg-[var(--surface)] p-4 text-[13px] text-[var(--ink-muted)] shadow-[var(--shadow-card)] sm:flex-row sm:items-center sm:justify-between">
+              <span className="text-[var(--ink)]">Sesi ini telah diakhiri. Buka kembali sesi atau buat chat baru.</span>
+              <AdminButton
+                variant="outline"
+                size="sm"
                 onClick={() => active && void toggleSession(active)}
-                className="mitra-press inline-flex min-h-11 items-center justify-center rounded-full border border-[var(--mitra-line)] bg-[var(--mitra-surface)] px-4 py-1.5 font-semibold text-[var(--mitra-ink)] transition-colors hover:bg-[var(--mitra-surface-2)] cursor-pointer sm:self-auto"
               >
-                Buka Kembali Sesi Ini
-              </button>
+                Buka kembali sesi ini
+              </AdminButton>
             </div>
           ) : (
             <form
@@ -996,7 +999,7 @@ export function AdminChatRoom({
                 e.preventDefault()
                 void send()
               }}
-              className="mx-auto flex max-w-3xl min-w-0 flex-col rounded-[24px] border border-[var(--mitra-line)] bg-[var(--mitra-surface)] p-2.5 shadow-[var(--mitra-shadow-card)] transition-colors focus-within:border-[var(--mitra-brand)]"
+              className="mx-auto flex max-w-[720px] min-w-0 flex-col rounded-[20px] border border-[var(--border)] bg-[var(--surface)] p-3 shadow-[var(--shadow-card)] transition-colors duration-150 focus-within:border-[var(--brand)] focus-within:ring-[3px] focus-within:ring-[var(--brand-soft)]"
             >
               <label htmlFor="admin-chat-draft" className="sr-only">
                 Tulis pertanyaan analitik untuk Asisten Admin
@@ -1020,18 +1023,18 @@ export function AdminChatRoom({
                     : 'Apa yang bisa saya bantu hari ini?'
                 }
                 disabled={busy || Boolean(togglingSessionId) || quotaExhausted}
-                className="max-h-36 min-h-11 w-full resize-none bg-transparent px-3 py-2 text-base leading-relaxed text-[var(--mitra-ink)] placeholder:text-[var(--mitra-ink-muted)] focus:outline-hidden disabled:cursor-not-allowed disabled:opacity-60 sm:text-sm"
+                className="max-h-36 min-h-11 w-full resize-none border-0 bg-transparent px-1 py-1.5 text-sm leading-6 text-[var(--ink)] placeholder:text-[var(--ink-muted)] outline-none focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
               />
 
-              <div className="mt-1 flex items-center justify-between gap-2 px-1 select-none">
-                <div className="mitra-model-ghost flex min-w-0 flex-1 items-center gap-1.5 sm:gap-2.5">
+              <div className="mt-2 flex items-center justify-between gap-2 select-none">
+                <div className="flex min-w-0 flex-1 items-center gap-2">
                   <button
                     type="button"
                     onClick={onNewSession}
                     disabled={busy || Boolean(togglingSessionId)}
                     aria-label="Buat chat baru"
                     title="Chat baru"
-                    className="grid size-11 shrink-0 place-items-center rounded-full text-[var(--mitra-ink-muted)] transition-colors hover:bg-[var(--mitra-surface-2)] hover:text-[var(--mitra-ink)] active:scale-95 disabled:opacity-40 cursor-pointer sm:hidden"
+                    className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-[var(--r-control)] text-[var(--ink-muted)] transition-colors hover:bg-[var(--surface-muted)] hover:text-[var(--ink)] disabled:opacity-40 sm:hidden"
                   >
                     <Plus className="size-5" aria-hidden="true" />
                   </button>
@@ -1044,13 +1047,19 @@ export function AdminChatRoom({
                     onRefreshCatalog={() => void refreshModelCatalog(true)}
                     disabled={busy || Boolean(togglingSessionId)}
                   />
-                  <span className="hidden shrink-0 text-[11px] text-[var(--mitra-ink-muted)] md:inline">
-                    <kbd className="rounded border border-[var(--mitra-line)] bg-[var(--mitra-surface-2)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--mitra-ink)]">Enter ↵</kbd> kirim · <kbd className="rounded border border-[var(--mitra-line)] bg-[var(--mitra-surface-2)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--mitra-ink)]">Shift+Enter</kbd> baris baru
+                  <span className="hidden shrink-0 text-xs text-[var(--ink-muted)] sm:inline">
+                    Enter kirim · Shift+Enter baris baru
                   </span>
                 </div>
-                <div className="flex shrink-0 items-center gap-2">
+                <div className="flex shrink-0 items-center gap-2.5">
                   {draft.length > 0 ? (
-                    <span className={`text-[11px] tabular-nums transition-colors duration-150 ${draft.length > 500 ? 'font-semibold text-[var(--mitra-status-warn-fg)]' : 'text-[var(--mitra-ink-muted)]'}`}>
+                    <span
+                      className={`text-xs tabular-nums transition-colors duration-150 ${
+                        draft.length > 500
+                          ? 'font-semibold text-[var(--warning)]'
+                          : 'text-[var(--ink-muted)]'
+                      }`}
+                    >
                       {draft.length}/600
                     </span>
                   ) : null}
@@ -1058,9 +1067,13 @@ export function AdminChatRoom({
                     type="submit"
                     disabled={busy || Boolean(togglingSessionId) || quotaExhausted || !draft.trim()}
                     aria-label="Kirim pesan"
-                    className="mitra-press grid size-11 shrink-0 place-items-center rounded-full bg-[var(--mitra-brand)] text-white transition-colors hover:bg-[var(--mitra-brand-deep)] disabled:cursor-not-allowed disabled:bg-[var(--mitra-surface-2)] disabled:text-[var(--mitra-ink-muted)] cursor-pointer sm:size-10"
+                    className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-full bg-[var(--brand)] text-white transition-opacity duration-150 hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand)] disabled:cursor-not-allowed disabled:bg-[var(--surface-muted)] disabled:text-[var(--ink-muted)] sm:size-10"
                   >
-                    {busy ? <Loader2 className="size-4 animate-spin" /> : <ArrowUp className="size-5 sm:size-4" />}
+                    {busy ? (
+                      <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <ArrowUp className="size-5 sm:size-4" aria-hidden="true" />
+                    )}
                   </button>
                 </div>
               </div>
@@ -1070,7 +1083,7 @@ export function AdminChatRoom({
       </div>
 
       {/* Modal Hapus Sesi */}
-      <Dialog.Root
+      <AdminModal
         open={deleteTarget !== null}
         onOpenChange={(isOpen) => {
           if (!isOpen && !deleting) {
@@ -1078,39 +1091,45 @@ export function AdminChatRoom({
             setDeleteError('')
           }
         }}
+        title="Hapus sesi chat admin?"
+        description={`Percakapan "${deleteTarget?.title || 'Percakapan analitik'}" beserta ringkasannya akan dihapus permanen.`}
+        maxWidthClass="sm:max-w-md"
+        footer={
+          <>
+            <AdminButton
+              variant="outline"
+              size="md"
+              onClick={() => setDeleteTarget(null)}
+              disabled={deleting}
+            >
+              Batal
+            </AdminButton>
+            <AdminButton
+              variant="danger-soft"
+              size="md"
+              onClick={() => void confirmDelete()}
+              disabled={deleting}
+            >
+              {deleting ? (
+                <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+              ) : (
+                <Trash2 className="size-4" aria-hidden="true" />
+              )}
+              <span>{deleting ? 'Menghapus...' : 'Ya, hapus'}</span>
+            </AdminButton>
+          </>
+        }
       >
-        <Dialog.Portal>
-          <Dialog.Overlay className="fixed inset-0 z-50 bg-[var(--mitra-ink)]/40 backdrop-blur-xs" />
-          <Dialog.Content className="admin-modal fixed left-1/2 top-1/2 z-50 w-[min(92vw,420px)] -translate-x-1/2 -translate-y-1/2 rounded-[var(--mitra-radius-modal)] border border-[var(--mitra-line)] bg-[var(--mitra-surface)] p-6 shadow-[var(--mitra-shadow-float)] focus:outline-hidden">
-            <Dialog.Title className="font-display text-base font-bold text-[var(--mitra-ink)]">
-              Hapus Sesi Chat Admin?
-            </Dialog.Title>
-            <Dialog.Description className="mt-2 text-xs leading-relaxed text-[var(--mitra-ink-muted)]">
-              Percakapan <strong className="text-[var(--mitra-ink)]">"{deleteTarget?.title || 'Percakapan Analitik'}"</strong> beserta ringkasannya akan dihapus secara permanen dari riwayat Anda.
-            </Dialog.Description>
-            {deleteError ? <p className="mt-2 text-xs font-medium text-[var(--mitra-brand-deep)]">{deleteError}</p> : null}
-            <div className="mt-5 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setDeleteTarget(null)}
-                disabled={deleting}
-                className="mitra-press min-h-11 rounded-full border border-[var(--mitra-line)] bg-[var(--mitra-surface)] px-4 text-xs font-semibold text-[var(--mitra-ink)] hover:bg-[var(--mitra-surface-2)] cursor-pointer"
-              >
-                Batal
-              </button>
-              <button
-                type="button"
-                onClick={() => void confirmDelete()}
-                disabled={deleting}
-                className="mitra-press inline-flex min-h-11 items-center gap-1.5 rounded-full border border-[var(--mitra-brand)]/20 bg-[var(--mitra-brand-soft)] px-4 text-xs font-semibold text-[var(--mitra-brand-deep)] hover:bg-[var(--mitra-brand)]/15 cursor-pointer"
-              >
-                {deleting ? <Loader2 className="size-3.5 animate-spin" /> : <Trash2 className="size-3.5" />}
-                <span>{deleting ? 'Menghapus...' : 'Ya, Hapus'}</span>
-              </button>
-            </div>
-          </Dialog.Content>
-        </Dialog.Portal>
-      </Dialog.Root>
+        {deleteError ? (
+          <p className="rounded-[var(--r-control)] bg-[var(--danger-soft)] p-3 text-xs font-medium text-[var(--danger)]">
+            {deleteError}
+          </p>
+        ) : (
+          <p className="text-sm text-[var(--ink-muted)]">
+            Riwayat percakapan yang dihapus tidak dapat dikembalikan.
+          </p>
+        )}
+      </AdminModal>
     </section>
   )
 }
