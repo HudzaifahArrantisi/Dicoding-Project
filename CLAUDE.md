@@ -166,6 +166,9 @@ daisuki-inventory/
 
 ## Catatan Perubahan Harian (Daily Changelog)
 
+### 2026-12-09
+- **Penghapusan Bar Mengambang "Simpan Sekarang" di Stok Mitra (`apps/web/src/routes/mitra.tsx`)**: Menghapus floating sticky bar `X produk diubah · Simpan Sekarang` saat Mitra mengubah stok fisik, sehingga hanya tombol utama **Simpan Laporan Stok Fisik** di tengah yang digunakan.
+
 ### 2026-12-08
 - **Pengisian Log Stok `2026-12-04` s/d `2026-12-08` & Perbaikan Pekan Kalender Senin–Minggu (`finance-week.ts`, `finance-week.test.ts`, `orders/index.ts`, `admin-context.ts`, `week-progress.ts`, `week-progress.test.ts`, `admin.tsx`)**: Menjalankan `seed-synthetic-stock-logs.ts` untuk mengisi 1.205 log `manual_update` (100 mitra, 4–8 Des 2026 WIB) dan mengubah pembagian pekan penjualan bulanan menjadi pekan kalender **Senin–Minggu** sesuai hari kalender tahunan (mis. Des 2026: `1–6 (Sel–Min)`, `7–13 (Sen–Min)`, `14–20`, `21–27`, `28–31`) di seluruh endpoint finance, `admin-context.ts`, dan modal **Penjualan Mingguan** Admin.
 - **Redesign Visual Menyeluruh Portal Admin (`/admin`) Langkah 1–10 (`admin-tokens.css`, `components/admin/ui.tsx`, `components/admin/navigation.tsx`, `routes/admin.tsx`, `admin-chat-room.tsx`, `design_system.md`)**: Menyelaraskan seluruh halaman `/admin` (Shell + Navigasi desktop/mobile, Stok cabang, Penarikan, Persetujuan + Modal, Log pengiriman, Log & Data, AI Insights + tabel responsif kartu mobile, Chat AI + Notifikasi, Manajemen Mitra, serta cream-shimmer loading/empty/error states) ke palet 60-30-10 (`#FFF8F3`, `#FFFFFF`, `#FBF3EC`, `#D62828`) bertoken `--mitra-*` yang di-scope pada `.admin-shell`/`.admin-modal`, murni visual tanpa menyentuh logic/API/copy maupun halaman `/mitra` dan `/login`.

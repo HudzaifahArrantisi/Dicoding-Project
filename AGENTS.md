@@ -168,6 +168,10 @@ Before starting, ask the user when antislop applies: during the work, or after i
 
 ### Catatan Perubahan Harian (Daily Changelog)
 
+#### 2026-12-09
+- **Penghapusan Bar Mengambang "Simpan Sekarang" pada Halaman Stok Mitra (`apps/web/src/routes/mitra.tsx`)**:
+  - Menghapus sticky floating action bar (`X produk diubah · Simpan Sekarang`) di pojok kanan bawah / bawah layar saat ada perubahan stok fisik, sehingga Mitra hanya menggunakan tombol utama **Simpan Laporan Stok Fisik** di bagian tengah bawah daftar produk.
+
 #### 2026-12-08
 - **Pengisian Log Stok Sintetis `2026-12-04` s/d `2026-12-08` & Perbaikan Pekan Kalender Senin–Minggu (`apps/api/src/modules/orders/finance-week.ts`, `finance-week.test.ts`, `apps/api/src/modules/orders/index.ts`, `apps/api/src/modules/assistant/admin-context.ts`, `apps/web/src/lib/week-progress.ts`, `week-progress.test.ts`, `apps/web/src/routes/admin.tsx`)**:
   - Mengisi `1.205` log stok `manual_update` untuk `100` mitra aktif pada rentang `2026-12-04` s/d `2026-12-08` WIB via `seed-synthetic-stock-logs.ts` tanpa menimpa log yang sudah ada maupun mengubah stok riil `partner_stocks`.

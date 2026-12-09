@@ -1797,29 +1797,6 @@ function StocksPanel({
         ) : null}
       </div>
 
-      {/* Sticky Action Bar Mengambang Saat Ada Perubahan Stok */}
-      {changedIds.size > 0 ? (
-        <div className="fixed inset-x-4 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-30 mx-auto flex max-w-md items-center justify-between gap-3 rounded-[var(--mitra-radius-pill)] border border-white/15 bg-[var(--mitra-ink)]/95 py-2 pl-4 pr-2 text-white shadow-[var(--mitra-shadow-float)] backdrop-blur-md animate-in fade-in slide-in-from-bottom-3 duration-200 lg:bottom-5 lg:right-28 lg:left-auto lg:mx-0 lg:min-w-[320px]">
-          <span className="flex items-center gap-2 text-xs font-semibold tabular-nums">
-            <span className="size-2 rounded-full bg-[var(--mitra-status-ok-dot)]" aria-hidden="true" />
-            <span>{changedIds.size} produk diubah</span>
-          </span>
-          <MitraButton
-            variant="primary"
-            size="sm"
-            disabled={isSaving}
-            onClick={() => setConfirmSaveOpen(true)}
-          >
-            {isSaving ? (
-              <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
-            ) : (
-              <Save className="size-3.5" aria-hidden="true" />
-            )}
-            <span>Simpan Sekarang</span>
-          </MitraButton>
-        </div>
-      ) : null}
-
       {/* Modal Konfirmasi Simpan Perubahan Stok */}
       <Dialog.Root open={confirmSaveOpen} onOpenChange={setConfirmSaveOpen}>
         <Dialog.Portal>
