@@ -9,6 +9,7 @@ export {
 
 export {
   AdminButton,
+  CountUpCurrency,
   StatusBadge,
   StatCard,
   FilterChipGroup,

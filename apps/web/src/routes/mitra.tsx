@@ -36,6 +36,7 @@ import {
 } from '@/components/mitra/navigation'
 import {
   AdminButton,
+  CountUpCurrency,
   AdminEmptyState,
   AdminErrorState,
   AdminModal,
@@ -1081,7 +1082,7 @@ function StocksPanel({
                   Estimasi penjualan hari ini (WIB)
                 </p>
                 <p className="mt-1.5 text-[32px] leading-[38px] font-light tracking-[-0.025em] tabular-nums text-white sm:text-[36px] sm:leading-[42px]">
-                  {formatRp(Number(financeData.sales_estimate_today))}
+                  <CountUpCurrency value={Number(financeData.sales_estimate_today)} />
                 </p>
                 <p className="mt-1.5 text-[13px] leading-[18px] font-light text-white/75 tabular-nums">
                   {financeData.stock_outflow_units_today.toLocaleString('id-ID')} pcs keluar hari ini
@@ -1093,7 +1094,7 @@ function StocksPanel({
                   Estimasi minggu ini (minggu {financeData.current_week})
                 </p>
                 <p className="mt-1.5 text-[28px] leading-[34px] font-light tracking-[-0.025em] tabular-nums text-white sm:text-[36px] sm:leading-[42px]">
-                  {formatRp(Number(financeData.sales_estimate_current_week))}
+                  <CountUpCurrency value={Number(financeData.sales_estimate_current_week)} />
                 </p>
                 <p className="mt-1.5 text-[13px] leading-[18px] font-light text-white/75 tabular-nums">
                   {financeData.stock_outflow_units_current_week.toLocaleString('id-ID')} pcs keluar ·{' '}

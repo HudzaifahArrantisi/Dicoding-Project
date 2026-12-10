@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, HTMLAttributes, ReactNode } from 'react'
+import { useEffect, useRef, useState, type ButtonHTMLAttributes, type HTMLAttributes, type ReactNode } from 'react'
 import { ChevronRight, Minus, Plus } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
@@ -512,5 +512,73 @@ export function NumberStepper({
         </button>
       </div>
     </div>
+  )
+}
+
+/**
+ * CountUpCurrency: animasi angka Rupiah count-up halus (easeOutQuart) saat halaman/komponen dibuka.
+ * Menghormati prefers-reduced-motion.
+ */
+export function CountUpCurrency({
+  value,
+  durationMs = 700,
+}: {
+  value: number
+  durationMs?: number
+}) {
+  const safeTarget = Number.isFinite(value) ? Math.max(0, Math.round(value)) : 0
+  const [displayValue, setDisplayValue] = useState(0)
+  const fromRef = useRef(0)
+
+  useEffect(() => {
+    if (typeof window === 'undefined') {
+      setDisplayValue(safeTarget)
+      fromRef.current = safeTarget
+      return
+    }
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    if (reducedMotion || safeTarget === 0) {
+      setDisplayValue(safeTarget)
+      fromRef.current = safeTarget
+      return
+    }
+
+    const startValue = fromRef.current
+    const diff = safeTarget - startValue
+    if (diff === 0) {
+      setDisplayValue(safeTarget)
+      return
+    }
+
+    let rafId = 0
+    const startTime = performance.now()
+
+    const tick = (now: number) => {
+      const elapsed = now - startTime
+      const progress = Math.min(1, elapsed / durationMs)
+      const eased = 1 - Math.pow(1 - progress, 4)
+      const current = Math.round(startValue + diff * eased)
+      setDisplayValue(current)
+      if (progress < 1) {
+        rafId = window.requestAnimationFrame(tick)
+      } else {
+        fromRef.current = safeTarget
+      }
+    }
+
+    rafId = window.requestAnimationFrame(tick)
+    return () => {
+      window.cancelAnimationFrame(rafId)
+    }
+  }, [safeTarget, durationMs])
+
+  return (
+    <span className="tabular-nums">
+      {displayValue.toLocaleString('id-ID', {
+        style: 'currency',
+        currency: 'IDR',
+        maximumFractionDigits: 0,
+      })}
+    </span>
   )
 }

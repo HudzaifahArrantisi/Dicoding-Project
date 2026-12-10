@@ -6,6 +6,7 @@ import {
 } from '@/components/admin/navigation'
 import {
   AdminButton,
+  CountUpCurrency,
   AdminEmptyState,
   AdminErrorState,
   AdminModal,
@@ -4030,11 +4031,9 @@ function AdminDashboard() {
                       Detail harian <ArrowRight className="size-3.5" aria-hidden="true" />
                     </span>
                   }
-                  value={Number(finance.data.sales_estimate_today).toLocaleString('id-ID', {
-                    style: 'currency',
-                    currency: 'IDR',
-                    maximumFractionDigits: 0,
-                  })}
+                  value={
+                    <CountUpCurrency value={Number(finance.data.sales_estimate_today)} />
+                  }
                   trailingVisual={(() => {
                     const daysChrono = dailyHistory.data ? [...dailyHistory.data.days].reverse() : []
                     const values = daysChrono.map((d) => Number(d.gross))
@@ -4078,11 +4077,9 @@ function AdminDashboard() {
                           Riwayat <ArrowRight className="size-3.5" aria-hidden="true" />
                         </span>
                       }
-                      value={Number(finance.data.sales_estimate_current_week).toLocaleString('id-ID', {
-                        style: 'currency',
-                        currency: 'IDR',
-                        maximumFractionDigits: 0,
-                      })}
+                      value={
+                        <CountUpCurrency value={Number(finance.data.sales_estimate_current_week)} />
+                      }
                       trailingVisual={
                         <SalesSparkline
                           values={weeklyValues}
@@ -4112,11 +4109,9 @@ function AdminDashboard() {
                       Detail bulanan <ArrowRight className="size-3.5" aria-hidden="true" />
                     </span>
                   }
-                  value={Number(finance.data.sales_estimate_30d).toLocaleString('id-ID', {
-                    style: 'currency',
-                    currency: 'IDR',
-                    maximumFractionDigits: 0,
-                  })}
+                  value={
+                    <CountUpCurrency value={Number(finance.data.sales_estimate_30d)} />
+                  }
                   trailingVisual={(() => {
                     const monthlyValues = monthlyHistory.data
                       ? monthlyHistory.data.months.map((m) => Number(m.gross))
