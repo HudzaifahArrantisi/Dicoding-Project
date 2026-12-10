@@ -23,9 +23,7 @@ import {
   Save,
   Search,
   Store,
-  TrendingUp,
   Truck,
-  Wallet,
   X,
 } from 'lucide-react'
 import { ORDER_STATUS_LABEL, getStockStatus, type OrderStatus } from '@daisuki/shared'
@@ -1036,18 +1034,10 @@ function StocksPanel({
   onQtyChange,
   onSave,
   isSaving,
-  onOpenLogs,
 }: StocksPanelProps) {
   const [confirmSaveOpen, setConfirmSaveOpen] = useState(false)
   const stockList = query.data ?? []
   const changedStocks = stockList.filter((s) => changedIds.has(s.product_id))
-
-  const formatRp = (val: number) =>
-    val.toLocaleString('id-ID', {
-      style: 'currency',
-      currency: 'IDR',
-      maximumFractionDigits: 0,
-    })
 
   return (
     <section aria-labelledby="stock-heading" className="space-y-6 pb-20 lg:space-y-8 lg:pb-0">
