@@ -96,7 +96,7 @@ const MITRA_SUGGESTIONS: Array<{
 }> = [
   {
     title: 'Cek stok toko saya',
-    desc: 'Lihat sisa stok 4 produk dan buffer pengaman cabang',
+    desc: 'Lihat sisa stok fisik 4 produk di toko saat ini',
     prompt: 'Berapa sisa stok fisik 4 produk di toko saya saat ini?',
   },
   {

@@ -1049,9 +1049,8 @@ function StocksPanel({
   return (
     <section aria-labelledby="stock-heading" className="space-y-6 pb-20 lg:space-y-8 lg:pb-0">
       <PageHeader
-        title="Laporan stok fisik & stok toko"
+        title="Laporan omset, stok toko anda dan Pusat "
         titleId="stock-heading"
-        description="Pantau estimasi penjualan, stok gudang pusat, dan perbarui sisa fisik rak toko Anda."
         actions={
           onOpenLogs ? (
             <AdminButton
@@ -1183,13 +1182,8 @@ function StocksPanel({
                   dataTour="stock-status-badge"
                   stats={[
                     {
-                      label: 'Tercatat',
+                      label: 'Stok sekarang',
                       value: stock.current_qty.toLocaleString('id-ID'),
-                      unit: stock.product_unit,
-                    },
-                    {
-                      label: 'Buffer',
-                      value: stock.par_level.toLocaleString('id-ID'),
                       unit: stock.product_unit,
                     },
                   ]}

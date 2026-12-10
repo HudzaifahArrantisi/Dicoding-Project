@@ -55,7 +55,7 @@ export function ProductCard({
   imageUrl?: string | null
   name: string
   badge?: ReactNode
-  stats: [ProductCardStat, ProductCardStat]
+  stats: ProductCardStat[]
   footer?: ReactNode
   highlighted?: boolean
   className?: string
@@ -94,7 +94,13 @@ export function ProductCard({
           {badge ? <div className="shrink-0 pt-0.5">{badge}</div> : null}
         </div>
 
-        <div className="mt-3 grid grid-cols-2 gap-3" aria-live="polite">
+        <div
+          className={cn(
+            'mt-3 grid gap-3',
+            stats.length === 1 ? 'grid-cols-1' : 'grid-cols-2',
+          )}
+          aria-live="polite"
+        >
           {stats.map((stat) => (
             <div key={stat.label} className="min-w-0">
               <span className="block text-[13px] leading-[18px] font-medium text-[var(--ink-muted)]">

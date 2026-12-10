@@ -16,7 +16,7 @@ const tours: Record<MitraTour, TourStep[]> = {
   stock_report: [
     { tab: 'stocks', target: 'daily-report-card', title: 'Buka laporan stok toko', description: 'Bagian ini menunjukkan sisa stok fisik yang terakhir dilaporkan.' },
     { tab: 'stocks', target: 'daily-report-counter', fallback: 'daily-report-card', title: 'Sesuaikan jumlah fisik', description: 'Hitung barang yang benar-benar ada di toko. Gunakan tombol tambah, kurang, atau ketik angka stok.' },
-    { tab: 'stocks', target: 'stock-status-badge', fallback: 'daily-report-card', title: 'Baca status stok', description: 'Aman, Waspada, dan Kritis dihitung dari buffer minimal. Buffer ini bukan kapasitas maksimum toko.' },
+    { tab: 'stocks', target: 'stock-status-badge', fallback: 'daily-report-card', title: 'Baca status stok', description: 'Titik warna menandakan kondisi stok toko saat ini (hijau aman, kuning menipis, merah kritis).' },
     { tab: 'stocks', target: 'save-stock-button', fallback: 'daily-report-card', title: 'Simpan laporan', description: 'Setelah angka sesuai kondisi fisik, simpan perubahan. Jika tidak ada angka yang berubah, tombol simpan tetap nonaktif.' },
   ],
   delivery: [
