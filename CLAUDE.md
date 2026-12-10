@@ -167,6 +167,7 @@ daisuki-inventory/
 ## Catatan Perubahan Harian (Daily Changelog)
 
 ### 2026-12-10
+- **Genie Effect Modal Detail, Floating Pill Nav Mitra Mobile, & Penghapusan Top Navbar Chat AI Admin Mobile (`admin-tokens.css`, `ui-app/data-display.tsx`, `admin-chat-room.tsx`, `admin.tsx`, `mitra/navigation.tsx`, `mitra.tsx`, `mitra-primitives.tsx`, `ui-app/layout.tsx`)**: Menambahkan animasi *Genie Effect* origin-aware pada `AdminModal` + tampilan mobile *floating rounded sheet*, menghilangkan top navbar Chat AI Admin di mobile, merapikan detail modal mobile, serta menyamakan bottom nav `/mitra` mobile menjadi *floating pill nav* tanpa topbar.
 - **Progress & Status Bar Analisis Data Realtime Admin (`analysis-runs.ts`, `analysis/index.ts`, `lib/api/analysis.ts`, `admin.tsx`)**: Mengubah `POST /analysis/runs` menjadi async (`202 creating`) dengan pembaruan `current_step`, `steps` (5 tahap nyata Data Science), dan event SSE `ai` di setiap langkah; modal periode analisis kini langsung tertutup saat diklik **Mulai analisis** dan tombol **Perbarui analisis** berubah menjadi progress/status bar realtime berbasis status aktual server.
 
 ### 2026-12-09

@@ -4364,7 +4364,7 @@ function DailySalesHistoryModal({
       title="Penjualan harian"
       description={
         data
-          ? `Minggu ${data.week} (${startDay}–${endDay} ${data.month_label}) · Hari ${data.day_in_week}/${data.total_days_in_week}`
+          ? `Minggu ke-${data.week} (${startDay}–${endDay} ${data.month_label}) · Hari ${data.day_in_week} dari ${data.total_days_in_week}`
           : 'Rincian estimasi penjualan harian pada minggu berjalan.'
       }
     >
@@ -4476,8 +4476,8 @@ function WeeklySalesHistoryModal({
       onOpenChange={onOpenChange}
       maxWidthClass="sm:max-w-xl"
       closeLabel="Tutup riwayat mingguan"
-      title="Penjualan mingguan"
-      description="Ringkasan estimasi penjualan mingguan dari log stok keluar mitra."
+      title="Penjualan Mingguan"
+      description="Estimasi Penjualan Per Minggu."
     >
       <div className="space-y-4">
         <div className="flex items-center justify-between gap-2">
@@ -4618,7 +4618,7 @@ function MonthlySalesHistoryModal({
       maxWidthClass="sm:max-w-xl"
       closeLabel="Tutup riwayat bulanan"
       title="Penjualan bulanan"
-      description="Total omzet estimasi penjualan selama 12 bulan (Januari – Desember)."
+      description="Total omzet estimasi penjualan 12 Bulan."
     >
       <div className="space-y-4">
         <div className="flex items-center justify-between gap-2">
@@ -8146,18 +8146,18 @@ function ApprovalDialog({
                           </div>
                           <div className="min-w-0">
                             <p className="text-xs font-medium text-[var(--ink-muted)]">Pusat</p>
-                            <p className="mt-0.5 text-sm font-semibold tabular-nums text-[var(--ink)]">
+                            <p className="mt-0.5 whitespace-nowrap text-sm font-semibold tabular-nums text-[var(--ink)]">
                               {item.central_stock.toLocaleString('id-ID')} {item.product_unit}
-                              {availableForOrder >= item.qty_requested ? (
-                                <span className="ml-1 text-xs font-semibold text-[var(--success)]">
-                                  (Cukup)
-                                </span>
-                              ) : (
-                                <span className="ml-1 text-xs font-semibold text-[var(--danger)]">
-                                  (Sisa {availableForOrder})
-                                </span>
-                              )}
                             </p>
+                            {availableForOrder >= item.qty_requested ? (
+                              <span className="mt-0.5 block text-xs font-semibold text-[var(--success)]">
+                                Cukup
+                              </span>
+                            ) : (
+                              <span className="mt-0.5 block text-xs font-semibold text-[var(--danger)]">
+                                Sisa {availableForOrder}
+                              </span>
+                            )}
                           </div>
                           <div className="min-w-0">
                             <p className="text-xs font-medium text-[var(--ink-muted)]">Estimasi tiba</p>

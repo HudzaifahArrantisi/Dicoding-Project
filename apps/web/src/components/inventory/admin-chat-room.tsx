@@ -834,8 +834,8 @@ export function AdminChatRoom({
 
       {/* Main Admin Conversation Feed */}
       <div className="flex min-w-0 flex-1 flex-col bg-[var(--bg)]">
-        {/* Topbar matching PageHeader height & style */}
-        <header className="flex min-h-16 items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--surface)] px-4 py-3 sm:px-6">
+        {/* Topbar Desktop & Tablet (>=640px); di mobile (<640px) dihilangkan agar tidak ada navbar atas */}
+        <header className="hidden min-h-16 items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--surface)] px-4 py-3 sm:flex sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
@@ -892,8 +892,7 @@ export function AdminChatRoom({
                 ) : (
                   <>
                     <CheckCircle2 className="size-4" aria-hidden="true" />
-                    <span className="hidden sm:inline">Selesaikan sesi</span>
-                    <span className="sm:hidden">Selesai</span>
+                    <span>Selesaikan sesi</span>
                   </>
                 )}
               </AdminButton>
@@ -901,12 +900,53 @@ export function AdminChatRoom({
           </div>
         </header>
 
-        {/* Status Kuota Chat */}
-        <ChatQuotaBar
-          quota={quota}
-          accountLabel="Akun Admin"
-          onCooldownExpired={() => void refreshQuota()}
-        />
+        {/* Kontrol mengambang minimal khusus mobile (<640px) tanpa top navbar */}
+        <div className="flex items-center justify-between gap-2 px-3 pt-2.5 pb-1 sm:hidden">
+          <button
+            type="button"
+            onClick={() => setSidebarOpen(true)}
+            aria-label="Buka riwayat chat"
+            className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 text-[12px] font-semibold text-[var(--ink)] shadow-[var(--shadow-card)] hover:bg-[var(--surface-muted)]"
+          >
+            <Menu className="size-4" aria-hidden="true" />
+            <span>Riwayat</span>
+          </button>
+
+          {closed ? (
+            <button
+              type="button"
+              onClick={() => active && void toggleSession(active)}
+              disabled={busy || Boolean(togglingSessionId)}
+              className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 text-[12px] font-semibold text-[var(--ink)] shadow-[var(--shadow-card)] disabled:opacity-40"
+            >
+              <RefreshCw className="size-3.5" aria-hidden="true" />
+              <span>Buka sesi</span>
+            </button>
+          ) : messages.length > 0 ? (
+            <button
+              type="button"
+              onClick={() => void closeSession()}
+              disabled={busy || ending || closed}
+              className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 text-[12px] font-semibold text-[var(--ink)] shadow-[var(--shadow-card)] disabled:opacity-40"
+            >
+              {ending ? (
+                <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+              ) : (
+                <CheckCircle2 className="size-3.5 text-[var(--success)]" aria-hidden="true" />
+              )}
+              <span>{ending ? 'Meringkas...' : 'Selesai'}</span>
+            </button>
+          ) : null}
+        </div>
+
+        {/* Status Kuota Chat (hanya tampil >=640px agar mobile bersih tanpa bar atas) */}
+        <div className="hidden sm:block">
+          <ChatQuotaBar
+            quota={quota}
+            accountLabel="Akun Admin"
+            onCooldownExpired={() => void refreshQuota()}
+          />
+        </div>
 
         {/* Feed Percakapan (max-width 720px center) */}
         <div
