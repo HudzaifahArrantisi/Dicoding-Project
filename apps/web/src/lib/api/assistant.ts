@@ -142,15 +142,18 @@ export async function getMitraChatQuota(): Promise<AssistantQuotaStatus> {
   return response.quota
 }
 
-export async function getMitraAiStatus(refresh = false, modelChoice?: string): Promise<AssistantAiStatus> {
-  const params = new URLSearchParams()
-  if (refresh) params.set('refresh', '1')
-  if (modelChoice) params.set('model_choice', modelChoice)
-  const qs = params.toString()
-  const response = await apiClient.get<{ ai_status: AssistantAiStatus }>(
-    qs ? `/assistant/mitra/status?${qs}` : '/assistant/mitra/status',
+export async function getMitraAiStatus(refresh = false): Promise<AssistantAiStatus> {
+  const response = await apiClient.get<{ status: 'ok' | 'unavailable' }>(
+    refresh ? '/assistant/mitra/status?refresh=1' : '/assistant/mitra/status',
   )
-  return response.ai_status
+  const active = response.status === 'ok'
+  return {
+    active,
+    llm_status: active ? 'ok' : 'error',
+    model_name: 'AI',
+    checked_at: new Date().toISOString(),
+    message: active ? 'Layanan AI aktif.' : 'Layanan AI sedang gangguan.',
+  }
 }
 
 export async function getMitraAiModels(refresh = false): Promise<LlmModelCatalog> {
@@ -250,15 +253,18 @@ export async function getAdminChatQuota(): Promise<AssistantQuotaStatus> {
   return response.quota
 }
 
-export async function getAdminAiStatus(refresh = false, modelChoice?: string): Promise<AssistantAiStatus> {
-  const params = new URLSearchParams()
-  if (refresh) params.set('refresh', '1')
-  if (modelChoice) params.set('model_choice', modelChoice)
-  const qs = params.toString()
-  const response = await apiClient.get<{ ai_status: AssistantAiStatus }>(
-    qs ? `/assistant/admin/status?${qs}` : '/assistant/admin/status',
+export async function getAdminAiStatus(refresh = false): Promise<AssistantAiStatus> {
+  const response = await apiClient.get<{ status: 'ok' | 'unavailable' }>(
+    refresh ? '/assistant/admin/status?refresh=1' : '/assistant/admin/status',
   )
-  return response.ai_status
+  const active = response.status === 'ok'
+  return {
+    active,
+    llm_status: active ? 'ok' : 'error',
+    model_name: 'AI',
+    checked_at: new Date().toISOString(),
+    message: active ? 'Layanan AI aktif.' : 'Layanan AI sedang gangguan.',
+  }
 }
 
 export async function getAdminAiModels(refresh = false): Promise<LlmModelCatalog> {

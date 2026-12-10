@@ -166,6 +166,9 @@ daisuki-inventory/
 
 ## Catatan Perubahan Harian (Daily Changelog)
 
+### 2026-12-11
+- **Sanitasi Endpoint Status AI (`assistant/index.ts`, `lib/api/assistant.ts`, `admin-chat-room.tsx`, `mitra-chat-room.tsx`)**: Mengubah `GET /assistant/mitra/status` dan `GET /assistant/admin/status` agar hanya mengembalikan `{ "status": "ok" }` / `"unavailable"` tanpa daftar model mentah (`model_options`/provider/host), menyaring `aiStatus` di payload `/chat`, dan menghapus parameter `?model_choice=...` dari request status frontend.
+
 ### 2026-12-10
 - **Proteksi Global Anti Drag-and-Drop Gambar & Foto Bukti Lintas Browser (`apps/web/src/styles.css`, `apps/web/src/routes/__root.tsx`)**: Menerapkan aturan CSS anti-drag (`-webkit-user-drag: none`, `user-drag: none`, `-webkit-touch-callout: none`, `user-select: none`) serta global capture-phase listener (`dragstart`, `dragover`, `drop`) di `__root.tsx` sehingga seluruh gambar, maskot, dan foto bukti unggahan tidak dapat di-drag ke tab baru di Chrome, Edge, Safari, Firefox, maupun browser mobile.
 - **Halaman 404 (Halaman Tidak Ditemukan) dengan Maskot Daisuki (`apps/web/src/components/not-found.tsx`, `apps/web/public/icons/404.png`)**: Memperbarui halaman global `NotFound` (`defaultNotFoundComponent` & `__root.tsx`) dengan ilustrasi `/icons/404.png`, tema hangat Daisuki, tampilan path yang tidak ditemukan, serta tombol **Kembali** dan **Ke Beranda**.

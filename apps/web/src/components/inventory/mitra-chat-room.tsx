@@ -323,7 +323,6 @@ export function MitraChatRoom({
     } catch {
       // Abaikan jika storage diblokir browser
     }
-    void refreshAiStatus(false, nextId)
   }
 
   const feedRef = useRef<HTMLDivElement>(null)
@@ -348,10 +347,9 @@ export function MitraChatRoom({
       new Date(quota.reset_at).getTime() > Date.now(),
   )
 
-  async function refreshAiStatus(force = false, choiceOverride?: string) {
-    const activeChoice = choiceOverride ?? modelChoice
+  async function refreshAiStatus(force = false) {
     try {
-      const latest = await getMitraAiStatus(force, activeChoice)
+      const latest = await getMitraAiStatus(force)
       setAiStatus(latest)
     } catch {
       setAiStatus((prev) => ({

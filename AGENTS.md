@@ -168,6 +168,11 @@ Before starting, ask the user when antislop applies: during the work, or after i
 
 ### Catatan Perubahan Harian (Daily Changelog)
 
+#### 2026-12-11
+- **Penyederhanaan & Sanitasi Endpoint Status AI (`/assistant/*/status`) Tanpa Query `model_choice` & Tanpa Daftar Model Mentah (`apps/api/src/modules/assistant/index.ts`, `apps/web/src/lib/api/assistant.ts`, `apps/web/src/components/inventory/admin-chat-room.tsx`, `apps/web/src/components/inventory/mitra-chat-room.tsx`)**:
+  - Mengubah respons `GET /assistant/mitra/status` dan `GET /assistant/admin/status` agar hanya mengembalikan `{ "status": "ok" }` (atau `"unavailable"` saat gangguan), tanpa membeberkan daftar model internal (`model_options`, provider, host tunnel, dsb.) serta menyaring field internal pada `aiStatus` balasan `/chat`.
+  - Menghapus pengiriman query `?model_choice=...` dari frontend sehingga request status di DevTools Network cukup `GET /assistant/mitra/status` dan `GET /assistant/admin/status`.
+
 #### 2026-12-10
 - **Proteksi Global Anti Drag-and-Drop Gambar & Foto Bukti Lintas Browser (`apps/web/src/styles.css`, `apps/web/src/routes/__root.tsx`)**:
   - Menambahkan aturan CSS global (`-webkit-user-drag: none`, `user-drag: none`, `-webkit-touch-callout: none`, `user-select: none`) untuk seluruh `img`, `picture`, `svg`, `video`, `canvas`, `a:has(img)`, dan `[role="img"]`.

@@ -154,7 +154,6 @@ export function AdminChatRoom({
     } catch {
       // Abaikan jika storage diblokir browser
     }
-    void refreshAiStatus(false, nextId)
   }
 
   const feedRef = useRef<HTMLDivElement>(null)
@@ -175,10 +174,9 @@ export function AdminChatRoom({
       new Date(quota.reset_at).getTime() > Date.now(),
   )
 
-  async function refreshAiStatus(force = false, choiceOverride?: string) {
-    const activeChoice = choiceOverride ?? modelChoice
+  async function refreshAiStatus(force = false) {
     try {
-      const latest = await getAdminAiStatus(force, activeChoice)
+      const latest = await getAdminAiStatus(force)
       setAiStatus(latest)
     } catch {
       setAiStatus((prev) => ({

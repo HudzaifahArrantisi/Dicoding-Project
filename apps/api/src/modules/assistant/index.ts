@@ -283,9 +283,8 @@ export const assistantModule = new Elysia({ prefix: "/assistant" })
     if (!user) { set.status = 401; return { error: "Unauthorized" }; }
     if (!isMitra(user)) { set.status = 403; return { error: "Akses hanya untuk mitra" }; }
     const force = query?.refresh === "1" || query?.refresh === "true";
-    const modelChoice = typeof query?.model_choice === "string" ? query.model_choice : undefined;
-    const aiStatus = await checkLlmHealth(force, force, modelChoice);
-    return { ai_status: aiStatus };
+    const aiStatus = await checkLlmHealth(force, force);
+    return { status: aiStatus.active ? "ok" : "unavailable" };
   },
 ).get(
   "/mitra/models",
@@ -499,7 +498,14 @@ export const assistantModule = new Elysia({ prefix: "/assistant" })
     queueCompaction(key, user.partnerId, user.userId, sessionId, evicted);
     releaseInFlightChatLock(user.userId);
     const quota = await getUserChatQuota(user.userId, "mitra");
-    const aiStatus = getCurrentAiStatusSnapshot();
+    const rawAiStatus = getCurrentAiStatusSnapshot();
+    const aiStatus = {
+      active: rawAiStatus.active,
+      llm_status: rawAiStatus.active ? ("ok" as const) : ("error" as const),
+      model_name: "AI",
+      checked_at: rawAiStatus.checked_at,
+      message: rawAiStatus.active ? "Layanan AI aktif." : "Layanan AI sedang gangguan.",
+    };
     const payload = { ...response, visualization, interactionId: saved.id, session_id: sessionId, modelAvailable: model.available, source, quota, aiStatus };
     if (headers.accept?.includes("text/event-stream")) {
       return new Response(`data: ${JSON.stringify(payload)}\n\n`, {
@@ -756,9 +762,8 @@ export const assistantModule = new Elysia({ prefix: "/assistant" })
     if (!user) { set.status = 401; return { error: "Unauthorized" }; }
     if (!isAdmin(user)) { set.status = 403; return { error: "Akses hanya untuk admin" }; }
     const force = query?.refresh === "1" || query?.refresh === "true";
-    const modelChoice = typeof query?.model_choice === "string" ? query.model_choice : undefined;
-    const aiStatus = await checkLlmHealth(force, force, modelChoice);
-    return { ai_status: aiStatus };
+    const aiStatus = await checkLlmHealth(force, force);
+    return { status: aiStatus.active ? "ok" : "unavailable" };
   },
 ).get(
   "/admin/models",
@@ -991,7 +996,14 @@ export const assistantModule = new Elysia({ prefix: "/assistant" })
     queueAdminCompaction(key, user.userId, sessionId, evicted);
     releaseInFlightChatLock(user.userId);
     const quota = await getUserChatQuota(user.userId, "admin");
-    const aiStatus = getCurrentAiStatusSnapshot();
+    const rawAiStatus = getCurrentAiStatusSnapshot();
+    const aiStatus = {
+      active: rawAiStatus.active,
+      llm_status: rawAiStatus.active ? ("ok" as const) : ("error" as const),
+      model_name: "AI",
+      checked_at: rawAiStatus.checked_at,
+      message: rawAiStatus.active ? "Layanan AI aktif." : "Layanan AI sedang gangguan.",
+    };
 
     const payload = { ...response, interactionId: saved.id, session_id: sessionId, modelAvailable: model.available, source, quota, aiStatus };
     if (headers.accept?.includes("text/event-stream")) {
