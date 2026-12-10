@@ -56,7 +56,7 @@ type Message = {
 }
 
 function isAssistantErrorReply(text: string): boolean {
-  return /maaf,\s*(?:layanan\s+ai\s+sedang\s+mengalami\s+gangguan|saya\s+belum\s+dapat\s+menjawab|terjadi\s+gangguan)/i.test(
+  return /maaf,?\s*(?:layanan\s+ai(?:\s+kami)?\s+sedang\s+mengalami\s+gangguan|saya\s+belum\s+dapat\s+menjawab|terjadi\s+gangguan|sistem\s+sedang\s+sibuk|gagal\s+memproses)/i.test(
     text,
   )
 }
@@ -1085,20 +1085,22 @@ export function AdminChatRoom({
                         ) : (
                           <>
                             <AssistantMessageText text={item.text} onQuickNav={onQuickNav} />
-                            {isAssistantErr && prevMsg?.author === 'admin' && canRetryOrEdit ? (
+                            {isAssistantErr && prevMsg?.author === 'admin' && !closed ? (
                               <div className="mt-2.5 flex flex-wrap items-center gap-2 border-t border-[var(--border)] pt-2.5">
                                 <button
                                   type="button"
+                                  disabled={!canRetryOrEdit}
                                   onClick={() => void send(prevMsg.text)}
-                                  className="inline-flex min-h-8 items-center gap-1.5 rounded-full bg-[var(--ink)] px-3 text-xs font-semibold text-white hover:bg-[var(--ink)]/90 cursor-pointer"
+                                  className="inline-flex min-h-8 items-center gap-1.5 rounded-full bg-[var(--ink)] px-3 text-xs font-semibold text-white hover:bg-[var(--ink)]/90 disabled:cursor-not-allowed disabled:opacity-45 cursor-pointer"
                                 >
                                   <RotateCcw className="size-3.5" aria-hidden="true" />
                                   <span>Kirim ulang</span>
                                 </button>
                                 <button
                                   type="button"
+                                  disabled={!canRetryOrEdit}
                                   onClick={() => startEditMessage(prevMsg)}
-                                  className="inline-flex min-h-8 items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--surface-muted)] cursor-pointer"
+                                  className="inline-flex min-h-8 items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--surface-muted)] disabled:cursor-not-allowed disabled:opacity-45 cursor-pointer"
                                 >
                                   <Pencil className="size-3.5" aria-hidden="true" />
                                   <span>Edit prompt</span>
@@ -1125,7 +1127,7 @@ export function AdminChatRoom({
                       </div>
                     )}
 
-                    {isUser && !isEditing && canRetryOrEdit ? (
+                    {isUser && !isEditing && !closed ? (
                       <div className="mt-1.5 flex flex-wrap items-center justify-end gap-1.5">
                         {item.failed && item.errorText ? (
                           <span className="mr-1 text-[11px] font-medium text-[var(--danger)]">
@@ -1134,19 +1136,21 @@ export function AdminChatRoom({
                         ) : null}
                         <button
                           type="button"
+                          disabled={!canRetryOrEdit}
                           onClick={() => startEditMessage(item)}
                           aria-label="Edit prompt"
                           title="Edit prompt"
-                          className="grid size-8 place-items-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--ink-muted)] transition-colors hover:border-[var(--ink)]/30 hover:text-[var(--ink)] cursor-pointer"
+                          className="grid size-8 place-items-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--ink-muted)] transition-colors hover:border-[var(--ink)]/30 hover:text-[var(--ink)] disabled:cursor-not-allowed disabled:opacity-45 cursor-pointer"
                         >
                           <Pencil className="size-3.5" aria-hidden="true" />
                         </button>
                         <button
                           type="button"
+                          disabled={!canRetryOrEdit}
                           onClick={() => void send(item.text, item.failed ? item.id : undefined)}
                           aria-label="Kirim ulang prompt"
                           title="Kirim ulang"
-                          className={`grid size-8 place-items-center rounded-full transition-colors cursor-pointer ${
+                          className={`grid size-8 place-items-center rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-45 cursor-pointer ${
                             hasFailedReply
                               ? 'bg-[var(--brand)] text-white hover:opacity-90'
                               : 'border border-[var(--border)] bg-[var(--surface)] text-[var(--ink-muted)] hover:border-[var(--ink)]/30 hover:text-[var(--ink)]'

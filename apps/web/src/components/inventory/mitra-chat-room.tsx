@@ -68,7 +68,7 @@ type Message = {
 }
 
 function isAssistantErrorReply(text: string): boolean {
-  return /maaf,\s*(?:layanan\s+ai\s+sedang\s+mengalami\s+gangguan|saya\s+belum\s+dapat\s+menjawab|terjadi\s+gangguan)/i.test(
+  return /maaf,?\s*(?:layanan\s+ai(?:\s+kami)?\s+sedang\s+mengalami\s+gangguan|saya\s+belum\s+dapat\s+menjawab|terjadi\s+gangguan|sistem\s+sedang\s+sibuk|gagal\s+memproses)/i.test(
     text,
   )
 }
@@ -1242,12 +1242,13 @@ export function MitraChatRoom({
                               </span>
                             </AdminButton>
                           ) : null}
-                          {isAssistantErr && prevMsg?.author === 'mitra' && canRetryOrEdit ? (
+                          {isAssistantErr && prevMsg?.author === 'mitra' && !closed ? (
                             <div className="mt-2.5 flex flex-wrap items-center gap-2 border-t border-[var(--border)] pt-2.5">
                               <AdminButton
                                 type="button"
                                 variant="primary"
                                 size="sm"
+                                disabled={!canRetryOrEdit}
                                 onClick={() => void send(prevMsg.text)}
                               >
                                 <RotateCcw className="size-3.5" aria-hidden="true" />
@@ -1257,6 +1258,7 @@ export function MitraChatRoom({
                                 type="button"
                                 variant="outline"
                                 size="sm"
+                                disabled={!canRetryOrEdit}
                                 onClick={() => startEditMessage(prevMsg)}
                               >
                                 <Pencil className="size-3.5" aria-hidden="true" />
@@ -1282,7 +1284,7 @@ export function MitraChatRoom({
                     </div>
                   )}
 
-                  {isUser && !isEditing && canRetryOrEdit ? (
+                  {isUser && !isEditing && !closed ? (
                     <div className="mt-1.5 flex flex-wrap items-center justify-end gap-1.5">
                       {item.failed && item.errorText ? (
                         <span className="mr-1 text-[12px] font-medium text-[var(--danger)]">
@@ -1291,19 +1293,21 @@ export function MitraChatRoom({
                       ) : null}
                       <button
                         type="button"
+                        disabled={!canRetryOrEdit}
                         onClick={() => startEditMessage(item)}
                         aria-label="Edit prompt"
                         title="Edit prompt"
-                        className="grid size-8 cursor-pointer place-items-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--ink-muted)] transition-colors hover:border-[var(--ink-muted)] hover:text-[var(--ink)]"
+                        className="grid size-8 cursor-pointer place-items-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--ink-muted)] transition-colors hover:border-[var(--ink-muted)] hover:text-[var(--ink)] disabled:cursor-not-allowed disabled:opacity-45"
                       >
                         <Pencil className="size-3.5" aria-hidden="true" />
                       </button>
                       <button
                         type="button"
+                        disabled={!canRetryOrEdit}
                         onClick={() => void send(item.text, item.failed ? item.id : undefined)}
                         aria-label="Kirim ulang prompt"
                         title="Kirim ulang"
-                        className={`grid size-8 cursor-pointer place-items-center rounded-full transition-colors ${
+                        className={`grid size-8 cursor-pointer place-items-center rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
                           hasFailedReply
                             ? 'bg-[var(--brand)] text-white hover:opacity-90'
                             : 'border border-[var(--border)] bg-[var(--surface)] text-[var(--ink-muted)] hover:border-[var(--ink-muted)] hover:text-[var(--ink)]'
