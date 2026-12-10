@@ -289,7 +289,7 @@
   color: var(--ink);
 }
 
-/* Genie Effect animation for Admin & Mitra detail modals (origin-aware, GPU-composited) */
+/* Silky 2-phase macOS-style Genie Effect for detail modals (origin-aware, GPU-composited) */
 @keyframes genie-overlay-in {
   from {
     opacity: 0;
@@ -311,67 +311,94 @@
 @keyframes genie-modal-in {
   0% {
     opacity: 0;
-    transform: translate3d(var(--genie-tx, 0px), var(--genie-ty, 140px), 0)
-      scale(0.18, 0.08)
-      skewX(var(--genie-skew, 0deg));
-    border-radius: 36px;
+    transform: perspective(1000px)
+      translate3d(var(--genie-tx, 0px), var(--genie-ty, 180px), 0)
+      scaleX(0.14)
+      scaleY(0.06)
+      skewX(var(--genie-skew, 0deg))
+      rotateX(var(--genie-tilt, 16deg));
   }
-  52% {
-    opacity: 1;
-    transform: translate3d(
-        calc(var(--genie-tx, 0px) * 0.1),
-        calc(var(--genie-ty, 140px) * 0.1),
+  38% {
+    opacity: 0.96;
+    transform: perspective(1000px)
+      translate3d(
+        calc(var(--genie-tx, 0px) * 0.32),
+        calc(var(--genie-ty, 180px) * 0.24),
         0
       )
-      scale(0.95, 1.02)
-      skewX(calc(var(--genie-skew, 0deg) * 0.2));
+      scaleX(0.56)
+      scaleY(0.88)
+      skewX(calc(var(--genie-skew, 0deg) * 0.45))
+      rotateX(calc(var(--genie-tilt, 16deg) * 0.35));
+  }
+  72% {
+    opacity: 1;
+    transform: perspective(1000px)
+      translate3d(
+        calc(var(--genie-tx, 0px) * 0.03),
+        calc(var(--genie-ty, 180px) * 0.02),
+        0
+      )
+      scaleX(1.015)
+      scaleY(1.01)
+      skewX(0deg)
+      rotateX(0deg);
   }
   100% {
     opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1, 1) skewX(0deg);
+    transform: perspective(1000px) translate3d(0, 0, 0) scaleX(1) scaleY(1)
+      skewX(0deg) rotateX(0deg);
   }
 }
 
 @keyframes genie-modal-out {
   0% {
     opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1, 1) skewX(0deg);
+    transform: perspective(1000px) translate3d(0, 0, 0) scaleX(1) scaleY(1)
+      skewX(0deg) rotateX(0deg);
   }
   42% {
-    opacity: 0.92;
-    transform: translate3d(
-        calc(var(--genie-tx, 0px) * 0.22),
-        calc(var(--genie-ty, 140px) * 0.22),
+    opacity: 0.9;
+    transform: perspective(1000px)
+      translate3d(
+        calc(var(--genie-tx, 0px) * 0.34),
+        calc(var(--genie-ty, 180px) * 0.26),
         0
       )
-      scale(0.76, 1.04)
-      skewX(calc(var(--genie-skew, 0deg) * 0.45));
+      scaleX(0.52)
+      scaleY(0.92)
+      skewX(calc(var(--genie-skew, 0deg) * 0.55))
+      rotateX(calc(var(--genie-tilt, 16deg) * 0.45));
   }
   100% {
     opacity: 0;
-    transform: translate3d(var(--genie-tx, 0px), var(--genie-ty, 140px), 0)
-      scale(0.14, 0.06)
-      skewX(var(--genie-skew, 0deg));
-    border-radius: 36px;
+    transform: perspective(1000px)
+      translate3d(var(--genie-tx, 0px), var(--genie-ty, 180px), 0)
+      scaleX(0.12)
+      scaleY(0.05)
+      skewX(var(--genie-skew, 0deg))
+      rotateX(var(--genie-tilt, 16deg));
   }
 }
 
 .genie-overlay[data-state='open'] {
-  animation: genie-overlay-in 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: genie-overlay-in 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .genie-overlay[data-state='closed'] {
-  animation: genie-overlay-out 200ms cubic-bezier(0.4, 0, 1, 1) both;
+  animation: genie-overlay-out 220ms cubic-bezier(0.4, 0, 1, 1) both;
 }
 
 .genie-modal[data-state='open'] {
   will-change: transform, opacity;
-  animation: genie-modal-in 340ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  backface-visibility: hidden;
+  animation: genie-modal-in 420ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .genie-modal[data-state='closed'] {
   will-change: transform, opacity;
-  animation: genie-modal-out 220ms cubic-bezier(0.55, 0.06, 0.68, 0.19) both;
+  backface-visibility: hidden;
+  animation: genie-modal-out 260ms cubic-bezier(0.5, 0, 0.75, 0.2) both;
 }
 
 @media (prefers-reduced-motion: reduce) {

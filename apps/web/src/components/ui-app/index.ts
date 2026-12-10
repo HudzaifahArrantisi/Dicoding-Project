@@ -30,6 +30,7 @@ export {
   AdminEmptyState,
   AdminErrorState,
   AdminSkeleton,
+  useGenieModalStyle,
   type DataTableColumn,
 } from './data-display'
 

@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useMemo, type CSSProperties, type ReactNode } from 'react'
 import { Dialog } from 'radix-ui'
 import { AlertTriangle, Inbox, RotateCw, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -23,6 +23,11 @@ function ensureTriggerPointListener() {
   )
 }
 
+// Pasang listener segera saat module dimuat di browser agar klik pertama sudah tertangkap
+if (typeof window !== 'undefined') {
+  ensureTriggerPointListener()
+}
+
 function computeGenieVars(): CSSProperties {
   if (typeof window === 'undefined') return {}
   const vw = Math.max(1, window.innerWidth)
@@ -33,11 +38,12 @@ function computeGenieVars(): CSSProperties {
   const restX = vw / 2
   const restY = isMobile ? vh * 0.56 : vh / 2
 
-  const dx = Math.max(-vw * 0.48, Math.min(vw * 0.48, point.x - restX))
-  const dy = Math.max(-vh * 0.48, Math.min(vh * 0.5, point.y - restY))
-  const skew = Math.max(-9, Math.min(9, -(dx / vw) * 18))
+  const dx = Math.max(-vw * 0.46, Math.min(vw * 0.46, point.x - restX))
+  const dy = Math.max(-vh * 0.46, Math.min(vh * 0.48, point.y - restY))
+  const skew = Math.max(-10, Math.min(10, -(dx / vw) * 20))
+  const tilt = dy >= 0 ? 15 : -12
 
-  const originX = Math.max(8, Math.min(92, Math.round((point.x / vw) * 100)))
+  const originX = Math.max(10, Math.min(90, Math.round((point.x / vw) * 100)))
   const originY = Math.max(8, Math.min(96, Math.round((point.y / vh) * 100)))
 
   return {
@@ -45,7 +51,24 @@ function computeGenieVars(): CSSProperties {
     '--genie-tx': `${Math.round(dx)}px`,
     '--genie-ty': `${Math.round(dy)}px`,
     '--genie-skew': `${skew.toFixed(1)}deg`,
+    '--genie-tilt': `${tilt}deg`,
   } as CSSProperties
+}
+
+let lastOpenedGenieStyle: CSSProperties = {}
+
+export function useGenieModalStyle(open: boolean): CSSProperties {
+  useEffect(() => {
+    ensureTriggerPointListener()
+  }, [])
+
+  return useMemo(() => {
+    if (open) {
+      lastOpenedGenieStyle = computeGenieVars()
+      return lastOpenedGenieStyle
+    }
+    return lastOpenedGenieStyle
+  }, [open])
 }
 
 export interface DataTableColumn<T> {
@@ -206,22 +229,12 @@ export function AdminModal({
   closeLabel?: string
   children: ReactNode
 }) {
-  const [genieStyle, setGenieStyle] = useState<CSSProperties>(() => computeGenieVars())
-
-  useEffect(() => {
-    ensureTriggerPointListener()
-  }, [])
-
-  useEffect(() => {
-    if (open) {
-      setGenieStyle(computeGenieVars())
-    }
-  }, [open])
+  const genieStyle = useGenieModalStyle(open)
 
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
-        <Dialog.Overlay className="genie-overlay fixed inset-0 z-50 bg-[var(--ink)]/38 backdrop-blur-[3px]" />
+        <Dialog.Overlay className="genie-overlay fixed inset-0 z-50 bg-[var(--ink)]/34" />
         <Dialog.Content
           style={genieStyle}
           className={cn(
