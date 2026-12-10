@@ -6202,48 +6202,70 @@ function StockPanel({
               description="Pantau nilai kerugian, unit ditarik, dan status penjemputan per mitra dan periode."
               actions={
                 <AdminButton
-                  variant="danger-soft"
+                  variant="outline"
                   size="md"
                   onClick={() => openRecallModal()}
                   disabled={recallablePartners.length === 0}
+                  className="hover:border-[var(--danger)]/40 hover:bg-[var(--danger-soft)]/50"
                 >
-                  <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
+                  <AlertTriangle className="size-4 shrink-0 text-[var(--danger)]" aria-hidden="true" />
                   <span>Tarik stok mitra</span>
                 </AdminButton>
               }
             />
 
-            {/* 4 StatCard */}
+            {/* 4 Ringkasan KPI: Tenang, seragam putih, 2x2 kompak di mobile & 4 kolom di desktop */}
             <section
               aria-label="Ringkasan kerugian penarikan"
-              className="grid grid-cols-[repeat(auto-fit,minmax(240px,1fr))] gap-3 sm:gap-4"
+              className="grid grid-cols-2 gap-2.5 sm:gap-4 lg:grid-cols-4"
             >
-              <StatCard
-                label="Total kerugian"
-                value={formatRupiah(totalAllLossRp)}
-                helper={`${allRecalls.length} penarikan tercatat`}
-                icon={<AlertTriangle className="size-4" />}
-                tone="danger"
-              />
-              <StatCard
-                label="Total unit ditarik"
-                value={`${totalAllQty.toLocaleString('id-ID')} pcs`}
-                helper={`${recallRegions.length} daerah terdampak`}
-                icon={<Package className="size-4" />}
-              />
-              <StatCard
-                label="Menunggu penjemputan"
-                value={formatRupiah(pendingLossRp)}
-                helper={`${pendingRecalls.length} penarikan aktif`}
-                icon={<Clock className="size-4" />}
-              />
-              <StatCard
-                label="Sudah dijemput"
-                value={formatRupiah(completedLossRp)}
-                helper={`${completedRecalls.length} penarikan selesai`}
-                icon={<CheckCircle2 className="size-4" />}
-                tone="success"
-              />
+              {[
+                {
+                  label: 'Total kerugian',
+                  value: formatRupiah(totalAllLossRp),
+                  helper: `${allRecalls.length} penarikan tercatat`,
+                  dotClass: 'bg-[var(--danger)]',
+                },
+                {
+                  label: 'Total unit ditarik',
+                  value: `${totalAllQty.toLocaleString('id-ID')} pcs`,
+                  helper: `${recallRegions.length} daerah terdampak`,
+                  dotClass: 'bg-[var(--ink-muted)]/60',
+                },
+                {
+                  label: 'Menunggu jemput',
+                  value: formatRupiah(pendingLossRp),
+                  helper: `${pendingRecalls.length} penarikan aktif`,
+                  dotClass: 'bg-[var(--warning)]',
+                },
+                {
+                  label: 'Sudah dijemput',
+                  value: formatRupiah(completedLossRp),
+                  helper: `${completedRecalls.length} penarikan selesai`,
+                  dotClass: 'bg-[var(--success)]',
+                },
+              ].map((item) => (
+                <article
+                  key={item.label}
+                  className="flex min-w-0 flex-col justify-between rounded-[14px] border border-[var(--border)] bg-[var(--surface)] p-3.5 shadow-[var(--shadow-card)] sm:p-4"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="truncate text-[12px] leading-[16px] font-medium text-[var(--ink-muted)] sm:text-[13px] sm:leading-[18px]">
+                      {item.label}
+                    </span>
+                    <span
+                      aria-hidden="true"
+                      className={`size-2 shrink-0 rounded-full ${item.dotClass}`}
+                    />
+                  </div>
+                  <p className="mt-2.5 truncate text-[18px] leading-[24px] font-semibold tracking-[-0.02em] tabular-nums text-[var(--ink)] sm:text-[22px] sm:leading-[28px]">
+                    {item.value}
+                  </p>
+                  <p className="mt-1 truncate text-[12px] leading-[16px] text-[var(--ink-muted)]">
+                    {item.helper}
+                  </p>
+                </article>
+              ))}
             </section>
 
             {/* Ringkasan per periode sebagai DataTable */}
@@ -6280,7 +6302,7 @@ function StockPanel({
                       header: 'Total unit',
                       align: 'right',
                       render: (period) => (
-                        <span className="font-semibold text-[var(--ink)]">
+                        <span className="font-medium tabular-nums text-[var(--ink)]">
                           {period.totalQty.toLocaleString('id-ID')} pcs
                         </span>
                       ),
@@ -6290,7 +6312,7 @@ function StockPanel({
                       header: 'Menunggu',
                       align: 'right',
                       render: (period) => (
-                        <span className="text-[var(--ink-muted)]">
+                        <span className="tabular-nums text-[var(--ink-muted)]">
                           {formatRupiah(period.pendingLossRp)}
                         </span>
                       ),
@@ -6300,7 +6322,7 @@ function StockPanel({
                       header: 'Sudah dijemput',
                       align: 'right',
                       render: (period) => (
-                        <span className="font-semibold text-[var(--success)]">
+                        <span className="font-medium tabular-nums text-[var(--ink)]">
                           {formatRupiah(period.completedLossRp)}
                         </span>
                       ),
@@ -6310,7 +6332,7 @@ function StockPanel({
                       header: 'Total kerugian',
                       align: 'right',
                       render: (period) => (
-                        <span className="font-semibold text-[var(--danger)]">
+                        <span className="font-semibold tabular-nums text-[var(--ink)]">
                           {formatRupiah(period.totalLossRp)}
                         </span>
                       ),
@@ -6342,7 +6364,7 @@ function StockPanel({
                 }
               />
 
-              <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+              <div className="mb-4 flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
                 <FilterChipGroup
                   ariaLabel="Filter status penarikan"
                   value={recallStatusFilter}
@@ -6354,7 +6376,7 @@ function StockPanel({
                   ]}
                 />
 
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
                   <select
                     aria-label="Filter daerah penarikan"
                     value={recallRegionFilter}
@@ -6400,7 +6422,10 @@ function StockPanel({
                   description="Ubah filter status, daerah, atau tanggal untuk melihat riwayat lainnya."
                 />
               ) : (
-                <div className="space-y-3">
+                <div
+                  key={`${recallStatusFilter}-${recallRegionFilter}-${recallScheduleFilter}`}
+                  className="mitra-tab-fade space-y-2.5"
+                >
                   {filteredRecalls.map((recall) => {
                     const rowLoss = calculateRecallLoss(recall.items)
                     const isPending = recall.status === 'pending'
@@ -6410,6 +6435,7 @@ function StockPanel({
                       <ListRow
                         key={recall.id}
                         title={recall.partner_name}
+                        className="transition-all duration-200 ease-out hover:-translate-y-0.5 hover:shadow-[0_10px_24px_-12px_rgba(28,26,36,0.12)] active:scale-[0.985]"
                         badge={
                           <span
                             role="img"
@@ -7447,7 +7473,6 @@ function OrderPanel({
       <PageHeader
         title="Persetujuan pesanan"
         titleId="orders-title"
-        description="Tinjau permintaan restock mitra, setujui alokasi gudang, dan pantau pengiriman."
         count={allOrders.length ? `${allOrders.length} pesanan` : undefined}
       />
 
