@@ -33,7 +33,6 @@ import { toast } from 'sonner'
 import {
   MitraDesktopPillNav,
   MitraMobileBottomNav,
-  MitraMobileTopbar,
 } from '@/components/mitra/navigation'
 import {
   AdminButton,
@@ -578,20 +577,10 @@ function MitraPortal() {
           : 'app-scroll-main min-h-[100dvh]'
       }`}
     >
-      {activeTab !== 'chat' ? (
-        <MitraMobileTopbar
-          partnerName={user.partner_name ?? 'Portal Mitra'}
-          photoUrl={user.partner_photo ? resolveImageUrl(user.partner_photo) : null}
-          activeTab={activeTab}
-          onSelectProfile={() => openTab('profile')}
-          onLogout={handleLogout}
-        />
-      ) : null}
-
       <main
         className={
           activeTab === 'chat'
-            ? 'flex min-h-0 w-full flex-1 flex-col overflow-hidden pb-[calc(64px+env(safe-area-inset-bottom))] lg:pr-[120px] lg:pb-0'
+            ? 'flex min-h-0 w-full flex-1 flex-col overflow-hidden pb-[calc(82px+env(safe-area-inset-bottom))] lg:pr-[120px] lg:pb-0'
             : 'min-w-0 lg:pr-[120px]'
         }
       >
@@ -917,6 +906,7 @@ function MitraPortal() {
       <MitraMobileBottomNav
         activeTab={activeTab}
         onSelectTab={openTab}
+        onLogout={handleLogout}
         trackingNotificationCount={trackingNotificationCount}
       />
 

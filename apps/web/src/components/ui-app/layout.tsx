@@ -18,7 +18,7 @@ export function PageShell({
     <div
       className={cn(
         variant === 'mitra'
-          ? 'mx-auto flex w-full max-w-full flex-col gap-6 px-4 pt-4 pb-[calc(64px+env(safe-area-inset-bottom)+24px)] sm:px-6 sm:pt-6 md:max-w-[720px] lg:max-w-[var(--content-max-mitra)] lg:gap-8 lg:px-8 lg:pt-8 lg:pb-16'
+          ? 'mx-auto flex w-full max-w-full flex-col gap-6 px-4 pt-5 pb-[calc(112px+env(safe-area-inset-bottom))] sm:px-6 sm:pt-6 md:max-w-[720px] lg:max-w-[var(--content-max-mitra)] lg:gap-8 lg:px-8 lg:pt-8 lg:pb-16'
           : 'mx-auto flex w-full max-w-[var(--content-max)] flex-col gap-6 px-4 pt-4 pb-28 sm:px-6 sm:pt-6 sm:pb-14 lg:gap-8 lg:px-8 lg:pt-8 lg:pb-16 xl:px-10',
         className,
       )}

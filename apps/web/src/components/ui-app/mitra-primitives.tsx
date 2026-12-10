@@ -20,7 +20,7 @@ export function StickyActionBar({
   return (
     <div
       className={cn(
-        'fixed inset-x-0 bottom-[calc(64px+env(safe-area-inset-bottom))] z-20 border-t border-[var(--border)] bg-[var(--surface)] px-4 py-3 shadow-[var(--shadow-card)] lg:sticky lg:inset-x-auto lg:bottom-4 lg:rounded-[var(--r-card)] lg:border lg:px-5 lg:py-3.5',
+        'fixed inset-x-3 bottom-[calc(84px+env(safe-area-inset-bottom))] z-20 rounded-[var(--r-card)] border border-[var(--border)] bg-[var(--surface)]/95 px-4 py-3 shadow-[0_8px_24px_rgba(28,26,36,0.08)] backdrop-blur-md lg:sticky lg:inset-x-auto lg:bottom-4 lg:bg-[var(--surface)] lg:px-5 lg:py-3.5 lg:shadow-[var(--shadow-card)] lg:backdrop-blur-none',
         className,
       )}
     >

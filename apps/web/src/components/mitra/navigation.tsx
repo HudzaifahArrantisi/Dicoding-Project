@@ -31,10 +31,11 @@ const DESKTOP_ITEMS: MitraNavItem[] = [
 ]
 
 const MOBILE_ITEMS: MitraNavItem[] = [
-  { id: 'stocks', label: 'Stok saya', shortLabel: 'Stok saya', Icon: Store },
+  { id: 'stocks', label: 'Stok saya', shortLabel: 'Stok', Icon: Store },
   { id: 'order', label: 'Pesan', shortLabel: 'Pesan', Icon: PackagePlus },
   { id: 'history', label: 'Lacak', shortLabel: 'Lacak', Icon: Truck },
-  { id: 'logs', label: 'Log stok', shortLabel: 'Log stok', Icon: History },
+  { id: 'logs', label: 'Log stok', shortLabel: 'Log', Icon: History },
+  { id: 'profile', label: 'Profil', shortLabel: 'Profil', Icon: User },
   { id: 'chat', label: 'Chat AI', shortLabel: 'Chat AI', Icon: MessageSquare },
 ]
 
@@ -162,65 +163,97 @@ export function MitraMobileTopbar({
 }
 
 /**
- * Mobile/Tablet (<1024px) Fixed Bottom Nav:
- * Tinggi 64px + safe-area, bg surface, border-top 1px, 5 item utama (Stok saya, Pesan, Lacak, Log stok, Chat AI).
- * Label 12px, aktif = ikon + teks brand + indikator garis 2px di atas.
+ * Mobile/Tablet (<1024px) Floating Pill Nav:
+ * Seragam dengan Admin mobile: kapsul mengambang scrollable horizontal dengan auto-scroll
+ * ke item aktif, memuat seluruh 6 menu Mitra + tombol Keluar.
  */
 export function MitraMobileBottomNav({
   activeTab,
   onSelectTab,
+  onLogout,
   trackingNotificationCount = 0,
 }: {
   activeTab: MitraPortalTab
   onSelectTab: (tab: MitraPortalTab) => void
+  onLogout: () => void
   trackingNotificationCount?: number
 }) {
+  const activeButtonRef = useRef<HTMLButtonElement | null>(null)
+
+  useEffect(() => {
+    activeButtonRef.current?.scrollIntoView({
+      behavior: 'smooth',
+      inline: 'center',
+      block: 'nearest',
+    })
+  }, [activeTab])
+
   return (
-    <nav
-      aria-label="Navigasi utama mitra"
-      className="fixed inset-x-0 bottom-0 z-30 grid h-[calc(64px+env(safe-area-inset-bottom))] grid-cols-5 border-t border-[var(--border)] bg-[var(--surface)] pb-[env(safe-area-inset-bottom)] lg:hidden"
-    >
-      {MOBILE_ITEMS.map(({ id, shortLabel, label, Icon }) => {
-        const isActive = activeTab === id
-        return (
+    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:hidden">
+      <nav
+        aria-label="Navigasi utama mitra"
+        className="pointer-events-auto mx-auto flex max-w-full items-center rounded-full border border-[var(--border)] bg-[var(--surface)]/92 p-1.5 shadow-[0_12px_32px_rgba(28,26,36,0.12)] backdrop-blur-2xl backdrop-saturate-150"
+      >
+        <div className="admin-no-scrollbar flex w-full items-center justify-between gap-1 overflow-x-auto scroll-smooth snap-x">
+          {MOBILE_ITEMS.map(({ id, shortLabel, label, Icon }) => {
+            const isActive = activeTab === id
+            return (
+              <button
+                key={id}
+                ref={isActive ? activeButtonRef : null}
+                type="button"
+                data-tour={id === 'logs' ? 'logs-tab' : undefined}
+                onClick={() => onSelectTab(id)}
+                aria-current={isActive ? 'page' : undefined}
+                aria-label={label}
+                title={label}
+                className={cn(
+                  'relative flex h-[54px] shrink-0 snap-center flex-col items-center justify-center gap-1 rounded-full transition-all duration-150 ease-out cursor-pointer',
+                  isActive
+                    ? 'min-w-[64px] bg-[var(--brand)] px-2.5 text-white shadow-xs'
+                    : 'min-w-[48px] px-2 text-[var(--ink-muted)] hover:bg-[var(--surface-muted)] hover:text-[var(--ink)]',
+                )}
+              >
+                <Icon
+                  className={cn('shrink-0', isActive ? 'size-[18px]' : 'size-5')}
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                />
+                {isActive ? (
+                  <span className="max-w-[56px] truncate text-[12px] leading-none font-semibold tracking-tight">
+                    {shortLabel}
+                  </span>
+                ) : null}
+                {id === 'history' && trackingNotificationCount > 0 ? (
+                  <span
+                    className={cn(
+                      'absolute right-1 top-1 grid min-w-4 place-items-center rounded-full px-1 text-[10px] leading-4 font-bold tabular-nums',
+                      isActive
+                        ? 'bg-white text-[var(--brand)]'
+                        : 'bg-[var(--brand)] text-white ring-2 ring-[var(--surface)]',
+                    )}
+                    aria-label={`${trackingNotificationCount} pesanan perlu ditindaklanjuti`}
+                  >
+                    {trackingNotificationCount > 99 ? '99+' : trackingNotificationCount}
+                  </span>
+                ) : null}
+              </button>
+            )
+          })}
+
+          {/* Keluar */}
           <button
-            key={id}
             type="button"
-            data-tour={id === 'logs' ? 'logs-tab' : undefined}
-            onClick={() => onSelectTab(id)}
-            aria-current={isActive ? 'page' : undefined}
-            aria-label={label}
-            className={cn(
-              'relative flex h-16 min-w-0 cursor-pointer flex-col items-center justify-center gap-1 px-1 transition-colors duration-150 ease-out',
-              isActive
-                ? 'font-semibold text-[var(--brand)]'
-                : 'font-medium text-[var(--ink-muted)] hover:text-[var(--ink)]',
-            )}
+            onClick={onLogout}
+            aria-label="Keluar dari akun"
+            title="Keluar"
+            className="relative flex h-[54px] min-w-[48px] shrink-0 snap-center flex-col items-center justify-center rounded-full px-2 text-[var(--ink-muted)] transition-colors duration-150 ease-out hover:bg-[var(--danger-soft)] hover:text-[var(--danger)] cursor-pointer"
           >
-            {isActive ? (
-              <span
-                aria-hidden="true"
-                className="absolute inset-x-3 top-0 h-0.5 rounded-b-full bg-[var(--brand)]"
-              />
-            ) : null}
-            <span className="relative">
-              <Icon className="size-5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-              {id === 'history' && trackingNotificationCount > 0 ? (
-                <span
-                  className="absolute -right-2.5 -top-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-[var(--r-pill)] bg-[var(--brand)] px-1 text-[12px] leading-none font-semibold tabular-nums text-white"
-                  aria-label={`${trackingNotificationCount} pesanan perlu ditindaklanjuti`}
-                >
-                  {trackingNotificationCount > 99 ? '99+' : trackingNotificationCount}
-                </span>
-              ) : null}
-            </span>
-            <span className="max-w-full truncate text-[12px] leading-[16px]">
-              {shortLabel}
-            </span>
+            <LogOut className="size-5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
           </button>
-        )
-      })}
-    </nav>
+        </div>
+      </nav>
+    </div>
   )
 }
 
