@@ -3979,7 +3979,7 @@ function AdminDashboard() {
           }
         >
           {tab === 'chat' ? (
-            <div className="flex min-h-0 flex-1 flex-col">
+            <div key="admin-tab-chat" className="page-tab-enter flex min-h-0 flex-1 flex-col">
               <AdminChatRoom
                 sessionId={chat ?? null}
                 onSelectSession={(id) => {
@@ -4012,7 +4012,7 @@ function AdminDashboard() {
               />
             </div>
           ) : (
-            <PageShell>
+            <PageShell key={tab} className="page-tab-enter">
           {tab === 'stocks' ? (
             <PageHeader
               title="Stok cabang"

@@ -585,7 +585,8 @@ function MitraPortal() {
         }
       >
         {activeTab === 'chat' ? (
-          <MitraChatRoom
+          <div key="mitra-tab-chat" className="page-tab-enter flex min-h-0 flex-1 flex-col">
+            <MitraChatRoom
             sessionId={chat ?? null}
             partnerName={user.partner_name}
             onSelectSession={(id) => {
@@ -636,8 +637,9 @@ function MitraPortal() {
               }
             }}
           />
+          </div>
         ) : (
-          <PageShell variant="mitra">
+          <PageShell key={activeTab} variant="mitra" className="page-tab-enter">
         <div>
         {pendingRecalls.length > 0 ? (
           <section
