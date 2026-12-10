@@ -1048,49 +1048,60 @@ function StocksPanel({
 
   return (
     <section aria-labelledby="stock-heading" className="space-y-6 pb-20 lg:space-y-8 lg:pb-0">
-      {/* Hero Section: Backdrop merah Daisuki tanpa border, menyatu halus ke latar krem di bagian bawah */}
-      <div className="relative -mx-4 -mt-5 overflow-hidden rounded-b-[28px] px-4 pt-6 pb-6 sm:mx-0 sm:mt-0 sm:rounded-[24px] sm:px-6 sm:pt-6 sm:pb-6 lg:px-7 lg:pt-7 lg:pb-6">
-        {/* Lapisan latar gradasi merah yang memudar halus ke --bg di ujung bawah */}
+      {/* Hero Header: Gradasi merah Daisuki bersih — angka estimasi langsung di atas header tanpa kotak/border */}
+      <div className="relative -mx-4 -mt-5 overflow-hidden rounded-b-[28px] bg-gradient-to-br from-[#D9302A] via-[#C32520] to-[#981A16] px-5 pt-6 pb-7 text-white sm:mx-0 sm:mt-0 sm:rounded-[24px] sm:px-7 sm:py-7">
+        {/* Aksen cahaya lembut dekoratif & pudar halus di tepi bawah */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#D9302A] via-[#C92822] via-50% to-[var(--bg)]"
+          className="pointer-events-none absolute -right-12 -top-16 size-64 rounded-full bg-white/12 blur-3xl"
         />
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -right-14 -top-14 size-64 rounded-full bg-white/14 blur-3xl"
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute left-1/3 top-0 size-48 rounded-full bg-[#FF9A8B]/18 blur-3xl"
+          className="pointer-events-none absolute -bottom-20 -left-12 size-56 rounded-full bg-[#FF9A8B]/15 blur-3xl"
         />
 
-        <div className="relative z-10 space-y-5">
-          <div className="min-w-0">
+        <div className="relative z-10 space-y-6">
+          <div className="min-w-0 space-y-1">
             <h1
               id="stock-heading"
-              className="text-[22px] leading-[30px] font-bold tracking-[-0.02em] text-white sm:text-[24px] sm:leading-[32px]"
+              className="text-[20px] leading-[26px] font-bold tracking-[-0.02em] text-white sm:text-[22px] sm:leading-[28px]"
             >
               Laporan omset, stok toko anda dan Pusat
             </h1>
+            <p className="text-[13px] leading-[18px] text-white/75">
+              Ringkasan estimasi penjualan harian &amp; mingguan cabang Anda
+            </p>
           </div>
 
-          {/* 1. Dua StatCard Estimasi Penjualan tanpa border, mengambang bersih di atas backdrop hero */}
+          {/* 1. Estimasi Penjualan Harian & Mingguan langsung di atas header (tanpa kotak/border) */}
           {financeData ? (
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4">
-              <StatCard
-                label="Estimasi penjualan hari ini (WIB)"
-                value={formatRp(Number(financeData.sales_estimate_today))}
-                helper={`${financeData.stock_outflow_units_today.toLocaleString('id-ID')} pcs keluar hari ini`}
-                icon={<Wallet className="size-4" />}
-                className="border-0 bg-white/95 shadow-[0_10px_28px_-12px_rgba(28,26,36,0.14)] backdrop-blur-xs"
-              />
-              <StatCard
-                label={`Estimasi minggu ini (minggu ${financeData.current_week})`}
-                value={formatRp(Number(financeData.sales_estimate_current_week))}
-                helper={`${financeData.stock_outflow_units_current_week.toLocaleString('id-ID')} pcs keluar · ${Number(financeData.current_week_start_date.slice(8))}–${Number(financeData.current_week_end_date.slice(8))} ${financeData.current_month_label}`}
-                icon={<TrendingUp className="size-4" />}
-                className="border-0 bg-white/95 shadow-[0_10px_28px_-12px_rgba(28,26,36,0.14)] backdrop-blur-xs"
-              />
+            <div className="grid grid-cols-1 gap-4 border-t border-white/15 pt-5 sm:grid-cols-2 sm:gap-0 sm:divide-x sm:divide-white/15">
+              <div className="min-w-0 sm:pr-6">
+                <p className="text-[13px] leading-[18px] font-medium text-white/80">
+                  Estimasi penjualan hari ini (WIB)
+                </p>
+                <p className="mt-1.5 text-[32px] leading-[38px] font-bold tracking-[-0.03em] tabular-nums text-white sm:text-[36px] sm:leading-[42px]">
+                  {formatRp(Number(financeData.sales_estimate_today))}
+                </p>
+                <p className="mt-1.5 text-[13px] leading-[18px] text-white/75 tabular-nums">
+                  {financeData.stock_outflow_units_today.toLocaleString('id-ID')} pcs keluar hari ini
+                </p>
+              </div>
+
+              <div className="min-w-0 border-t border-white/15 pt-4 sm:border-t-0 sm:pt-0 sm:pl-6">
+                <p className="text-[13px] leading-[18px] font-medium text-white/80">
+                  Estimasi minggu ini (minggu {financeData.current_week})
+                </p>
+                <p className="mt-1.5 text-[28px] leading-[34px] font-bold tracking-[-0.03em] tabular-nums text-white sm:text-[36px] sm:leading-[42px]">
+                  {formatRp(Number(financeData.sales_estimate_current_week))}
+                </p>
+                <p className="mt-1.5 text-[13px] leading-[18px] text-white/75 tabular-nums">
+                  {financeData.stock_outflow_units_current_week.toLocaleString('id-ID')} pcs keluar ·{' '}
+                  {Number(financeData.current_week_start_date.slice(8))}–
+                  {Number(financeData.current_week_end_date.slice(8))}{' '}
+                  {financeData.current_month_label}
+                </p>
+              </div>
             </div>
           ) : null}
         </div>
