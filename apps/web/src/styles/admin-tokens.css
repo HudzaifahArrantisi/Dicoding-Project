@@ -289,7 +289,7 @@
   color: var(--ink);
 }
 
-/* Silky 2-phase macOS-style Genie Effect for detail modals (origin-aware, GPU-composited) */
+/* Crisp, razor-sharp 2-phase macOS Genie Effect (clip-path funnel + 2D transform, zero blur at rest) */
 @keyframes genie-overlay-in {
   from {
     opacity: 0;
@@ -308,97 +308,136 @@
   }
 }
 
-@keyframes genie-modal-in {
+/* Emerging from below / bottom pill nav (pinches bottom into funnel) */
+@keyframes genie-from-bottom-in {
   0% {
     opacity: 0;
-    transform: perspective(1000px)
-      translate3d(var(--genie-tx, 0px), var(--genie-ty, 180px), 0)
-      scaleX(0.14)
-      scaleY(0.06)
-      skewX(var(--genie-skew, 0deg))
-      rotateX(var(--genie-tilt, 16deg));
+    transform: translate3d(var(--genie-tx, 0px), var(--genie-ty, 220px), 0)
+      scale(0.12, 0.08);
+    clip-path: polygon(18% 0%, 82% 0%, 56% 100%, 44% 100%);
   }
-  38% {
-    opacity: 0.96;
-    transform: perspective(1000px)
-      translate3d(
-        calc(var(--genie-tx, 0px) * 0.32),
-        calc(var(--genie-ty, 180px) * 0.24),
+  35% {
+    opacity: 1;
+    transform: translate3d(
+        calc(var(--genie-tx, 0px) * 0.38),
+        calc(var(--genie-ty, 220px) * 0.28),
         0
       )
-      scaleX(0.56)
-      scaleY(0.88)
-      skewX(calc(var(--genie-skew, 0deg) * 0.45))
-      rotateX(calc(var(--genie-tilt, 16deg) * 0.35));
+      scale(0.62, 0.92);
+    clip-path: polygon(4% 0%, 96% 0%, 72% 100%, 28% 100%);
   }
   72% {
     opacity: 1;
-    transform: perspective(1000px)
-      translate3d(
-        calc(var(--genie-tx, 0px) * 0.03),
-        calc(var(--genie-ty, 180px) * 0.02),
-        0
-      )
-      scaleX(1.015)
-      scaleY(1.01)
-      skewX(0deg)
-      rotateX(0deg);
+    transform: translate3d(0, -4px, 0) scale(1.01, 1.01);
+    clip-path: polygon(0% 0%, 100% 0%, 100% 100%, 0% 100%);
   }
   100% {
     opacity: 1;
-    transform: perspective(1000px) translate3d(0, 0, 0) scaleX(1) scaleY(1)
-      skewX(0deg) rotateX(0deg);
+    transform: none;
+    clip-path: none;
   }
 }
 
-@keyframes genie-modal-out {
+@keyframes genie-from-bottom-out {
   0% {
     opacity: 1;
-    transform: perspective(1000px) translate3d(0, 0, 0) scaleX(1) scaleY(1)
-      skewX(0deg) rotateX(0deg);
+    transform: none;
+    clip-path: polygon(0% 0%, 100% 0%, 100% 100%, 0% 100%);
   }
   42% {
-    opacity: 0.9;
-    transform: perspective(1000px)
-      translate3d(
-        calc(var(--genie-tx, 0px) * 0.34),
-        calc(var(--genie-ty, 180px) * 0.26),
+    opacity: 0.94;
+    transform: translate3d(
+        calc(var(--genie-tx, 0px) * 0.36),
+        calc(var(--genie-ty, 220px) * 0.3),
         0
       )
-      scaleX(0.52)
-      scaleY(0.92)
-      skewX(calc(var(--genie-skew, 0deg) * 0.55))
-      rotateX(calc(var(--genie-tilt, 16deg) * 0.45));
+      scale(0.58, 0.92);
+    clip-path: polygon(6% 0%, 94% 0%, 68% 100%, 32% 100%);
   }
   100% {
     opacity: 0;
-    transform: perspective(1000px)
-      translate3d(var(--genie-tx, 0px), var(--genie-ty, 180px), 0)
-      scaleX(0.12)
-      scaleY(0.05)
-      skewX(var(--genie-skew, 0deg))
-      rotateX(var(--genie-tilt, 16deg));
+    transform: translate3d(var(--genie-tx, 0px), var(--genie-ty, 220px), 0)
+      scale(0.1, 0.06);
+    clip-path: polygon(22% 0%, 78% 0%, 54% 100%, 46% 100%);
+  }
+}
+
+/* Emerging from above / top cards (pinches top into funnel) */
+@keyframes genie-from-top-in {
+  0% {
+    opacity: 0;
+    transform: translate3d(var(--genie-tx, 0px), var(--genie-ty, -180px), 0)
+      scale(0.12, 0.08);
+    clip-path: polygon(44% 0%, 56% 0%, 82% 100%, 18% 100%);
+  }
+  35% {
+    opacity: 1;
+    transform: translate3d(
+        calc(var(--genie-tx, 0px) * 0.38),
+        calc(var(--genie-ty, -180px) * 0.28),
+        0
+      )
+      scale(0.62, 0.92);
+    clip-path: polygon(28% 0%, 72% 0%, 96% 100%, 4% 100%);
+  }
+  72% {
+    opacity: 1;
+    transform: translate3d(0, 4px, 0) scale(1.01, 1.01);
+    clip-path: polygon(0% 0%, 100% 0%, 100% 100%, 0% 100%);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+    clip-path: none;
+  }
+}
+
+@keyframes genie-from-top-out {
+  0% {
+    opacity: 1;
+    transform: none;
+    clip-path: polygon(0% 0%, 100% 0%, 100% 100%, 0% 100%);
+  }
+  42% {
+    opacity: 0.94;
+    transform: translate3d(
+        calc(var(--genie-tx, 0px) * 0.36),
+        calc(var(--genie-ty, -180px) * 0.3),
+        0
+      )
+      scale(0.58, 0.92);
+    clip-path: polygon(32% 0%, 68% 0%, 94% 100%, 6% 100%);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--genie-tx, 0px), var(--genie-ty, -180px), 0)
+      scale(0.1, 0.06);
+    clip-path: polygon(46% 0%, 54% 0%, 78% 100%, 22% 100%);
   }
 }
 
 .genie-overlay[data-state='open'] {
-  animation: genie-overlay-in 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: genie-overlay-in 260ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 .genie-overlay[data-state='closed'] {
-  animation: genie-overlay-out 220ms cubic-bezier(0.4, 0, 1, 1) both;
+  animation: genie-overlay-out 240ms cubic-bezier(0.4, 0, 1, 1) forwards;
 }
 
-.genie-modal[data-state='open'] {
-  will-change: transform, opacity;
-  backface-visibility: hidden;
-  animation: genie-modal-in 420ms cubic-bezier(0.16, 1, 0.3, 1) both;
+.genie-modal[data-genie-dir='bottom'][data-state='open'] {
+  animation: genie-from-bottom-in 460ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.genie-modal[data-state='closed'] {
-  will-change: transform, opacity;
-  backface-visibility: hidden;
-  animation: genie-modal-out 260ms cubic-bezier(0.5, 0, 0.75, 0.2) both;
+.genie-modal[data-genie-dir='bottom'][data-state='closed'] {
+  animation: genie-from-bottom-out 300ms cubic-bezier(0.55, 0.06, 0.68, 0.19) forwards;
+}
+
+.genie-modal[data-genie-dir='top'][data-state='open'] {
+  animation: genie-from-top-in 460ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.genie-modal[data-genie-dir='top'][data-state='closed'] {
+  animation: genie-from-top-out 300ms cubic-bezier(0.55, 0.06, 0.68, 0.19) forwards;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -28,8 +28,13 @@ if (typeof window !== 'undefined') {
   ensureTriggerPointListener()
 }
 
-function computeGenieVars(): CSSProperties {
-  if (typeof window === 'undefined') return {}
+export interface GenieModalMeta {
+  style: CSSProperties
+  dir: 'top' | 'bottom'
+}
+
+function computeGenieMeta(): GenieModalMeta {
+  if (typeof window === 'undefined') return { style: {}, dir: 'bottom' }
   const vw = Math.max(1, window.innerWidth)
   const vh = Math.max(1, window.innerHeight)
   const isMobile = vw < 640
@@ -40,34 +45,34 @@ function computeGenieVars(): CSSProperties {
 
   const dx = Math.max(-vw * 0.46, Math.min(vw * 0.46, point.x - restX))
   const dy = Math.max(-vh * 0.46, Math.min(vh * 0.48, point.y - restY))
-  const skew = Math.max(-10, Math.min(10, -(dx / vw) * 20))
-  const tilt = dy >= 0 ? 15 : -12
+  const dir: 'top' | 'bottom' = dy < -40 ? 'top' : 'bottom'
 
   const originX = Math.max(10, Math.min(90, Math.round((point.x / vw) * 100)))
-  const originY = Math.max(8, Math.min(96, Math.round((point.y / vh) * 100)))
+  const originY = dir === 'top' ? 0 : 100
 
   return {
-    transformOrigin: `${originX}% ${originY}%`,
-    '--genie-tx': `${Math.round(dx)}px`,
-    '--genie-ty': `${Math.round(dy)}px`,
-    '--genie-skew': `${skew.toFixed(1)}deg`,
-    '--genie-tilt': `${tilt}deg`,
-  } as CSSProperties
+    dir,
+    style: {
+      transformOrigin: `${originX}% ${originY}%`,
+      '--genie-tx': `${Math.round(dx)}px`,
+      '--genie-ty': `${Math.round(dy)}px`,
+    } as CSSProperties,
+  }
 }
 
-let lastOpenedGenieStyle: CSSProperties = {}
+let lastOpenedGenieMeta: GenieModalMeta = { style: {}, dir: 'bottom' }
 
-export function useGenieModalStyle(open: boolean): CSSProperties {
+export function useGenieModalStyle(open: boolean): GenieModalMeta {
   useEffect(() => {
     ensureTriggerPointListener()
   }, [])
 
   return useMemo(() => {
     if (open) {
-      lastOpenedGenieStyle = computeGenieVars()
-      return lastOpenedGenieStyle
+      lastOpenedGenieMeta = computeGenieMeta()
+      return lastOpenedGenieMeta
     }
-    return lastOpenedGenieStyle
+    return lastOpenedGenieMeta
   }, [open])
 }
 
@@ -229,61 +234,64 @@ export function AdminModal({
   closeLabel?: string
   children: ReactNode
 }) {
-  const genieStyle = useGenieModalStyle(open)
+  const genie = useGenieModalStyle(open)
 
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Overlay className="genie-overlay fixed inset-0 z-50 bg-[var(--ink)]/34" />
-        <Dialog.Content
-          style={genieStyle}
-          className={cn(
-            'admin-modal mitra-modal genie-modal fixed inset-x-2.5 bottom-2.5 z-50 flex max-h-[86dvh] w-auto flex-col overflow-hidden rounded-[24px] border border-[var(--border)] bg-[var(--surface)] shadow-[0_24px_60px_rgba(28,26,36,0.22)] focus:outline-none sm:inset-auto sm:left-1/2 sm:top-1/2 sm:max-h-[88vh] sm:w-[calc(100%-2rem)] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-[20px]',
-            maxWidthClass,
-          )}
-        >
-          {/* Mobile sheet drag pill */}
-          <div className="flex justify-center pt-2.5 sm:hidden" aria-hidden="true">
-            <span className="h-1 w-9 rounded-full bg-[var(--border)]" />
-          </div>
-          {/* Sticky Header */}
-          <div className="shrink-0 border-b border-[var(--border)] bg-[var(--surface)] px-4 pt-3 pb-3.5 sm:px-6 sm:py-4">
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0 flex-1">
-                <Dialog.Title className="text-[17px] leading-[24px] font-semibold text-[var(--ink)] sm:text-[18px] sm:leading-[26px]">
-                  {title}
-                </Dialog.Title>
-                {description ? (
-                  <Dialog.Description className="mt-0.5 text-[13px] leading-[18px] font-medium text-[var(--ink-muted)]">
-                    {description}
-                  </Dialog.Description>
-                ) : null}
+        <div className="pointer-events-none fixed inset-0 z-50 flex items-end justify-center p-2.5 sm:items-center sm:p-4">
+          <Dialog.Content
+            style={genie.style}
+            data-genie-dir={genie.dir}
+            className={cn(
+              'admin-modal mitra-modal genie-modal pointer-events-auto flex max-h-[86dvh] w-full flex-col overflow-hidden rounded-[24px] border border-[var(--border)] bg-[var(--surface)] shadow-[0_24px_60px_rgba(28,26,36,0.2)] focus:outline-none sm:max-h-[88vh] sm:rounded-[20px]',
+              maxWidthClass,
+            )}
+          >
+            {/* Mobile sheet drag pill */}
+            <div className="flex justify-center pt-2.5 sm:hidden" aria-hidden="true">
+              <span className="h-1 w-9 rounded-full bg-[var(--border)]" />
+            </div>
+            {/* Sticky Header */}
+            <div className="shrink-0 border-b border-[var(--border)] bg-[var(--surface)] px-4 pt-3 pb-3.5 sm:px-6 sm:py-4">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0 flex-1">
+                  <Dialog.Title className="text-[17px] leading-[24px] font-semibold text-[var(--ink)] sm:text-[18px] sm:leading-[26px]">
+                    {title}
+                  </Dialog.Title>
+                  {description ? (
+                    <Dialog.Description className="mt-0.5 text-[13px] leading-[18px] font-medium text-[var(--ink-muted)]">
+                      {description}
+                    </Dialog.Description>
+                  ) : null}
+                </div>
+                <Dialog.Close asChild>
+                  <button
+                    type="button"
+                    aria-label={closeLabel}
+                    className="grid size-10 sm:size-9 shrink-0 place-items-center rounded-full bg-[var(--surface-muted)]/70 text-[var(--ink-muted)] transition-colors duration-150 ease-out hover:bg-[var(--surface-muted)] hover:text-[var(--ink)] cursor-pointer"
+                  >
+                    <X className="size-4" aria-hidden="true" />
+                  </button>
+                </Dialog.Close>
               </div>
-              <Dialog.Close asChild>
-                <button
-                  type="button"
-                  aria-label={closeLabel}
-                  className="grid size-10 sm:size-9 shrink-0 place-items-center rounded-full bg-[var(--surface-muted)]/70 text-[var(--ink-muted)] transition-colors duration-150 ease-out hover:bg-[var(--surface-muted)] hover:text-[var(--ink)] cursor-pointer"
-                >
-                  <X className="size-4" aria-hidden="true" />
-                </button>
-              </Dialog.Close>
+              {headerExtra ? <div className="mt-2.5">{headerExtra}</div> : null}
             </div>
-            {headerExtra ? <div className="mt-2.5">{headerExtra}</div> : null}
-          </div>
 
-          {/* Scrollable Body */}
-          <div className="admin-scroll-thin min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6">
-            {children}
-          </div>
-
-          {/* Sticky Footer */}
-          {footer ? (
-            <div className="flex shrink-0 flex-col-reverse gap-2 border-t border-[var(--border)] bg-[var(--surface)] px-4 py-3.5 sm:flex-row sm:items-center sm:justify-end sm:px-6">
-              {footer}
+            {/* Scrollable Body */}
+            <div className="admin-scroll-thin min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6">
+              {children}
             </div>
-          ) : null}
-        </Dialog.Content>
+
+            {/* Sticky Footer */}
+            {footer ? (
+              <div className="flex shrink-0 flex-col-reverse gap-2 border-t border-[var(--border)] bg-[var(--surface)] px-4 py-3.5 sm:flex-row sm:items-center sm:justify-end sm:px-6">
+                {footer}
+              </div>
+            ) : null}
+          </Dialog.Content>
+        </div>
       </Dialog.Portal>
     </Dialog.Root>
   )
