@@ -239,7 +239,7 @@ export function AdminModal({
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
-        <Dialog.Overlay className="genie-overlay fixed inset-0 z-50 bg-[var(--ink)]/34" />
+        <Dialog.Overlay className="admin-modal genie-overlay fixed inset-0 z-50 bg-[var(--ink)]/48 backdrop-blur-[4px]" />
         <div className="pointer-events-none fixed inset-0 z-50 flex items-end justify-center p-2.5 sm:items-center sm:p-4">
           <Dialog.Content
             style={genie.style}
