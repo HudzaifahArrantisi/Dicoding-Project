@@ -1048,16 +1048,21 @@ function StocksPanel({
 
   return (
     <section aria-labelledby="stock-heading" className="space-y-6 pb-20 lg:space-y-8 lg:pb-0">
-      {/* Hero Section: Backdrop merah Daisuki dengan gradient border halus (full-bleed mobile, rounded card desktop) */}
-      <div className="-mx-4 -mt-5 rounded-b-[28px] bg-gradient-to-b from-[#D9302A] via-[#E8665D]/65 to-[var(--bg)] pb-[2px] shadow-[0_14px_32px_-16px_rgba(217,48,42,0.38)] sm:mx-0 sm:mt-0 sm:rounded-[24px] sm:bg-gradient-to-br sm:from-[#FF9D91]/75 sm:via-[#D9302A]/45 sm:to-[#8C1814]/55 sm:p-[1.5px] sm:shadow-[0_16px_36px_-16px_rgba(217,48,42,0.32)]">
-        <div className="relative overflow-hidden rounded-b-[26px] bg-gradient-to-br from-[#D9302A] via-[#C32520] to-[#9B1B17] px-4 pt-6 pb-6 sm:rounded-[22.5px] sm:p-6 lg:p-7">
+      {/* Hero Section: Backdrop merah Daisuki yang menyatu halus ke latar krem di bagian bawah (mobile full-bleed & desktop rounded) */}
+      <div className="-mx-4 -mt-5 rounded-b-[28px] bg-gradient-to-b from-[#D9302A]/60 via-[#E8665D]/30 to-transparent pb-[1.5px] sm:mx-0 sm:mt-0 sm:rounded-[24px] sm:bg-gradient-to-b sm:from-[#FF9D91]/65 sm:via-[#D9302A]/30 sm:to-transparent sm:p-[1.5px]">
+        <div className="relative overflow-hidden rounded-b-[26.5px] px-4 pt-6 pb-5 sm:rounded-[22.5px] sm:px-6 sm:pt-6 sm:pb-5 lg:px-7 lg:pt-7 lg:pb-6">
+          {/* Lapisan latar gradasi merah yang memudar halus ke --bg di ujung bawah */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -right-12 -top-14 size-56 rounded-full bg-white/12 blur-2xl"
+            className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#D9302A] via-[#C92822] via-52% to-[var(--bg)]"
           />
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -bottom-16 -left-10 size-48 rounded-full bg-[#FF9A8B]/15 blur-2xl"
+            className="pointer-events-none absolute -right-14 -top-14 size-64 rounded-full bg-white/14 blur-3xl"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute left-1/3 top-0 size-48 rounded-full bg-[#FF9A8B]/18 blur-3xl"
           />
 
           <div className="relative z-10 space-y-5">
@@ -1092,14 +1097,14 @@ function StocksPanel({
                   value={formatRp(Number(financeData.sales_estimate_today))}
                   helper={`${financeData.stock_outflow_units_today.toLocaleString('id-ID')} pcs keluar hari ini`}
                   icon={<Wallet className="size-4" />}
-                  className="border-white/80 bg-[var(--surface)] shadow-[0_10px_24px_-10px_rgba(28,26,36,0.22)]"
+                  className="border-[var(--border)]/90 bg-[var(--surface)] shadow-[0_10px_28px_-12px_rgba(28,26,36,0.16)]"
                 />
                 <StatCard
                   label={`Estimasi minggu ini (minggu ${financeData.current_week})`}
                   value={formatRp(Number(financeData.sales_estimate_current_week))}
                   helper={`${financeData.stock_outflow_units_current_week.toLocaleString('id-ID')} pcs keluar · ${Number(financeData.current_week_start_date.slice(8))}–${Number(financeData.current_week_end_date.slice(8))} ${financeData.current_month_label}`}
                   icon={<TrendingUp className="size-4" />}
-                  className="border-white/80 bg-[var(--surface)] shadow-[0_10px_24px_-10px_rgba(28,26,36,0.22)]"
+                  className="border-[var(--border)]/90 bg-[var(--surface)] shadow-[0_10px_28px_-12px_rgba(28,26,36,0.16)]"
                 />
               </div>
             ) : null}
