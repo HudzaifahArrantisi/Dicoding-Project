@@ -6005,12 +6005,8 @@ function StockPanel({
                 }`}
               >
                 <div>
-                  {/* StatusBadge di baris sendiri di atas */}
-                  <div className="flex items-center justify-between gap-2">
-                    <StatusBadge tone={prod.central_stock > 0 ? 'success' : 'danger'}>
-                      {prod.central_stock > 0 ? 'Siap kirim' : 'Habis'}
-                    </StatusBadge>
-                    {hasChanged ? (
+                  {hasChanged ? (
+                    <div className="mb-2 flex justify-end">
                       <button
                         type="button"
                         onClick={() => resetSingleDraft(prod.id, prod.central_stock)}
@@ -6020,8 +6016,8 @@ function StockPanel({
                         <RotateCcw className="size-3.5" aria-hidden="true" />
                         <span>Reset</span>
                       </button>
-                    ) : null}
-                  </div>
+                    </div>
+                  ) : null}
 
                   {/* Nama produk line-clamp-2 agar tinggi kartu seragam */}
                   <h3
@@ -6759,17 +6755,6 @@ function StockPanel({
               ? `Urut omzet kotor minggu ini (Minggu ${finance.current_week})`
               : 'Data omzet sedang dimuat'
           }`}
-          action={
-            <AdminButton
-              variant="danger-soft"
-              size="md"
-              onClick={() => openRecallModal()}
-              disabled={recallablePartners.length === 0}
-            >
-              <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
-              <span>Tarik stok mitra</span>
-            </AdminButton>
-          }
         />
 
         <SurfaceCard className="mb-4 p-3">
