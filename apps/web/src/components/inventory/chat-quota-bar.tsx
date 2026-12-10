@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Clock } from 'lucide-react'
 import type { AssistantQuotaStatus } from '@/lib/api/assistant'
 
@@ -198,6 +198,116 @@ export function ChatQuotaBar({
           style={{ width: `${usedPercent}%` }}
         />
       </div>
+    </div>
+  )
+}
+
+/**
+ * ChatQuotaPill: indikator kuota chat ringkas berbentuk pill (hanya menampilkan persentase)
+ * untuk desktop maupun mobile di Chat AI Admin dan Mitra. Klik untuk melihat detail & timer reset.
+ */
+export function ChatQuotaPill({
+  quota,
+  accountLabel = 'Kuota chat akun',
+  onCooldownExpired,
+}: {
+  quota: AssistantQuotaStatus | null
+  accountLabel?: string
+  onCooldownExpired?: () => void
+}) {
+  const [popoverOpen, setPopoverOpen] = useState(false)
+  const popoverRef = useRef<HTMLDivElement>(null)
+  const { remainingWindowSeconds, countdownLabel, isExhausted } =
+    useQuotaCountdown(quota, onCooldownExpired)
+
+  useEffect(() => {
+    if (!popoverOpen) return
+    const handleOutside = (event: MouseEvent) => {
+      if (
+        popoverRef.current &&
+        !popoverRef.current.contains(event.target as Node)
+      ) {
+        setPopoverOpen(false)
+      }
+    }
+    const handleEsc = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setPopoverOpen(false)
+    }
+    document.addEventListener('mousedown', handleOutside)
+    document.addEventListener('keydown', handleEsc)
+    return () => {
+      document.removeEventListener('mousedown', handleOutside)
+      document.removeEventListener('keydown', handleEsc)
+    }
+  }, [popoverOpen])
+
+  if (!quota) return null
+
+  const used = Math.min(quota.limit, Math.max(0, quota.used))
+  const limit = Math.max(1, quota.limit)
+  const usedPercent =
+    typeof quota.used_percent === 'number' && Number.isFinite(quota.used_percent)
+      ? Math.min(100, Math.max(0, Math.round(quota.used_percent)))
+      : used <= 0
+        ? 0
+        : used >= limit
+          ? 100
+          : Math.min(99, Math.max(1, Math.round((used / limit) * 100)))
+
+  const fillClass =
+    isExhausted || usedPercent >= 90
+      ? 'bg-[var(--danger)]'
+      : usedPercent >= 75
+        ? 'bg-[var(--warning)]'
+        : 'bg-[var(--ink)]'
+
+  const dotClass =
+    isExhausted || usedPercent >= 90
+      ? 'bg-[var(--danger)]'
+      : usedPercent >= 75
+        ? 'bg-[var(--warning)]'
+        : 'bg-[var(--success)]'
+
+  return (
+    <div ref={popoverRef} className="relative flex items-center">
+      <button
+        type="button"
+        onClick={() => setPopoverOpen((prev) => !prev)}
+        aria-expanded={popoverOpen}
+        aria-label={`Detail kuota chat, terpakai ${usedPercent}%`}
+        title={`Kuota terpakai ${usedPercent}% — klik untuk detail`}
+        className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 text-[12px] leading-[16px] font-semibold text-[var(--ink)] tabular-nums shadow-[var(--shadow-card)] transition-colors hover:bg-[var(--surface-muted)]"
+      >
+        <span className={`size-1.5 shrink-0 rounded-full ${dotClass}`} aria-hidden="true" />
+        <span>Kuota {usedPercent}%</span>
+      </button>
+
+      {popoverOpen ? (
+        <div
+          role="dialog"
+          aria-label="Detail kuota chat"
+          className="absolute right-0 top-11 z-40 w-60 rounded-[var(--r-card)] border border-[var(--border)] bg-[var(--surface)] p-3.5 shadow-[var(--shadow-modal)]"
+        >
+          <div className="flex items-center justify-between text-[12px] font-semibold text-[var(--ink)]">
+            <span>{accountLabel}</span>
+            <span className="tabular-nums">{usedPercent}%</span>
+          </div>
+          <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-muted)]">
+            <div
+              className={`h-full rounded-full transition-[width] duration-200 ${fillClass}`}
+              style={{ width: `${usedPercent}%` }}
+            />
+          </div>
+          <p className="mt-2 flex items-center gap-1.5 text-[12px] leading-[16px] text-[var(--ink-muted)] tabular-nums">
+            <Clock className="size-3.5 shrink-0" aria-hidden="true" />
+            <span>
+              {remainingWindowSeconds > 0 && countdownLabel
+                ? `${isExhausted ? 'Tersedia dalam' : `Reset ${quota.window_hours}j:`} ${countdownLabel}`
+                : `Jendela ${quota.window_hours} jam siap`}
+            </span>
+          </p>
+        </div>
+      ) : null}
     </div>
   )
 }

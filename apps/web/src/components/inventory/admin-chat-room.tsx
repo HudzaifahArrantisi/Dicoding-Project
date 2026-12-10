@@ -42,7 +42,7 @@ import {
   type InflightChatEntry,
 } from '@/lib/chat-inflight-store'
 import { ChatModelSelector } from '@/components/inventory/chat-model-selector'
-import { ChatQuotaBar } from '@/components/inventory/chat-quota-bar'
+import { ChatQuotaPill } from '@/components/inventory/chat-quota-bar'
 import { AssistantMessageText } from '@/components/inventory/mitra-ai-assistant'
 import type { QuickNavAction } from '@/components/inventory/chat-tools'
 
@@ -865,6 +865,11 @@ export function AdminChatRoom({
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
+            <ChatQuotaPill
+              quota={quota}
+              accountLabel="Kuota chat Admin"
+              onCooldownExpired={() => void refreshQuota()}
+            />
             {closed ? (
               <AdminButton
                 variant="outline"
@@ -910,40 +915,38 @@ export function AdminChatRoom({
             <span>Riwayat</span>
           </button>
 
-          {closed ? (
-            <button
-              type="button"
-              onClick={() => active && void toggleSession(active)}
-              disabled={busy || Boolean(togglingSessionId)}
-              className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 text-[12px] font-semibold text-[var(--ink)] shadow-[var(--shadow-card)] disabled:opacity-40"
-            >
-              <RefreshCw className="size-3.5" aria-hidden="true" />
-              <span>Buka sesi</span>
-            </button>
-          ) : messages.length > 0 ? (
-            <button
-              type="button"
-              onClick={() => void closeSession()}
-              disabled={busy || ending || closed}
-              className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 text-[12px] font-semibold text-[var(--ink)] shadow-[var(--shadow-card)] disabled:opacity-40"
-            >
-              {ending ? (
-                <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
-              ) : (
-                <CheckCircle2 className="size-3.5 text-[var(--success)]" aria-hidden="true" />
-              )}
-              <span>{ending ? 'Meringkas...' : 'Selesai'}</span>
-            </button>
-          ) : null}
-        </div>
-
-        {/* Status Kuota Chat (hanya tampil >=640px agar mobile bersih tanpa bar atas) */}
-        <div className="hidden sm:block">
-          <ChatQuotaBar
-            quota={quota}
-            accountLabel="Akun Admin"
-            onCooldownExpired={() => void refreshQuota()}
-          />
+          <div className="flex shrink-0 items-center gap-2">
+            <ChatQuotaPill
+              quota={quota}
+              accountLabel="Kuota chat Admin"
+              onCooldownExpired={() => void refreshQuota()}
+            />
+            {closed ? (
+              <button
+                type="button"
+                onClick={() => active && void toggleSession(active)}
+                disabled={busy || Boolean(togglingSessionId)}
+                className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 text-[12px] font-semibold text-[var(--ink)] shadow-[var(--shadow-card)] disabled:opacity-40"
+              >
+                <RefreshCw className="size-3.5" aria-hidden="true" />
+                <span>Buka sesi</span>
+              </button>
+            ) : messages.length > 0 ? (
+              <button
+                type="button"
+                onClick={() => void closeSession()}
+                disabled={busy || ending || closed}
+                className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 text-[12px] font-semibold text-[var(--ink)] shadow-[var(--shadow-card)] disabled:opacity-40"
+              >
+                {ending ? (
+                  <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+                ) : (
+                  <CheckCircle2 className="size-3.5 text-[var(--success)]" aria-hidden="true" />
+                )}
+                <span>{ending ? 'Meringkas...' : 'Selesai'}</span>
+              </button>
+            ) : null}
+          </div>
         </div>
 
         {/* Feed Percakapan (max-width 720px center) */}

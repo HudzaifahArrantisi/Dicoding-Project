@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowUp,
   CheckCircle2,
-  Clock,
   Inbox,
   Loader2,
   PanelLeftClose,
@@ -44,7 +43,7 @@ import {
   type InflightChatEntry,
 } from '@/lib/chat-inflight-store'
 import { ChatModelSelector } from '@/components/inventory/chat-model-selector'
-import { useQuotaCountdown } from '@/components/inventory/chat-quota-bar'
+import { ChatQuotaPill } from '@/components/inventory/chat-quota-bar'
 import { AssistantMessageText } from '@/components/inventory/mitra-ai-assistant'
 import { ChatToolChart, type QuickNavAction, type RestockDraftData } from '@/components/inventory/chat-tools'
 import {
@@ -115,128 +114,6 @@ const MITRA_SUGGESTIONS: Array<{
     prompt: 'Bagaimana status pesanan restock dan pengiriman barang untuk toko saya?',
   },
 ]
-
-function CompactQuotaIndicator({
-  quota,
-  onCooldownExpired,
-}: {
-  quota: AssistantQuotaStatus | null
-  onCooldownExpired?: () => void
-}) {
-  const [popoverOpen, setPopoverOpen] = useState(false)
-  const popoverRef = useRef<HTMLDivElement>(null)
-  const { remainingWindowSeconds, countdownLabel, isExhausted } =
-    useQuotaCountdown(quota, onCooldownExpired)
-
-  useEffect(() => {
-    if (!popoverOpen) return
-    const handleOutside = (event: MouseEvent) => {
-      if (
-        popoverRef.current &&
-        !popoverRef.current.contains(event.target as Node)
-      ) {
-        setPopoverOpen(false)
-      }
-    }
-    const handleEsc = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setPopoverOpen(false)
-    }
-    document.addEventListener('mousedown', handleOutside)
-    document.addEventListener('keydown', handleEsc)
-    return () => {
-      document.removeEventListener('mousedown', handleOutside)
-      document.removeEventListener('keydown', handleEsc)
-    }
-  }, [popoverOpen])
-
-  if (!quota) return null
-
-  const used = Math.min(quota.limit, Math.max(0, quota.used))
-  const limit = Math.max(1, quota.limit)
-  const usedPercent =
-    typeof quota.used_percent === 'number' && Number.isFinite(quota.used_percent)
-      ? Math.min(100, Math.max(0, Math.round(quota.used_percent)))
-      : used <= 0
-        ? 0
-        : used >= limit
-          ? 100
-          : Math.min(99, Math.max(1, Math.round((used / limit) * 100)))
-
-  const fillClass =
-    isExhausted || usedPercent >= 90
-      ? 'bg-[var(--danger)]'
-      : usedPercent >= 75
-        ? 'bg-[var(--warning)]'
-        : 'bg-[var(--ink)]'
-
-  return (
-    <div ref={popoverRef} className="relative flex items-center">
-      {/* Desktop compact bar */}
-      <div className="hidden items-center gap-2.5 lg:flex">
-        <div className="flex items-center gap-2">
-          <span className="text-[12px] leading-[16px] font-medium text-[var(--ink-muted)] tabular-nums">
-            Kuota{' '}
-            <strong className="font-semibold text-[var(--ink)]">
-              {usedPercent}%
-            </strong>
-          </span>
-          <div className="h-1 w-[120px] overflow-hidden rounded-full bg-[var(--surface-muted)]">
-            <div
-              className={`h-full rounded-full transition-[width] duration-200 ${fillClass}`}
-              style={{ width: `${usedPercent}%` }}
-            />
-          </div>
-        </div>
-        {remainingWindowSeconds > 0 && countdownLabel ? (
-          <span className="inline-flex items-center gap-1 text-[12px] leading-[16px] text-[var(--ink-muted)] tabular-nums">
-            <Clock className="size-3.5 shrink-0" aria-hidden="true" />
-            <span>
-              {isExhausted ? 'Buka' : `Reset ${quota.window_hours}j:`}{' '}
-              {countdownLabel}
-            </span>
-          </span>
-        ) : null}
-      </div>
-
-      {/* Mobile/tablet single chip + detail popover */}
-      <div className="lg:hidden">
-        <button
-          type="button"
-          onClick={() => setPopoverOpen((prev) => !prev)}
-          aria-expanded={popoverOpen}
-          aria-label={`Detail kuota chat, terpakai ${usedPercent}%`}
-          className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-[var(--r-pill)] border border-[var(--border)] bg-[var(--surface-muted)] px-2.5 text-[12px] leading-[16px] font-semibold text-[var(--ink)] tabular-nums"
-        >
-          <span>Kuota {usedPercent}%</span>
-        </button>
-
-        {popoverOpen ? (
-          <div
-            role="dialog"
-            aria-label="Detail kuota chat"
-            className="absolute right-0 top-11 z-40 w-60 rounded-[var(--r-card)] border border-[var(--border)] bg-[var(--surface)] p-3.5 shadow-[var(--shadow-modal)]"
-          >
-            <div className="flex items-center justify-between text-[12px] font-semibold text-[var(--ink)]">
-              <span>Kuota chat akun</span>
-              <span className="tabular-nums">{usedPercent}%</span>
-            </div>
-            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-muted)]">
-              <div
-                className={`h-full rounded-full ${fillClass}`}
-                style={{ width: `${usedPercent}%` }}
-              />
-            </div>
-            <p className="mt-2 text-[12px] leading-[16px] text-[var(--ink-muted)] tabular-nums">
-              {remainingWindowSeconds > 0 && countdownLabel
-                ? `${isExhausted ? 'Tersedia dalam' : `Reset ${quota.window_hours}j:`} ${countdownLabel}`
-                : 'Kuota aktif dan siap digunakan.'}
-            </p>
-          </div>
-        ) : null}
-      </div>
-    </div>
-  )
-}
 
 export function MitraChatRoom({
   sessionId,
@@ -982,8 +859,9 @@ export function MitraChatRoom({
       mobileSidebarContent={renderSessionList(true)}
       desktopSidebarContent={renderSessionList(false)}
       topbarQuota={
-        <CompactQuotaIndicator
+        <ChatQuotaPill
           quota={quota}
+          accountLabel="Kuota chat Mitra"
           onCooldownExpired={() => void refreshQuota()}
         />
       }
