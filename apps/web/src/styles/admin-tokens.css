@@ -440,6 +440,21 @@
   animation: genie-from-top-out 300ms cubic-bezier(0.55, 0.06, 0.68, 0.19) forwards;
 }
 
+@keyframes mitra-tab-fade-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.mitra-tab-fade {
+  animation: mitra-tab-fade-in 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .admin-skeleton,
   .admin-shell [role='status'] .animate-pulse,
@@ -447,7 +462,8 @@
   .admin-sidebar-shell,
   .admin-checkbox,
   .genie-overlay,
-  .genie-modal {
+  .genie-modal,
+  .mitra-tab-fade {
     animation: none !important;
     transition: none !important;
   }

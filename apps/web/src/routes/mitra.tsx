@@ -1068,9 +1068,7 @@ function StocksPanel({
             >
               Laporan omset, stok toko anda dan Pusat
             </h1>
-            <p className="text-[13px] leading-[18px] font-light text-white/80">
-              Ringkasan estimasi penjualan harian &amp; mingguan cabang Anda
-            </p>
+      
           </div>
 
           {/* 1. Estimasi Penjualan Harian & Mingguan langsung di atas header (tanpa kotak/border, tipografi tipis Plus Jakarta Sans) */}
@@ -2077,43 +2075,56 @@ function OrderHistory({
       ) : null}
 
       {allOrders.length > 0 ? (
-        <div
-          role="group"
-          aria-label="Filter status pesanan"
-          className="admin-no-scrollbar -mx-1 flex snap-x snap-mandatory flex-nowrap items-center gap-2 overflow-x-auto px-1 pb-1"
-        >
-          {filterTabs.map(({ status, label, fullLabel }) => {
-            const count = statusCounts[status]
-            const isSelected = statusFilter === status
-            return (
-              <button
-                key={status}
-                type="button"
-                aria-pressed={isSelected}
-                title={fullLabel}
-                onClick={() => setStatusFilter(status)}
-                className={`inline-flex h-11 shrink-0 snap-start cursor-pointer items-center gap-2 rounded-[var(--r-pill)] px-3.5 text-[13px] font-semibold whitespace-nowrap transition-colors duration-150 sm:h-9 ${
-                  isSelected
-                    ? 'bg-[var(--ink)] text-white'
-                    : count === 0
-                      ? 'bg-[var(--surface-muted)] text-[var(--ink-muted)] opacity-60 hover:opacity-100'
-                      : 'bg-[var(--surface-muted)] text-[var(--ink-muted)] hover:text-[var(--ink)]'
-                }`}
-              >
-                <span className="sm:hidden">{label}</span>
-                <span className="hidden sm:inline">{fullLabel}</span>
-                <span
-                  className={`inline-flex h-5 min-w-5 items-center justify-center rounded-[var(--r-pill)] px-1.5 text-[12px] leading-none font-semibold tabular-nums ${
+        <div className="relative -mx-4 sm:mx-0">
+          <div
+            role="group"
+            aria-label="Filter status pesanan"
+            className="admin-no-scrollbar flex snap-x snap-mandatory flex-nowrap items-center gap-2 overflow-x-auto scroll-smooth px-4 pb-1 sm:px-0"
+          >
+            {filterTabs.map(({ status, label, fullLabel }) => {
+              const count = statusCounts[status]
+              const isSelected = statusFilter === status
+              return (
+                <button
+                  key={status}
+                  type="button"
+                  aria-pressed={isSelected}
+                  title={fullLabel}
+                  onClick={(event) => {
+                    setStatusFilter(status)
+                    event.currentTarget.scrollIntoView({
+                      behavior: 'smooth',
+                      inline: 'center',
+                      block: 'nearest',
+                    })
+                  }}
+                  className={`inline-flex h-10 shrink-0 snap-center cursor-pointer items-center gap-2 rounded-[var(--r-pill)] px-3.5 text-[13px] font-medium whitespace-nowrap transition-all duration-200 ease-out active:scale-[0.96] sm:h-9 ${
                     isSelected
-                      ? 'bg-white/20 text-white'
-                      : 'bg-[var(--surface)] text-[var(--ink-muted)]'
+                      ? 'bg-[var(--ink)] text-white shadow-[0_6px_16px_-8px_rgba(28,26,36,0.45)]'
+                      : count === 0
+                        ? 'bg-[var(--surface-muted)] text-[var(--ink-muted)] opacity-60 hover:opacity-100'
+                        : 'bg-[var(--surface-muted)] text-[var(--ink-muted)] hover:bg-[var(--surface)] hover:text-[var(--ink)]'
                   }`}
                 >
-                  {count}
-                </span>
-              </button>
-            )
-          })}
+                  <span className="sm:hidden">{label}</span>
+                  <span className="hidden sm:inline">{fullLabel}</span>
+                  <span
+                    className={`inline-flex h-5 min-w-5 items-center justify-center rounded-[var(--r-pill)] px-1.5 text-[12px] leading-none font-medium tabular-nums transition-colors duration-200 ${
+                      isSelected
+                        ? 'bg-white/20 text-white'
+                        : 'bg-[var(--surface)] text-[var(--ink-muted)]'
+                    }`}
+                  >
+                    {count}
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-[var(--bg)] to-transparent sm:hidden"
+          />
         </div>
       ) : null}
 
@@ -2130,7 +2141,7 @@ function OrderHistory({
 
       {/* List Riwayat Pesanan */}
       {filteredOrders.length > 0 ? (
-        <div className="space-y-3">
+        <div key={statusFilter} className="mitra-tab-fade space-y-3">
           {filteredOrders.map((order) => {
             const totalRequested = order.items.reduce(
               (acc, item) => acc + item.qty_requested,
@@ -2187,6 +2198,7 @@ function OrderHistory({
                   }
                   rightPrimary={`${(isApproved ? totalApproved : totalRequested).toLocaleString('id-ID')} pcs`}
                   rightSecondary={proofBadge}
+                  className="transition-all duration-200 ease-out hover:-translate-y-0.5 hover:shadow-[0_10px_24px_-12px_rgba(28,26,36,0.14)] active:scale-[0.985]"
                   onClick={() => {
                     setSelectedOrderId(order.id)
                     setReceiptPhoto(null)
