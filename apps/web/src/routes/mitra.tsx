@@ -1048,41 +1048,64 @@ function StocksPanel({
 
   return (
     <section aria-labelledby="stock-heading" className="space-y-6 pb-20 lg:space-y-8 lg:pb-0">
-      <PageHeader
-        title="Laporan omset, stok toko anda dan Pusat "
-        titleId="stock-heading"
-        actions={
-          onOpenLogs ? (
-            <AdminButton
-              variant="outline"
-              size="md"
-              data-tour="logs-tab"
-              onClick={onOpenLogs}
-            >
-              <History className="size-4" aria-hidden="true" />
-              <span>Lihat log stok</span>
-            </AdminButton>
-          ) : null
-        }
-      />
+      {/* Hero Section: Backdrop merah Daisuki dengan gradient border halus (full-bleed mobile, rounded card desktop) */}
+      <div className="-mx-4 -mt-5 rounded-b-[28px] bg-gradient-to-b from-[#D9302A] via-[#E8665D]/65 to-[var(--bg)] pb-[2px] shadow-[0_14px_32px_-16px_rgba(217,48,42,0.38)] sm:mx-0 sm:mt-0 sm:rounded-[24px] sm:bg-gradient-to-br sm:from-[#FF9D91]/75 sm:via-[#D9302A]/45 sm:to-[#8C1814]/55 sm:p-[1.5px] sm:shadow-[0_16px_36px_-16px_rgba(217,48,42,0.32)]">
+        <div className="relative overflow-hidden rounded-b-[26px] bg-gradient-to-br from-[#D9302A] via-[#C32520] to-[#9B1B17] px-4 pt-6 pb-6 sm:rounded-[22.5px] sm:p-6 lg:p-7">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -right-12 -top-14 size-56 rounded-full bg-white/12 blur-2xl"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -bottom-16 -left-10 size-48 rounded-full bg-[#FF9A8B]/15 blur-2xl"
+          />
 
-      {/* 1. Dua StatCard Flat Estimasi Penjualan */}
-      {financeData ? (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4">
-          <StatCard
-            label="Estimasi penjualan hari ini (WIB)"
-            value={formatRp(Number(financeData.sales_estimate_today))}
-            helper={`${financeData.stock_outflow_units_today.toLocaleString('id-ID')} pcs keluar hari ini`}
-            icon={<Wallet className="size-4" />}
-          />
-          <StatCard
-            label={`Estimasi minggu ini (minggu ${financeData.current_week})`}
-            value={formatRp(Number(financeData.sales_estimate_current_week))}
-            helper={`${financeData.stock_outflow_units_current_week.toLocaleString('id-ID')} pcs keluar · ${Number(financeData.current_week_start_date.slice(8))}–${Number(financeData.current_week_end_date.slice(8))} ${financeData.current_month_label}`}
-            icon={<TrendingUp className="size-4" />}
-          />
+          <div className="relative z-10 space-y-5">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="min-w-0">
+                <h1
+                  id="stock-heading"
+                  className="text-[22px] leading-[30px] font-bold tracking-[-0.02em] text-white sm:text-[24px] sm:leading-[32px]"
+                >
+                  Laporan omset, stok toko anda dan Pusat
+                </h1>
+              </div>
+
+              {onOpenLogs ? (
+                <button
+                  type="button"
+                  data-tour="logs-tab"
+                  onClick={onOpenLogs}
+                  className="inline-flex h-11 w-fit shrink-0 cursor-pointer items-center justify-center gap-2 rounded-[var(--r-control)] border border-white/25 bg-white/15 px-4 text-[14px] font-semibold text-white backdrop-blur-xs transition-colors duration-150 hover:border-white/40 hover:bg-white/25 sm:h-10"
+                >
+                  <History className="size-4" aria-hidden="true" />
+                  <span>Lihat log stok</span>
+                </button>
+              ) : null}
+            </div>
+
+            {/* 1. Dua StatCard Estimasi Penjualan di atas backdrop hero */}
+            {financeData ? (
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4">
+                <StatCard
+                  label="Estimasi penjualan hari ini (WIB)"
+                  value={formatRp(Number(financeData.sales_estimate_today))}
+                  helper={`${financeData.stock_outflow_units_today.toLocaleString('id-ID')} pcs keluar hari ini`}
+                  icon={<Wallet className="size-4" />}
+                  className="border-white/80 bg-[var(--surface)] shadow-[0_10px_24px_-10px_rgba(28,26,36,0.22)]"
+                />
+                <StatCard
+                  label={`Estimasi minggu ini (minggu ${financeData.current_week})`}
+                  value={formatRp(Number(financeData.sales_estimate_current_week))}
+                  helper={`${financeData.stock_outflow_units_current_week.toLocaleString('id-ID')} pcs keluar · ${Number(financeData.current_week_start_date.slice(8))}–${Number(financeData.current_week_end_date.slice(8))} ${financeData.current_month_label}`}
+                  icon={<TrendingUp className="size-4" />}
+                  className="border-white/80 bg-[var(--surface)] shadow-[0_10px_24px_-10px_rgba(28,26,36,0.22)]"
+                />
+              </div>
+            ) : null}
+          </div>
         </div>
-      ) : null}
+      </div>
 
       {/* 2. Stok Gudang Pusat Daisuki (1 Kartu Putih Netral) */}
       <SurfaceCard data-tour="central-stock-card" className="p-4 sm:p-5">
