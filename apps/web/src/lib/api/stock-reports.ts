@@ -39,8 +39,17 @@ export async function getStockLogs(query?: { partner_id?: string }): Promise<Sto
 /**
  * Mengambil ringkasan aktivitas log pembaruan stok seluruh mitra cabang (khusus Admin).
  */
-export async function getPartnerStockLogs(): Promise<PartnerStockLogSummary[]> {
-  const response = await apiClient.get<{ data: PartnerStockLogSummary[] }>('/admin/stock-logs/partners')
+export async function getPartnerStockLogs(range?: {
+  start_date?: string
+  end_date?: string
+}): Promise<PartnerStockLogSummary[]> {
+  const params = new URLSearchParams()
+  if (range?.start_date) params.set('start_date', range.start_date)
+  if (range?.end_date) params.set('end_date', range.end_date)
+  const qs = params.toString() ? `?${params.toString()}` : ''
+  const response = await apiClient.get<{ data: PartnerStockLogSummary[] }>(
+    `/admin/stock-logs/partners${qs}`,
+  )
   return response.data
 }
 

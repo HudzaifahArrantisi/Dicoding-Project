@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import {
   HeadContent,
   Outlet,
@@ -80,8 +81,69 @@ export const Route = createRootRouteWithContext<MyRouterContext>()({
   notFoundComponent: NotFound,
 })
 
+function isProtectedMediaTarget(target: EventTarget | null): boolean {
+  const element =
+    target instanceof Element
+      ? target
+      : target instanceof Node
+        ? target.parentElement
+        : null
+  if (!element) return false
+  if (element.closest('[data-allow-drag="true"]')) return false
+  if (element.closest('img, picture, svg, video, canvas, [role="img"]')) {
+    return true
+  }
+  const anchor = element.closest('a')
+  if (anchor) {
+    if (anchor.querySelector('img, picture, svg, canvas')) return true
+    const href = anchor.getAttribute('href') ?? ''
+    if (
+      /\/(?:uploads|icons)\//i.test(href) ||
+      /^data:image\//i.test(href) ||
+      /\.(?:png|jpe?g|webp|gif|svg|avif)(?:[?#].*)?$/i.test(href)
+    ) {
+      return true
+    }
+  }
+  return false
+}
+
 function RootComponent() {
   const { queryClient } = Route.useRouteContext()
+
+  useEffect(() => {
+    const handleDragStart = (event: DragEvent) => {
+      if (isProtectedMediaTarget(event.target)) {
+        event.preventDefault()
+        return
+      }
+      const selection = window.getSelection()
+      if (selection && !selection.isCollapsed && selection.rangeCount > 0) {
+        const fragment = selection.getRangeAt(0).cloneContents()
+        if (fragment.querySelector('img, picture, svg, video, canvas')) {
+          event.preventDefault()
+        }
+      }
+    }
+
+    const handleWindowDragOverOrDrop = (event: DragEvent) => {
+      const target = event.target instanceof Element ? event.target : null
+      if (target?.closest('input[type="file"], [data-file-dropzone="true"]')) {
+        return
+      }
+      event.preventDefault()
+    }
+
+    document.addEventListener('dragstart', handleDragStart, true)
+    window.addEventListener('dragover', handleWindowDragOverOrDrop, true)
+    window.addEventListener('drop', handleWindowDragOverOrDrop, true)
+
+    return () => {
+      document.removeEventListener('dragstart', handleDragStart, true)
+      window.removeEventListener('dragover', handleWindowDragOverOrDrop, true)
+      window.removeEventListener('drop', handleWindowDragOverOrDrop, true)
+    }
+  }, [])
 
   return (
     <QueryClientProvider client={queryClient}>

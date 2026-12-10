@@ -10,6 +10,8 @@ export interface AdminMetrics {
 }
 
 export interface WeeklySummary {
+  start_date?: string
+  end_date?: string
   total_logs_this_week: number
   active_partners_count: number
   total_units_consumed: number
@@ -205,8 +207,22 @@ export async function getWeeklySummary(): Promise<WeeklySummary> {
   return response.data
 }
 
-export async function getLiveWeeklySummary(): Promise<WeeklySummary> {
-  const response = await apiClient.get<{ data: WeeklySummary }>('/admin/weekly-summary/live')
+export interface AdminDateRangeQuery {
+  start_date?: string
+  end_date?: string
+}
+
+function buildDateRangeQueryString(range?: AdminDateRangeQuery): string {
+  if (!range?.start_date && !range?.end_date) return ''
+  const params = new URLSearchParams()
+  if (range.start_date) params.set('start_date', range.start_date)
+  if (range.end_date) params.set('end_date', range.end_date)
+  return `?${params.toString()}`
+}
+
+export async function getLiveWeeklySummary(range?: AdminDateRangeQuery): Promise<WeeklySummary> {
+  const qs = buildDateRangeQueryString(range)
+  const response = await apiClient.get<{ data: WeeklySummary }>(`/admin/weekly-summary/live${qs}`)
   return response.data
 }
 
@@ -220,8 +236,9 @@ export interface LiveWeeklyDetail {
   consumed: number
 }
 
-export async function getLiveWeeklyDetails(): Promise<LiveWeeklyDetail[]> {
-  const response = await apiClient.get<{ data: LiveWeeklyDetail[] }>('/admin/weekly-details/live')
+export async function getLiveWeeklyDetails(range?: AdminDateRangeQuery): Promise<LiveWeeklyDetail[]> {
+  const qs = buildDateRangeQueryString(range)
+  const response = await apiClient.get<{ data: LiveWeeklyDetail[] }>(`/admin/weekly-details/live${qs}`)
   return response.data
 }
 

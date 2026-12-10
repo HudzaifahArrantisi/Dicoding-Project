@@ -125,6 +125,13 @@ import {
   type PartnerActivityItem,
 } from '@/components/inventory/ai-insights-modals'
 import { AdminChatRoom } from '@/components/inventory/admin-chat-room'
+import {
+  LogDataCalendarFilter,
+  formatLogDataRangeLabel,
+  formatLogDataShortBadge,
+  getDefaultLogDataWeekRange,
+  type LogDataRange,
+} from '@/components/ui-app/log-data-calendar-filter'
 import { buildAdminOrderStatusBadges } from '@/lib/admin-order-badges'
 import {
   getAdminMetrics,
@@ -508,6 +515,8 @@ function DataSciencePanel({
   logPartnersLoading,
   logPartnersError,
   totalPartners,
+  logDataRange,
+  onChangeLogDataRange,
   onRetry,
   onExport,
   onAnalysisCreated,
@@ -519,6 +528,8 @@ function DataSciencePanel({
   logPartnersLoading: boolean
   logPartnersError: Error | null
   totalPartners: number
+  logDataRange: LogDataRange
+  onChangeLogDataRange: (next: LogDataRange) => void
   onRetry: () => void
   onExport: () => void
   onAnalysisCreated: (runId: string) => void
@@ -627,8 +638,12 @@ function DataSciencePanel({
     enabled: selectedPartner !== null,
   })
   const liveDetails = useQuery<LiveWeeklyDetail[]>({
-    queryKey: ['admin-live-weekly-details'],
-    queryFn: getLiveWeeklyDetails,
+    queryKey: ['admin-live-weekly-details', logDataRange.start, logDataRange.end],
+    queryFn: () =>
+      getLiveWeeklyDetails({
+        start_date: logDataRange.start,
+        end_date: logDataRange.end,
+      }),
     enabled: activeSection === 'supply' || activeSection === 'comparison' || activeSection === 'branches',
     refetchInterval: 30_000,
   })
@@ -833,6 +848,11 @@ function DataSciencePanel({
         </output>
       ) : null}
 
+      <LogDataCalendarFilter
+        value={logDataRange}
+        onChange={onChangeLogDataRange}
+      />
+
       <div
         className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-3 sm:gap-4"
         aria-label="Kategori Log & Data"
@@ -848,36 +868,44 @@ function DataSciencePanel({
           {
             id: 'weekly',
             title: 'Analisis perubahan stok mingguan per mitra',
-            description: 'Ringkasan log mingguan dan rata-rata konsumsi',
-            metric: summaryLoading ? 'Memuat...' : `${summary?.total_logs_this_week ?? 0} log minggu ini`,
+            description: 'Ringkasan log dan rata-rata konsumsi sesuai periode',
+            metric: summaryLoading
+              ? 'Memuat...'
+              : `${summary?.total_logs_this_week ?? 0} log · ${formatLogDataShortBadge(logDataRange)}`,
             Icon: TrendingUp,
           },
           {
             id: 'supply',
             title: 'Penjualan & pasokan mitra',
             description: 'Pantau pergerakan stok keluar dan pasokan',
-            metric: 'Ringkasan pasokan',
+            metric: summaryLoading
+              ? 'Memuat...'
+              : `${(summary?.total_units_consumed ?? 0).toLocaleString('id-ID')} pcs · ${formatLogDataShortBadge(logDataRange)}`,
             Icon: Truck,
           },
           {
             id: 'comparison',
             title: 'Perbandingan penjualan',
             description: 'Bandingkan konsumsi antar produk dan cabang',
-            metric: 'Grafik cabang',
+            metric: `Grafik · ${formatLogDataShortBadge(logDataRange)}`,
             Icon: BarChart3,
           },
           {
             id: 'branches',
             title: 'Cabang',
             description: 'Ringkasan konsumsi dan sisa stok per cabang',
-            metric: `${totalPartners} cabang`,
+            metric: summaryLoading
+              ? 'Memuat...'
+              : `${summary?.active_partners_count ?? 0} / ${totalPartners} cabang aktif`,
             Icon: Store,
           },
           {
             id: 'logs',
             title: 'Log perkembangan per mitra',
             description: 'Riwayat lengkap perubahan stok harian mitra',
-            metric: logPartnersLoading ? 'Memuat...' : `${logPartners.length} mitra`,
+            metric: logPartnersLoading
+              ? 'Memuat...'
+              : `${logPartners.length} mitra · ${formatLogDataShortBadge(logDataRange)}`,
             Icon: History,
           },
         ] as const).map(({ id, title, description, metric, Icon }) => (
@@ -922,9 +950,16 @@ function DataSciencePanel({
           <Dialog.Overlay className="fixed inset-0 z-50 bg-ink-900/60" />
           <Dialog.Content className="fixed inset-x-2 top-1/2 z-50 mx-auto flex max-h-[calc(100dvh-1rem)] w-auto max-w-6xl -translate-y-1/2 flex-col overflow-hidden rounded-xl bg-paper shadow-2xl focus:outline-none sm:inset-x-6 sm:max-h-[calc(100dvh-3rem)]">
             <div className="flex shrink-0 items-center justify-between gap-3 border-b border-line bg-surface px-4 py-3 sm:px-6">
-              <Dialog.Title className="min-w-0 font-display text-base font-semibold text-ink-900 sm:text-lg">
-                {{ reference: 'Referensi & analisis', weekly: 'Analisis Perubahan Stok Mingguan per Mitra', supply: 'Penjualan & pasokan mitra', comparison: 'Perbandingan penjualan', branches: 'Cabang', logs: 'Log perkembangan per mitra' }[activeSection ?? 'reference']}
-              </Dialog.Title>
+              <div className="min-w-0">
+                <Dialog.Title className="min-w-0 font-display text-base font-semibold text-ink-900 sm:text-lg">
+                  {{ reference: 'Referensi & analisis', weekly: 'Analisis Perubahan Stok Mingguan per Mitra', supply: 'Penjualan & pasokan mitra', comparison: 'Perbandingan penjualan', branches: 'Cabang', logs: 'Log perkembangan per mitra' }[activeSection ?? 'reference']}
+                </Dialog.Title>
+                {activeSection && activeSection !== 'reference' ? (
+                  <p className="mt-0.5 truncate text-xs text-muted">
+                    Periode aktif: {formatLogDataRangeLabel(logDataRange)}
+                  </p>
+                ) : null}
+              </div>
               <Dialog.Description className="sr-only">Detail fitur Log & Data</Dialog.Description>
               <Dialog.Close className="grid size-11 shrink-0 place-items-center rounded-md text-ink-700 hover:bg-ink-100 focus-visible:outline-2 focus-visible:outline-ink-900" aria-label="Tutup modal">
                 <X className="size-5" aria-hidden="true" />
@@ -935,7 +970,9 @@ function DataSciencePanel({
 
       <dl className="dashboard-surface grid divide-y divide-line px-4 sm:grid-cols-3 sm:divide-x sm:divide-y-0 sm:px-0">
         <div className="py-3 sm:px-4">
-          <dt className="text-xs font-semibold uppercase tracking-wider text-muted">Log minggu ini</dt>
+          <dt className="text-xs font-semibold uppercase tracking-wider text-muted">
+            Log ({formatLogDataShortBadge(logDataRange)})
+          </dt>
           <dd className="mt-1 font-display text-2xl font-bold tabular-nums text-ink-900">{summaryError ? '—' : summaryLoading ? '…' : summary?.total_logs_this_week ?? 0}</dd>
         </div>
         <div className="py-3 sm:px-4">
@@ -1010,12 +1047,15 @@ function DataSciencePanel({
       )}
 
       {activeSection === 'logs' && <div className="dashboard-surface overflow-hidden">
-        <div className="border-b border-line px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3">
           <h3 className="font-semibold text-ink-900">Log perkembangan per mitra</h3>
+          <span className="text-xs font-medium text-muted">
+            {formatLogDataRangeLabel(logDataRange)}
+          </span>
         </div>
         {logPartnersError ? <div className="p-4"><ErrorState message={getErrorMessage(logPartnersError)} onRetry={onRetry} /></div> : null}
         {logPartnersLoading ? <LoadingState label="Memuat daftar mitra..." /> : null}
-        {!logPartnersLoading && !logPartnersError && logPartners.length === 0 ? <EmptyState title="Belum ada log stok" description="Mitra akan muncul setelah mengirim laporan perubahan stok." /> : null}
+        {!logPartnersLoading && !logPartnersError && logPartners.length === 0 ? <EmptyState title="Belum ada log stok pada periode ini" description={`Tidak ada mitra yang mengirim laporan stok pada ${formatLogDataRangeLabel(logDataRange)}.`} /> : null}
         <div className="divide-y divide-line">
           {logPartners.map((partner) => (
             <button
@@ -3688,14 +3728,25 @@ function AdminDashboard() {
     staleTime: Infinity,
   })
 
+  const [logDataRange, setLogDataRange] = useState<LogDataRange>(() =>
+    getDefaultLogDataWeekRange(),
+  )
   const weeklySummary = useQuery<WeeklySummary>({
-    queryKey: ['admin-live-weekly-summary'],
-    queryFn: () => getLiveWeeklySummary(),
+    queryKey: ['admin-live-weekly-summary', logDataRange.start, logDataRange.end],
+    queryFn: () =>
+      getLiveWeeklySummary({
+        start_date: logDataRange.start,
+        end_date: logDataRange.end,
+      }),
     enabled: user?.role === 'admin' && tab === 'data-science',
   })
   const logPartners = useQuery<StockLogPartner[]>({
-    queryKey: ['admin-stock-log-partners'],
-    queryFn: () => getPartnerStockLogs(),
+    queryKey: ['admin-stock-log-partners', logDataRange.start, logDataRange.end],
+    queryFn: () =>
+      getPartnerStockLogs({
+        start_date: logDataRange.start,
+        end_date: logDataRange.end,
+      }),
     enabled: user?.role === 'admin' && tab === 'data-science',
   })
   const aiInsights = useQuery<AIInsights>({
@@ -4241,6 +4292,8 @@ function AdminDashboard() {
               logPartnersLoading={logPartners.isLoading}
               logPartnersError={logPartners.error}
               totalPartners={metrics.data?.totalBranches ?? 0}
+              logDataRange={logDataRange}
+              onChangeLogDataRange={setLogDataRange}
               onRetry={() => {
                 void weeklySummary.refetch()
                 void logPartners.refetch()

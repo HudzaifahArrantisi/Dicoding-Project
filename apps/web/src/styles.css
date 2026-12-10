@@ -421,3 +421,23 @@
     print-color-adjust: exact !important;
   }
 }
+
+@layer base {
+  img,
+  picture,
+  svg,
+  video,
+  canvas,
+  a:has(img),
+  a:has(picture),
+  [role='img'] {
+    -webkit-user-drag: none;
+    -khtml-user-drag: none;
+    -moz-user-drag: none;
+    -o-user-drag: none;
+    user-drag: none;
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+}

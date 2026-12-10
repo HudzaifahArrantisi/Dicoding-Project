@@ -26,6 +26,41 @@ import {
   type NaiveBayesAnalysisResult,
 } from "../../lib/naive-bayes-analyzer";
 
+function parseIsoDateKey(value?: string): string | null {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const parsed = Date.parse(`${value}T00:00:00Z`);
+  if (Number.isNaN(parsed)) return null;
+  return new Date(parsed).toISOString().slice(0, 10) === value ? value : null;
+}
+
+function resolveAdminDateRange(startParam?: string, endParam?: string) {
+  const todayJakarta = new Date(Date.now() + 7 * 60 * 60_000);
+  const todayStr = todayJakarta.toISOString().slice(0, 10);
+  const todayMs = Date.parse(`${todayStr}T00:00:00Z`);
+  const daysSinceMonday = (todayJakarta.getUTCDay() + 6) % 7;
+  const defaultStart = new Date(todayMs - daysSinceMonday * 86_400_000).toISOString().slice(0, 10);
+  const defaultEnd = new Date(todayMs + (6 - daysSinceMonday) * 86_400_000).toISOString().slice(0, 10);
+
+  let startDate = parseIsoDateKey(startParam) ?? defaultStart;
+  let endDate = parseIsoDateKey(endParam) ?? (parseIsoDateKey(startParam) ? startDate : defaultEnd);
+  if (startDate > endDate) {
+    const tmp = startDate;
+    startDate = endDate;
+    endDate = tmp;
+  }
+
+  const endMs = Date.parse(`${endDate}T00:00:00Z`);
+  const nextDayStr = new Date(endMs + 86_400_000).toISOString().slice(0, 10);
+
+  return {
+    todayStr,
+    startDate,
+    endDate,
+    startIso: `${startDate}T00:00:00+07:00`,
+    endExclusiveIso: `${nextDayStr}T00:00:00+07:00`,
+  };
+}
+
 export const adminModule = new Elysia({ prefix: "/admin" })
   .get("/metrics", async ({ headers, set }) => {
     const user = await getAuthUser(headers);
@@ -571,7 +606,7 @@ export const adminModule = new Elysia({ prefix: "/admin" })
 
     return { data: rows };
   })
-  .get("/stock-logs/partners", async ({ headers, set }) => {
+  .get("/stock-logs/partners", async ({ headers, query, set }) => {
     const user = await getAuthUser(headers);
     if (!user) {
       set.status = 401;
@@ -582,17 +617,37 @@ export const adminModule = new Elysia({ prefix: "/admin" })
       return { error: "Forbidden: Admin only" };
     }
 
-    const rows = await db.execute(sql`
-      SELECT p.id AS partner_id, p.name AS partner_name,
-        COUNT(sl.id)::int AS log_count, MAX(sl.created_at) AS latest_update
-      FROM partners p
-      JOIN stock_logs sl ON sl.partner_id = p.id
-      WHERE p.is_active = true
-      GROUP BY p.id, p.name
-      ORDER BY MAX(sl.created_at) DESC, p.name ASC
-    `);
+    const hasRange = Boolean(query.start_date || query.end_date);
+    const range = hasRange ? resolveAdminDateRange(query.start_date, query.end_date) : null;
+
+    const rows = range
+      ? await db.execute(sql`
+          SELECT p.id AS partner_id, p.name AS partner_name,
+            COUNT(sl.id)::int AS log_count, MAX(sl.created_at) AS latest_update
+          FROM partners p
+          JOIN stock_logs sl ON sl.partner_id = p.id
+          WHERE p.is_active = true
+            AND sl.created_at >= ${range.startIso}::timestamptz
+            AND sl.created_at < ${range.endExclusiveIso}::timestamptz
+          GROUP BY p.id, p.name
+          ORDER BY MAX(sl.created_at) DESC, p.name ASC
+        `)
+      : await db.execute(sql`
+          SELECT p.id AS partner_id, p.name AS partner_name,
+            COUNT(sl.id)::int AS log_count, MAX(sl.created_at) AS latest_update
+          FROM partners p
+          JOIN stock_logs sl ON sl.partner_id = p.id
+          WHERE p.is_active = true
+          GROUP BY p.id, p.name
+          ORDER BY MAX(sl.created_at) DESC, p.name ASC
+        `);
 
     return { data: rows };
+  }, {
+    query: t.Object({
+      start_date: t.Optional(t.String()),
+      end_date: t.Optional(t.String()),
+    }),
   })
   .get("/stock-logs/export", async ({ headers, set }) => {
     const user = await getAuthUser(headers);
@@ -688,10 +743,11 @@ export const adminModule = new Elysia({ prefix: "/admin" })
 
     return { data: rows };
   })
-  .get("/weekly-details/live", async ({ headers, set }) => {
+  .get("/weekly-details/live", async ({ headers, query, set }) => {
     const user = await getAuthUser(headers);
     if (!user) { set.status = 401; return { error: "Unauthorized" }; }
     if (user.role !== "admin") { set.status = 403; return { error: "Forbidden: Admin only" }; }
+    const range = resolveAdminDateRange(query.start_date, query.end_date);
     const rows = await retryTransientRead(() => db.execute(sql`
       SELECT p.id::text AS partner_id, p.name AS partner_name,
         COALESCE(NULLIF(p.regency_name, ''), 'Tidak diketahui') AS city,
@@ -705,8 +761,8 @@ export const adminModule = new Elysia({ prefix: "/admin" })
         FROM stock_logs sl
         WHERE sl.partner_id = p.id AND sl.product_id = pr.id
           AND sl.source = 'manual_update'
-          AND sl.created_at >= (date_trunc('week', NOW() AT TIME ZONE 'Asia/Jakarta') AT TIME ZONE 'Asia/Jakarta')
-          AND sl.created_at <= NOW()
+          AND sl.created_at >= ${range.startIso}::timestamptz
+          AND sl.created_at < ${range.endExclusiveIso}::timestamptz
       ) logs ON TRUE
       WHERE p.is_active AND pr.is_active
       ORDER BY p.name, pr.name
@@ -714,11 +770,17 @@ export const adminModule = new Elysia({ prefix: "/admin" })
       product_id: string; product_name: string; current_qty: number; consumed: number }>;
     return { data: rows.map((row) => ({ ...row, current_qty: Number(row.current_qty),
       consumed: Number(row.consumed) })) };
+  }, {
+    query: t.Object({
+      start_date: t.Optional(t.String()),
+      end_date: t.Optional(t.String()),
+    }),
   })
-  .get("/weekly-summary/live", async ({ headers, set }) => {
+  .get("/weekly-summary/live", async ({ headers, query, set }) => {
     const user = await getAuthUser(headers);
     if (!user) { set.status = 401; return { error: "Unauthorized" }; }
     if (user.role !== "admin") { set.status = 403; return { error: "Forbidden: Admin only" }; }
+    const range = resolveAdminDateRange(query.start_date, query.end_date);
     const rows = await retryTransientRead(() => db.execute(sql<{
       day: string; partner_id: string; partner_name: string; log_count: number; consumed: number;
     }>`
@@ -728,8 +790,8 @@ export const adminModule = new Elysia({ prefix: "/admin" })
         COALESCE(SUM(GREATEST(sl.qty_before - sl.qty_after, 0)), 0)::int AS consumed
       FROM stock_logs sl JOIN partners p ON p.id = sl.partner_id
       WHERE sl.source = 'manual_update'
-        AND sl.created_at >= (date_trunc('week', NOW() AT TIME ZONE 'Asia/Jakarta') AT TIME ZONE 'Asia/Jakarta')
-        AND sl.created_at <= NOW()
+        AND sl.created_at >= ${range.startIso}::timestamptz
+        AND sl.created_at < ${range.endExclusiveIso}::timestamptz
       GROUP BY day, sl.partner_id, p.name
       ORDER BY day, p.name
     `)) as unknown as Array<{
@@ -746,14 +808,23 @@ export const adminModule = new Elysia({ prefix: "/admin" })
       activePartners.add(row.partner_id);
       totalConsumed += Number(row.consumed);
     }
-    const todayJakarta = new Date(Date.now() + 7 * 60 * 60_000);
-    const daysSinceMonday = (todayJakarta.getUTCDay() + 6) % 7;
-    const dailyBreakdown = Array.from({ length: daysSinceMonday + 1 }, (_, index) => {
-      const day = new Date(todayJakarta.getTime() - (daysSinceMonday - index) * 86_400_000)
-        .toISOString().slice(0, 10);
+    const startMs = Date.parse(`${range.startDate}T00:00:00Z`);
+    const effectiveEndStr =
+      range.startDate <= range.todayStr && range.endDate > range.todayStr
+        ? range.todayStr
+        : range.endDate;
+    const endMs = Date.parse(`${effectiveEndStr}T00:00:00Z`);
+    const totalDays = Math.min(
+      62,
+      Math.max(1, Math.round((endMs - startMs) / 86_400_000) + 1),
+    );
+    const dailyBreakdown = Array.from({ length: totalDays }, (_, index) => {
+      const day = new Date(startMs + index * 86_400_000).toISOString().slice(0, 10);
       return byDay.get(day) ?? { day, active_partners: 0, log_count: 0 };
     });
     return { data: {
+      start_date: range.startDate,
+      end_date: range.endDate,
       total_logs_this_week: dailyBreakdown.reduce((sum, day) => sum + day.log_count, 0),
       active_partners_count: activePartners.size,
       total_units_consumed: totalConsumed,
@@ -761,6 +832,11 @@ export const adminModule = new Elysia({ prefix: "/admin" })
       partner_daily_log_breakdown: rows.map((row) => ({ day: row.day, partner_id: row.partner_id,
         partner_name: row.partner_name, log_count: Number(row.log_count) })),
     } };
+  }, {
+    query: t.Object({
+      start_date: t.Optional(t.String()),
+      end_date: t.Optional(t.String()),
+    }),
   })
   .get("/weekly-summary", async ({ headers, set }) => {
     const user = await getAuthUser(headers);
