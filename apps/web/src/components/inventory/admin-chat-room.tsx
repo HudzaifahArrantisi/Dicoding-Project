@@ -979,20 +979,16 @@ export function AdminChatRoom({
                   </p>
                 </div>
 
-                <div className="grid w-full grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="flex max-w-[540px] flex-wrap items-center justify-center gap-2">
                   {ADMIN_SUGGESTIONS.map((item) => (
                     <button
                       key={item.title}
                       type="button"
+                      title={item.desc}
                       onClick={() => void send(item.prompt)}
-                      className="flex min-h-[76px] cursor-pointer flex-col items-start justify-center rounded-[var(--r-card)] border border-[var(--border)] bg-[var(--surface)] px-4 py-3.5 text-left shadow-[var(--shadow-card)] transition-colors duration-150 hover:bg-[var(--surface-muted)]/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand)]"
+                      className="inline-flex min-h-10 cursor-pointer items-center rounded-full border border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-[13px] leading-[18px] font-medium text-[var(--ink)] shadow-[var(--shadow-card)] transition-all duration-150 hover:border-[var(--ink-muted)]/40 hover:bg-[var(--surface-muted)] active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand)]"
                     >
-                      <span className="text-[15px] leading-[22px] font-semibold text-[var(--ink)]">
-                        {item.title}
-                      </span>
-                      <span className="mt-0.5 line-clamp-2 text-[13px] leading-[18px] text-[var(--ink-muted)]">
-                        {item.desc}
-                      </span>
+                      {item.title}
                     </button>
                   ))}
                 </div>

@@ -1098,21 +1098,16 @@ export function MitraChatRoom({
                 </p>
               </div>
 
-              <div className="grid w-full grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="flex max-w-[540px] flex-wrap items-center justify-center gap-2">
                 {MITRA_SUGGESTIONS.map((item) => (
                   <button
                     key={item.title}
                     type="button"
                     title={item.desc}
                     onClick={() => void send(item.prompt)}
-                    className="flex min-h-[84px] cursor-pointer flex-col justify-center rounded-[var(--r-card)] border border-[var(--border)] bg-[var(--surface)] p-4 text-left shadow-[var(--shadow-card)] transition-colors duration-150 hover:border-[var(--ink-muted)]/40 hover:bg-[var(--surface-muted)]"
+                    className="inline-flex min-h-10 cursor-pointer items-center rounded-full border border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-[13px] leading-[18px] font-medium text-[var(--ink)] shadow-[var(--shadow-card)] transition-all duration-150 hover:border-[var(--ink-muted)]/40 hover:bg-[var(--surface-muted)] active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand)]"
                   >
-                    <p className="text-[14px] leading-[20px] font-semibold text-[var(--ink)]">
-                      {item.title}
-                    </p>
-                    <p className="mt-1 line-clamp-2 text-[13px] leading-[18px] text-[var(--ink-muted)]">
-                      {item.desc}
-                    </p>
+                    {item.title}
                   </button>
                 ))}
               </div>
