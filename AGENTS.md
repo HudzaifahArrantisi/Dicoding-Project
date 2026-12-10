@@ -168,6 +168,11 @@ Before starting, ask the user when antislop applies: during the work, or after i
 
 ### Catatan Perubahan Harian (Daily Changelog)
 
+#### 2026-12-10
+- **Progress & Status Bar Analisis Data Realtime di Halaman Log & Data Admin (`apps/api/src/lib/analysis-runs.ts`, `apps/api/src/modules/analysis/index.ts`, `apps/web/src/lib/api/analysis.ts`, `apps/web/src/routes/admin.tsx`)**:
+  - Mengubah `POST /analysis/runs` menjadi async (`202 Accepted` dengan `status: "creating"`) yang menjalankan 5 tahapan nyata pipeline Data Science di latar belakang (*Agregasi data mingguan*, *Segmentasi profil mitra*, *Matriks penyerapan produk*, *Ringkasan operational insight*, dan *Menyimpan artefak laporan*), memperbarui `current_step` & `steps` di PostgreSQL serta memicu event SSE `ai` pada setiap transisi tahapan.
+  - Saat Admin mengklik **Mulai analisis** di modal **Pilih periode analisis data**, modal langsung tertutup dan tombol **Perbarui analisis** berubah menjadi kartu status & progress bar realtime yang menampilkan tahapan aktif dari server, nomor langkah (`X/5`), persentase progres nyata, 5 titik indikator tahapan, serta otomatis mengarahkan ke **AI Insights** setelah run selesai (`draft`).
+
 #### 2026-12-09
 - **Penyelarasan Tema Hangat Modal Admin & Ikon Status Penarikan (`apps/web/src/routes/admin.tsx`, `apps/web/src/components/inventory/ai-insights-modals.tsx`, `apps/web/src/components/inventory/three-d-pie-chart.tsx`, `apps/web/src/components/inventory/analysis-run-preview-modal.tsx`)**:
   - Meredesain modal **Pilih periode analisis data**, seluruh 4 modal detail **AI Insights** (*Konsumsi 4 produk*, *Mitra paling laku*, *Aktivitas wilayah*, *Mitra paling aktif*), palet donut `ThreeDPieChart` (mengganti warna navy menjadi palet hangat Daisuki `#D9302A` + warm charcoal/taupe/sand), serta modal **Pratinjau hasil Data Science** agar seragam memakai `AdminModal`, `AdminButton`, `StatusBadge`, dan token tema hangat tanpa warna navy.

@@ -166,6 +166,9 @@ daisuki-inventory/
 
 ## Catatan Perubahan Harian (Daily Changelog)
 
+### 2026-12-10
+- **Progress & Status Bar Analisis Data Realtime Admin (`analysis-runs.ts`, `analysis/index.ts`, `lib/api/analysis.ts`, `admin.tsx`)**: Mengubah `POST /analysis/runs` menjadi async (`202 creating`) dengan pembaruan `current_step`, `steps` (5 tahap nyata Data Science), dan event SSE `ai` di setiap langkah; modal periode analisis kini langsung tertutup saat diklik **Mulai analisis** dan tombol **Perbarui analisis** berubah menjadi progress/status bar realtime berbasis status aktual server.
+
 ### 2026-12-09
 - **Penyelarasan Tema Hangat Modal Admin & Ikon Status Penarikan (`admin.tsx`, `ai-insights-modals.tsx`, `three-d-pie-chart.tsx`, `analysis-run-preview-modal.tsx`)**: Menyelaraskan modal **Pilih periode analisis data**, 4 modal detail **AI Insights** + palet donut hangat (tanpa navy), serta modal **Pratinjau hasil Data Science** ke `AdminModal` & token `ui-app/`; mengganti pill teks status penarikan per mitra menjadi ikon saja (`CheckCircle2` hijau / `RefreshCw` kuning).
 - **Redesign Visual Portal Mitra (`/mitra`) & Komponen Bersama `ui-app/` (`admin-tokens.css`, `components/ui-app/*`, `components/ui-admin/index.ts`, `components/mitra/navigation.tsx`, `routes/mitra.tsx`, `mitra-chat-room.tsx`, `batch-detail-modal.tsx`, `region-picker.tsx`)**: Memindahkan komponen reusable ke `ui-app/` bersama Admin + menambah `StickyActionBar`, `ProductCard`, `DayStrip`, `LedgerRow`, `FileDropzone`, dan `ChatShell`; menerapkan token & font `Plus Jakarta Sans` identik pada `.mitra-shell`/`.mitra-modal`; meredesain navigasi responsif (`MitraDesktopPillNav` + `MitraMobileTopbar` + `MitraMobileBottomNav`) serta seluruh 6 halaman Mitra (**Stok saya**, **Pesan**, **Lacak**, **Log stok**, **Profil**, **Chat AI**) murni visual tanpa menyentuh logic/API/route.

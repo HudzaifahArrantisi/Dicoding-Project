@@ -37,7 +37,7 @@ export async function getAnalysisArtifacts(id: string) {
 }
 
 export async function createAnalysisRun(start_date: string, end_date: string) {
-  return apiRequest<{ id: string }>('/analysis/runs', { method: 'POST', body: JSON.stringify({ start_date, end_date }) })
+  return apiRequest<{ id: string; status?: AnalysisRun['status'] }>('/analysis/runs', { method: 'POST', body: JSON.stringify({ start_date, end_date }) })
 }
 
 export interface RawReference {

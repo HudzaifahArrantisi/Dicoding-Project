@@ -167,9 +167,9 @@ export const analysisModule = new Elysia({ prefix: "/analysis" })
     if (!validPeriod(body.start_date, body.end_date)) {
       set.status = 422; return { error: "Periode harus tanggal valid, maksimal 31 hari, dan tidak boleh di masa depan" };
     }
-    const id = await createAnalysisDraft(body.start_date, body.end_date, user.userId);
-    set.status = typeof Bun === "undefined" ? 202 : 201;
-    return { id, status: typeof Bun === "undefined" ? "creating" : "draft" };
+    const id = await createAnalysisDraft(body.start_date, body.end_date, user.userId, { async: true });
+    set.status = 202;
+    return { id, status: "creating" };
   }, { body: t.Object({ start_date: t.String(), end_date: t.String() }) })
   .post("/runs/:id/approve", async ({ headers, params, set }) => {
     const user = await getAuthUser(headers);

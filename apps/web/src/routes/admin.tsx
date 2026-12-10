@@ -525,6 +525,8 @@ function DataSciencePanel({
 }) {
   const queryClient = useQueryClient()
   const [startingAi, setStartingAi] = useState(false)
+  const [trackingRunId, setTrackingRunId] = useState<string | null>(null)
+  const handledRunIdRef = useRef<string | null>(null)
   const [periodModalOpen, setPeriodModalOpen] = useState(false)
   const todayWib = useMemo(() => new Date(Date.now() + 7 * 60 * 60_000).toISOString().slice(0, 10), [])
   const defaultWeekRange = useMemo(() => {
@@ -549,6 +551,74 @@ function DataSciencePanel({
     queryKey: ['admin-raw-references'],
     queryFn: getRawReferences,
   })
+  const analysisRunsQuery = useQuery<{ runs: AnalysisRun[]; active_run_id: string | null }>({
+    queryKey: ['analysis-runs'],
+    queryFn: getAnalysisRuns,
+    refetchInterval: (query) => {
+      const runs = query.state.data?.runs ?? []
+      const hasCreating = runs.some((r) => r.status === 'creating')
+      return trackingRunId || startingAi || hasCreating ? 1000 : false
+    },
+  })
+  const trackedRun = useMemo(() => {
+    const runs = analysisRunsQuery.data?.runs ?? []
+    if (trackingRunId) {
+      return runs.find((r) => r.id === trackingRunId) ?? null
+    }
+    return runs.find((r) => r.status === 'creating') ?? null
+  }, [analysisRunsQuery.data?.runs, trackingRunId])
+
+  const isAnalysisRunning = startingAi || trackedRun?.status === 'creating'
+
+  const analysisProgress = useMemo(() => {
+    const TOTAL_STEPS = 5
+    const steps = trackedRun?.steps ?? []
+    const succeededCount = steps.filter((s) => s.status === 'succeeded').length
+    const hasRunning = steps.some((s) => s.status === 'running')
+    const currentIndex = Math.min(
+      TOTAL_STEPS,
+      succeededCount + (hasRunning ? 1 : steps.length === 0 ? 1 : 0),
+    )
+    const rawPct =
+      trackedRun?.status === 'draft'
+        ? 100
+        : Math.round(((succeededCount + (hasRunning ? 0.45 : 0.12)) / TOTAL_STEPS) * 100)
+    const pct = Math.max(8, Math.min(99, rawPct))
+    const label =
+      trackedRun?.current_step?.trim() ||
+      (startingAi
+        ? 'Memulai pipeline analisis...'
+        : steps.find((s) => s.status === 'running')?.label || 'Memproses analisis data...')
+    return {
+      totalSteps: TOTAL_STEPS,
+      succeededCount,
+      currentIndex,
+      pct,
+      label,
+      steps,
+    }
+  }, [trackedRun, startingAi])
+
+  useEffect(() => {
+    if (!trackingRunId || !trackedRun) return
+    if (trackedRun.id !== trackingRunId) return
+    if (handledRunIdRef.current === trackedRun.id) return
+
+    if (trackedRun.status === 'draft') {
+      handledRunIdRef.current = trackedRun.id
+      setTrackingRunId(null)
+      setAnalysisRun(trackedRun.id)
+      const rangeText = `${trackedRun.start_date} s/d ${trackedRun.end_date}`
+      setLastCreatedRange({ start: trackedRun.start_date, end: trackedRun.end_date })
+      void queryClient.invalidateQueries({ queryKey: ['analysis-runs'] })
+      toast.success(`Run analisis (${rangeText}) selesai. Lanjutkan Training model di AI Insights.`)
+      onAnalysisCreated(trackedRun.id)
+    } else if (trackedRun.status === 'failed') {
+      handledRunIdRef.current = trackedRun.id
+      setTrackingRunId(null)
+      toast.error(trackedRun.error || 'Analisis data gagal dijalankan.')
+    }
+  }, [trackingRunId, trackedRun, queryClient, onAnalysisCreated])
   const visibleReferences = rawReferences.data?.files.filter((file) => showAllReferences || file.origin === 'admin') ?? []
   const adminReferenceCount = rawReferences.data?.files.filter((file) => file.origin === 'admin').length ?? 0
   const partnerLogs = useQuery<StockLog[]>({
@@ -612,15 +682,23 @@ function DataSciencePanel({
       toast.error(periodValidationError)
       return
     }
+    const start = periodStart
+    const end = periodEnd
+    setPeriodModalOpen(false)
     setStartingAi(true)
+    setLastCreatedRange({ start, end })
     try {
-      const created = await createAnalysisRun(periodStart, periodEnd)
-      setAnalysisRun(created.id)
-      setLastCreatedRange({ start: periodStart, end: periodEnd })
-      setPeriodModalOpen(false)
-      await queryClient.invalidateQueries({ queryKey: ['analysis-runs'] })
-      toast.success(`Run analisis (${periodStart} s/d ${periodEnd}) dibuat. Lanjutkan Training model di AI Insights.`)
-      onAnalysisCreated(created.id)
+      const created = await createAnalysisRun(start, end)
+      handledRunIdRef.current = null
+      if (created.status === 'draft') {
+        setAnalysisRun(created.id)
+        await queryClient.invalidateQueries({ queryKey: ['analysis-runs'] })
+        toast.success(`Run analisis (${start} s/d ${end}) selesai. Lanjutkan Training model di AI Insights.`)
+        onAnalysisCreated(created.id)
+      } else {
+        setTrackingRunId(created.id)
+        await queryClient.invalidateQueries({ queryKey: ['analysis-runs'] })
+      }
     } catch (error) {
       toast.error(getErrorMessage(error))
     } finally {
@@ -669,19 +747,83 @@ function DataSciencePanel({
         titleId="data-science-title"
         description="Kelola data referensi, ringkasan konsumsi mingguan, dan riwayat perubahan stok mitra."
         actions={
-          <AdminButton
-            variant="primary"
-            size="md"
-            onClick={() => setPeriodModalOpen(true)}
-            disabled={startingAi}
-          >
-            {startingAi ? (
-              <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-            ) : (
+          isAnalysisRunning ? (
+            <div
+              role="status"
+              aria-live="polite"
+              className="w-full sm:w-[340px] rounded-[var(--r-control)] border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2.5 shadow-[var(--shadow-card)]"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex min-w-0 items-center gap-2">
+                  <Loader2
+                    className="size-3.5 shrink-0 animate-spin text-[var(--brand)]"
+                    aria-hidden="true"
+                  />
+                  <span
+                    className="truncate text-[12px] leading-[16px] font-semibold text-[var(--ink)]"
+                    title={analysisProgress.label}
+                  >
+                    {analysisProgress.label}
+                  </span>
+                </div>
+                <span className="shrink-0 text-[12px] leading-[16px] font-semibold tabular-nums text-[var(--brand)]">
+                  {analysisProgress.currentIndex}/{analysisProgress.totalSteps} · {analysisProgress.pct}%
+                </span>
+              </div>
+
+              <div
+                role="progressbar"
+                aria-label="Progres analisis data"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={analysisProgress.pct}
+                className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-muted)]"
+              >
+                <div
+                  className="h-full rounded-full bg-[var(--brand)] transition-[width] duration-300 ease-out"
+                  style={{ width: `${analysisProgress.pct}%` }}
+                />
+              </div>
+
+              <div className="mt-1.5 flex items-center justify-between gap-2 text-[12px] leading-[16px] text-[var(--ink-muted)]">
+                <span className="truncate tabular-nums">
+                  {trackedRun
+                    ? `${trackedRun.start_date} s/d ${trackedRun.end_date}`
+                    : lastCreatedRange
+                      ? `${lastCreatedRange.start} s/d ${lastCreatedRange.end}`
+                      : 'Menyiapkan periode'}
+                </span>
+                <div className="flex shrink-0 items-center gap-1" aria-hidden="true">
+                  {Array.from({ length: analysisProgress.totalSteps }).map((_, idx) => {
+                    const step = analysisProgress.steps.at(idx)
+                    const dotClass =
+                      !step
+                        ? 'bg-[var(--border)]'
+                        : step.status === 'succeeded'
+                          ? 'bg-[var(--success)]'
+                          : step.status === 'running'
+                            ? 'bg-[var(--brand)] animate-pulse'
+                            : 'bg-[var(--danger)]'
+                    return (
+                      <span
+                        key={idx}
+                        className={`size-1.5 rounded-full transition-colors ${dotClass}`}
+                      />
+                    )
+                  })}
+                </div>
+              </div>
+            </div>
+          ) : (
+            <AdminButton
+              variant="primary"
+              size="md"
+              onClick={() => setPeriodModalOpen(true)}
+            >
               <RefreshCw className="size-4" aria-hidden="true" />
-            )}
-            <span>{startingAi ? 'Memproses...' : 'Perbarui analisis'}</span>
-          </AdminButton>
+              <span>Perbarui analisis</span>
+            </AdminButton>
+          )
         }
       />
 
