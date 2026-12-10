@@ -1060,42 +1060,42 @@ function StocksPanel({
           className="pointer-events-none absolute -bottom-20 -left-12 size-56 rounded-full bg-[#FF9A8B]/15 blur-3xl"
         />
 
-        <div className="relative z-10 space-y-6">
+        <div className="relative z-10 space-y-6 font-[var(--font-admin)]">
           <div className="min-w-0 space-y-1">
             <h1
               id="stock-heading"
-              className="text-[20px] leading-[26px] font-bold tracking-[-0.02em] text-white sm:text-[22px] sm:leading-[28px]"
+              className="text-[20px] leading-[26px] font-normal tracking-[-0.015em] text-white sm:text-[22px] sm:leading-[28px]"
             >
               Laporan omset, stok toko anda dan Pusat
             </h1>
-            <p className="text-[13px] leading-[18px] text-white/75">
+            <p className="text-[13px] leading-[18px] font-light text-white/80">
               Ringkasan estimasi penjualan harian &amp; mingguan cabang Anda
             </p>
           </div>
 
-          {/* 1. Estimasi Penjualan Harian & Mingguan langsung di atas header (tanpa kotak/border) */}
+          {/* 1. Estimasi Penjualan Harian & Mingguan langsung di atas header (tanpa kotak/border, tipografi tipis Plus Jakarta Sans) */}
           {financeData ? (
             <div className="grid grid-cols-1 gap-4 border-t border-white/15 pt-5 sm:grid-cols-2 sm:gap-0 sm:divide-x sm:divide-white/15">
               <div className="min-w-0 sm:pr-6">
-                <p className="text-[13px] leading-[18px] font-medium text-white/80">
+                <p className="text-[13px] leading-[18px] font-light text-white/80">
                   Estimasi penjualan hari ini (WIB)
                 </p>
-                <p className="mt-1.5 text-[32px] leading-[38px] font-bold tracking-[-0.03em] tabular-nums text-white sm:text-[36px] sm:leading-[42px]">
+                <p className="mt-1.5 text-[32px] leading-[38px] font-light tracking-[-0.025em] tabular-nums text-white sm:text-[36px] sm:leading-[42px]">
                   {formatRp(Number(financeData.sales_estimate_today))}
                 </p>
-                <p className="mt-1.5 text-[13px] leading-[18px] text-white/75 tabular-nums">
+                <p className="mt-1.5 text-[13px] leading-[18px] font-light text-white/75 tabular-nums">
                   {financeData.stock_outflow_units_today.toLocaleString('id-ID')} pcs keluar hari ini
                 </p>
               </div>
 
               <div className="min-w-0 border-t border-white/15 pt-4 sm:border-t-0 sm:pt-0 sm:pl-6">
-                <p className="text-[13px] leading-[18px] font-medium text-white/80">
+                <p className="text-[13px] leading-[18px] font-light text-white/80">
                   Estimasi minggu ini (minggu {financeData.current_week})
                 </p>
-                <p className="mt-1.5 text-[28px] leading-[34px] font-bold tracking-[-0.03em] tabular-nums text-white sm:text-[36px] sm:leading-[42px]">
+                <p className="mt-1.5 text-[28px] leading-[34px] font-light tracking-[-0.025em] tabular-nums text-white sm:text-[36px] sm:leading-[42px]">
                   {formatRp(Number(financeData.sales_estimate_current_week))}
                 </p>
-                <p className="mt-1.5 text-[13px] leading-[18px] text-white/75 tabular-nums">
+                <p className="mt-1.5 text-[13px] leading-[18px] font-light text-white/75 tabular-nums">
                   {financeData.stock_outflow_units_current_week.toLocaleString('id-ID')} pcs keluar ·{' '}
                   {Number(financeData.current_week_start_date.slice(8))}–
                   {Number(financeData.current_week_end_date.slice(8))}{' '}
