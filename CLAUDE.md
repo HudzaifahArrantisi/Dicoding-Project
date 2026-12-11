@@ -167,6 +167,7 @@ daisuki-inventory/
 ## Catatan Perubahan Harian (Daily Changelog)
 
 ### 2026-12-12
+- **Default Tab Status Pesanan Mitra (`lib/mitra-order-tracking.ts`, `mitra-order-tracking.test.ts`, `routes/mitra.tsx`)**: Mengubah default `pickDefaultOrderStatusFilter()` agar otomatis mengarah ke tab status pesanan yang sedang aktif (`dalam_pengiriman` ➔ `dipacking` ➔ `disetujui` ➔ `diproses` ➔ `ditunda`), dan otomatis masuk ke tab **`Selesai`** bila tidak ada pesanan aktif, disertai auto-scroll pill aktif ke tengah bar filter.
 - **Animasi Ikon Status Pesanan Mitra (`routes/mitra.tsx`, `admin-tokens.css`)**: Menambahkan animasi ikon jam berputar (`Menunggu persetujuan`), ceklis berdenyut lembut (`Disetujui`), dan kardus sedang dikemas (`Dipacking`) di badge status pesanan Mitra dengan dukungan `prefers-reduced-motion`.
 - **Modal Konfirmasi Pengiriman Admin (`apps/web/src/routes/admin.tsx`)**: Memindahkan konfirmasi sebelum barang dikirim (`Tahan dulu (belum siap)` vs `Ya, kirim sekarang`) dari kotak inline di bawah `OrderDetailModal` menjadi `AdminModal` konfirmasi tersendiri.
 - **Animasi Truk Pengiriman & Ikon Barcode di Status Pesanan Mitra (`routes/mitra.tsx`, `styles/admin-tokens.css`)**: Menambahkan animasi ikon truk melaju di jalan menuju ikon toko mitra (`Store`) pada badge status `Dalam pengiriman` (compositor-only + `prefers-reduced-motion`) dan mengganti pill teks `Pindai barcode untuk terima` menjadi ikon `ScanBarcode` saja.

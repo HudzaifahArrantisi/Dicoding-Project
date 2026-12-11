@@ -7,11 +7,11 @@ import {
 } from './mitra-order-tracking'
 
 describe('pickDefaultOrderStatusFilter', () => {
-  test('returns semua when there are no orders', () => {
-    expect(pickDefaultOrderStatusFilter([])).toBe('semua')
+  test('returns selesai when there are no orders', () => {
+    expect(pickDefaultOrderStatusFilter([])).toBe('selesai')
   })
 
-  test('focuses active order stage instead of staying on semua', () => {
+  test('focuses active order stage instead of staying on selesai', () => {
     const orders: TrackableOrderSummary[] = [
       { id: '1', order_no: 'PO-001', status: 'selesai' },
       { id: '2', order_no: 'PO-002', status: 'dipacking' },
@@ -29,29 +29,27 @@ describe('pickDefaultOrderStatusFilter', () => {
     expect(pickDefaultOrderStatusFilter(orders)).toBe('dalam_pengiriman')
   })
 
-  test('returns semua when all orders are already selesai, or ditolak if latest is ditolak', () => {
+  test('returns selesai when there are no active orders (all selesai, ditolak, or dibatalkan)', () => {
     expect(
       pickDefaultOrderStatusFilter([
         { id: '1', order_no: 'PO-001', status: 'ditolak' },
         { id: '2', order_no: 'PO-002', status: 'selesai' },
       ]),
-    ).toBe('ditolak')
+    ).toBe('selesai')
 
     expect(
       pickDefaultOrderStatusFilter([
         { id: '1', order_no: 'PO-001', status: 'selesai' },
         { id: '2', order_no: 'PO-002', status: 'selesai' },
       ]),
-    ).toBe('semua')
-  })
+    ).toBe('selesai')
 
-  test('returns semua if latest order is dibatalkan', () => {
     expect(
       pickDefaultOrderStatusFilter([
         { id: '1', order_no: 'PO-001', status: 'dibatalkan' },
         { id: '2', order_no: 'PO-002', status: 'selesai' },
       ]),
-    ).toBe('semua')
+    ).toBe('selesai')
   })
 })
 

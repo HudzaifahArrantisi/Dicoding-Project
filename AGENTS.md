@@ -169,6 +169,9 @@ Before starting, ask the user when antislop applies: during the work, or after i
 ### Catatan Perubahan Harian (Daily Changelog)
 
 #### 2026-12-12
+- **Default Tab Status Pesanan Mitra (`selesai` jika tidak ada pesanan aktif) (`apps/web/src/lib/mitra-order-tracking.ts`, `mitra-order-tracking.test.ts`, `apps/web/src/routes/mitra.tsx`)**:
+  - Memperbarui `pickDefaultOrderStatusFilter()` agar secara otomatis memilih tab status pesanan yang sedang aktif (prioritas: `dalam_pengiriman` ➔ `dipacking` ➔ `disetujui` ➔ `diproses` ➔ `ditunda`), dan jika tidak ada pesanan aktif maka default langsung masuk ke tab **`Selesai`** (bukan `Semua` atau `Ditolak`).
+  - Menambahkan auto-scroll pill filter aktif ke tengah strip horizontal agar tab `Selesai` atau tab aktif langsung terlihat di layar mobile/desktop.
 - **Animasi Ikon Status Pesanan Mitra (`Menunggu persetujuan`, `Disetujui`, `Dipacking`) (`apps/web/src/routes/mitra.tsx`, `apps/web/src/styles/admin-tokens.css`)**:
   - Menambahkan animasi CSS GPU-composited (dengan dukungan `prefers-reduced-motion`) pada badge status pesanan di portal Mitra: ikon jam dengan jarum menit berputar (`.status-clock-minute`) untuk `Menunggu persetujuan`, ikon ceklis berdenyut lembut (`.status-check-pop`) untuk `Disetujui`, dan ikon kardus dengan barang masuk & pantulan ringan (`.status-pack-item` + `.status-pack-box`) untuk `Dipacking` (melengkapi animasi truk `Dalam pengiriman`).
 - **Modal Konfirmasi Pengiriman Admin (`apps/web/src/routes/admin.tsx`)**:

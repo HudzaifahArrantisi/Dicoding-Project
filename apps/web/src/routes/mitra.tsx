@@ -1963,6 +1963,7 @@ function OrderHistory({
   })
   const initializedFilterRef = useRef((query.data?.length ?? 0) > 0)
   const previousTourFilter = useRef<MitraOrderStatusFilter | null>(null)
+  const filterTabRefs = useRef<Partial<Record<MitraOrderStatusFilter, HTMLButtonElement | null>>>({})
 
   const allOrders = query.data ?? []
   const hasShipment = allOrders.some((order) => order.status === 'dalam_pengiriman')
@@ -2016,6 +2017,16 @@ function OrderHistory({
     }
   }, [deliveryTourStep, query.data, query.isSuccess, statusFilter])
 
+  useEffect(() => {
+    const activeButton = filterTabRefs.current[statusFilter]
+    if (!activeButton) return
+    activeButton.scrollIntoView({
+      behavior: 'smooth',
+      inline: 'center',
+      block: 'nearest',
+    })
+  }, [statusFilter, allOrders.length])
+
   const handleReceiptFile = async (file?: File) => {
     if (!file) return
     setPreparingPhoto(true)
@@ -2056,7 +2067,6 @@ function OrderHistory({
 
   const filterTabs: { status: MitraOrderStatusFilter; label: string; fullLabel: string }[] = [
     { status: 'semua', label: 'Semua', fullLabel: 'Semua' },
-    { status: 'ditunda', label: 'Tunda', fullLabel: 'Menunggu stok' },
     { status: 'diproses', label: 'Diproses', fullLabel: 'Menunggu Persetujuan' },
     { status: 'disetujui', label: 'Disetujui', fullLabel: 'Disetujui' },
     { status: 'dipacking', label: 'Packing', fullLabel: 'Dipacking' },
@@ -2139,16 +2149,14 @@ function OrderHistory({
               return (
                 <button
                   key={status}
+                  ref={(node) => {
+                    filterTabRefs.current[status] = node
+                  }}
                   type="button"
                   aria-pressed={isSelected}
                   title={fullLabel}
-                  onClick={(event) => {
+                  onClick={() => {
                     setStatusFilter(status)
-                    event.currentTarget.scrollIntoView({
-                      behavior: 'smooth',
-                      inline: 'center',
-                      block: 'nearest',
-                    })
                   }}
                   className={`inline-flex h-10 shrink-0 snap-center cursor-pointer items-center gap-2 rounded-[var(--r-pill)] px-3.5 text-[13px] font-medium whitespace-nowrap transition-all duration-200 ease-out active:scale-[0.96] sm:h-9 ${
                     isSelected

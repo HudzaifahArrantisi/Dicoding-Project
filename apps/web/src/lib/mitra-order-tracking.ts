@@ -59,13 +59,15 @@ export function isTrackableOrderFilter(
 }
 
 /**
- * Memilih tab status awal di halaman Lacak Mitra agar langsung menyorot pesanan
- * aktif atau terbaru alih-alih selalu berhenti di tab "Semua".
+ * Memilih tab status awal di halaman Lacak Mitra:
+ * - Jika ada pesanan yang sedang aktif (dalam pengiriman, dipacking, disetujui, diproses, ditunda),
+ *   otomatis arahkan ke tab status aktif dengan prioritas tertinggi.
+ * - Jika tidak ada pesanan aktif, default masuk ke tab "Selesai".
  */
 export function pickDefaultOrderStatusFilter(
   orders: readonly TrackableOrderSummary[],
 ): MitraOrderStatusFilter {
-  if (orders.length === 0) return 'semua'
+  if (orders.length === 0) return 'selesai'
 
   for (const stage of ACTIVE_STAGE_PRIORITY) {
     if (orders.some((order) => order.status === stage)) {
@@ -73,16 +75,7 @@ export function pickDefaultOrderStatusFilter(
     }
   }
 
-  if (orders.every((order) => order.status === 'selesai')) {
-    return 'semua'
-  }
-
-  const latest = orders[0]
-  if (isTrackableOrderFilter(latest.status)) {
-    return latest.status
-  }
-
-  return 'semua'
+  return 'selesai'
 }
 
 /**
