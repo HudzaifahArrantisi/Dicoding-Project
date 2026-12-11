@@ -1082,7 +1082,7 @@ function StocksPanel({
             className={`min-w-0 space-y-1 ${animateLoginEntrance ? 'mitra-hero-stagger' : ''}`}
             style={
               animateLoginEntrance
-                ? ({ ['--hero-delay' as string]: '220ms' } as CSSProperties)
+                ? ({ '--hero-delay': '220ms' } as CSSProperties)
                 : undefined
             }
           >
@@ -1101,7 +1101,7 @@ function StocksPanel({
                 className={`min-w-0 sm:pr-6 ${animateLoginEntrance ? 'mitra-hero-stagger' : ''}`}
                 style={
                   animateLoginEntrance
-                    ? ({ ['--hero-delay' as string]: '350ms' } as CSSProperties)
+                    ? ({ '--hero-delay': '350ms' } as CSSProperties)
                     : undefined
                 }
               >
@@ -1122,7 +1122,7 @@ function StocksPanel({
                 }`}
                 style={
                   animateLoginEntrance
-                    ? ({ ['--hero-delay' as string]: '490ms' } as CSSProperties)
+                    ? ({ '--hero-delay': '490ms' } as CSSProperties)
                     : undefined
                 }
               >
@@ -1150,7 +1150,7 @@ function StocksPanel({
         className={`p-4 sm:p-5 ${animateLoginEntrance ? 'mitra-hero-stagger' : ''}`}
         style={
           animateLoginEntrance
-            ? ({ ['--hero-delay' as string]: '560ms' } as CSSProperties)
+            ? ({ '--hero-delay': '560ms' } as CSSProperties)
             : undefined
         }
       >
@@ -1210,7 +1210,7 @@ function StocksPanel({
         className={`space-y-4 ${animateLoginEntrance ? 'mitra-hero-stagger' : ''}`}
         style={
           animateLoginEntrance
-            ? ({ ['--hero-delay' as string]: '660ms' } as CSSProperties)
+            ? ({ '--hero-delay': '660ms' } as CSSProperties)
             : undefined
         }
         data-tour="daily-report-card"

@@ -52,7 +52,7 @@ export function purgeClientMemoryOnLogout(
 
   // 4. Bersihkan sessionStorage 100%.
   try {
-    if (typeof window !== 'undefined' && window.sessionStorage) {
+    if (typeof window !== 'undefined') {
       window.sessionStorage.clear()
     }
   } catch {
@@ -62,7 +62,7 @@ export function purgeClientMemoryOnLogout(
   // 5. Sapu localStorage di luar explicit allowlist.
   const clearedLocalKeys: string[] = []
   try {
-    if (typeof window !== 'undefined' && window.localStorage) {
+    if (typeof window !== 'undefined') {
       const keysToDelete: string[] = []
       for (let i = 0; i < window.localStorage.length; i += 1) {
         const key = window.localStorage.key(i)
@@ -82,7 +82,7 @@ export function purgeClientMemoryOnLogout(
   // 6. Bersihkan Browser Cache Storage API (non-static runtime caches) secara async.
   const clearedCaches: string[] = []
   try {
-    if (typeof window !== 'undefined' && 'caches' in window && window.caches) {
+    if (typeof window !== 'undefined' && 'caches' in window) {
       void window.caches
         .keys()
         .then((names) =>
@@ -139,7 +139,7 @@ export function subscribeLogoutSync(onLogout: () => void): () => void {
   try {
     if ('BroadcastChannel' in window) {
       channel = new BroadcastChannel(AUTH_SYNC_CHANNEL)
-      channel.onmessage = (event: MessageEvent<{ type?: string }>) => {
+      channel.onmessage = (event: MessageEvent<{ type?: string } | null | undefined>) => {
         if (event.data?.type === 'LOGOUT') {
           onLogout()
         }

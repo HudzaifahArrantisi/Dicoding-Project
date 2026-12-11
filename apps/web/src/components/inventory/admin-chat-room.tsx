@@ -398,7 +398,7 @@ export function AdminChatRoom({
         }
       })
       .catch((reason) => {
-        if (!cancelled && !cached) {
+        if (!cancelled) {
           setError(reason instanceof Error ? reason.message : 'Riwayat chat belum dapat dimuat.')
         }
       })

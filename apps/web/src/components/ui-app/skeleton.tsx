@@ -324,13 +324,13 @@ export function SkeletonTableRows({
         ))}
       </div>
       <div className="divide-y divide-[var(--border,#ebe3de)]">
-        {Array.from({ length: rows }).map((_, rIdx) => (
+        {Array.from({ length: rows }).map((_row, rIdx) => (
           <div
             key={rIdx}
             className="grid items-center gap-3 px-4 py-3.5"
             style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}
           >
-            {Array.from({ length: columns }).map((_, cIdx) => (
+            {Array.from({ length: columns }).map((_col, cIdx) => (
               <SkeletonLine
                 key={cIdx}
                 index={rIdx + cIdx}

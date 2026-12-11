@@ -454,7 +454,7 @@ export function MitraChatRoom({
         }
       })
       .catch((reason) => {
-        if (!cancelled && !cached) {
+        if (!cancelled) {
           setError(reason instanceof Error ? reason.message : 'Riwayat chat belum dapat dimuat.')
         }
       })

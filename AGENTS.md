@@ -169,6 +169,8 @@ Before starting, ask the user when antislop applies: during the work, or after i
 ### Catatan Perubahan Harian (Daily Changelog)
 
 #### 2026-12-12
+- **Perbaikan ESLint Frontend (`apps/web/src/components/inventory/admin-chat-room.tsx`, `mitra-chat-room.tsx`, `apps/web/src/components/ui-app/skeleton.tsx`, `apps/web/src/lib/cache/session-cleanup.ts`, `apps/web/src/routes/mitra.tsx`)**:
+  - Menghapus kondisi tidak perlu (`!cached` pasca early return, pengecekan truthy redundan pada `window.sessionStorage`/`localStorage`/`caches`, dan optional chaining `event.data?.type` dengan mengetik ulang `MessageEvent<{ type?: string } | null | undefined>`), memperbaiki shadowing variabel `_` menjadi `_row`/`_col`, serta menghapus type assertion redundan `'--hero-delay' as string` sehingga `bun run --cwd apps/web lint` dan `bun run typecheck` lulus tanpa error/warning.
 - **Animasi Transisi `/login` ➔ `/mitra` Mobile (Tirai Merah Jatuh & Memantul + Stagger Angka Estimasi) (`apps/web/src/styles.css`, `apps/web/src/styles/admin-tokens.css`, `apps/web/src/routes/login.tsx`, `apps/web/src/routes/mitra.tsx`)**:
   - Menambahkan transisi keluar halus pada `/login` (`.login-exit-to-mitra`) dan one-shot marker in-memory (`mitra_login_entrance`) agar saat masuk ke `/mitra` mode mobile, header hero gradasi merah jatuh dari atas seperti tirai lalu memantul (`.mitra-curtain-drop`), diikuti kemunculan berurutan (`.mitra-hero-stagger`) judul, angka **Estimasi penjualan hari ini (WIB)**, **Estimasi minggu ini**, serta kartu **Stok gudang pusat Daisuki** (menghormati `prefers-reduced-motion` dan tidak terulang saat pindah tab).
 - **Header Brand Mobile Halaman `/login` dengan Sapuan Kurva Lingkaran (`apps/web/src/routes/login.tsx`)**:
