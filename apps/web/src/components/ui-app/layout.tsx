@@ -61,7 +61,7 @@ export function PageHeader({
         <div className="flex flex-wrap items-center gap-2.5">
           <h1
             id={titleId}
-            className="text-[24px] leading-[32px] font-bold tracking-[-0.015em] text-[var(--ink)]"
+            className="inline-flex items-center rounded-[12px] bg-gradient-to-r from-[#D9302A] to-[#B7211C] px-3.5 py-1.5 text-[20px] leading-[28px] font-bold tracking-[-0.015em] text-white shadow-[0_6px_18px_-10px_rgba(217,48,42,0.5)] sm:px-4 sm:text-[22px] sm:leading-[30px]"
           >
             {title}
           </h1>
@@ -72,7 +72,7 @@ export function PageHeader({
           ) : null}
         </div>
         {description ? (
-          <p className="mt-1 max-w-[70ch] text-[14px] leading-[20px] font-normal text-[var(--ink-muted)]">
+          <p className="mt-1.5 max-w-[70ch] text-[14px] leading-[20px] font-normal text-[var(--ink-muted)]">
             {description}
           </p>
         ) : null}
@@ -87,7 +87,8 @@ export function PageHeader({
 }
 
 /**
- * SectionHeader: H2 18/28 semibold, aksi/link di kanan, jarak ke konten 16px (mb-4).
+ * SectionHeader: Hanya judul fitur/seksi (H2) yang diberi latar merah Daisuki;
+ * deskripsi dan aksi tetap berada di luar latar merah.
  */
 export interface SectionHeaderProps {
   title: ReactNode
@@ -114,12 +115,12 @@ export function SectionHeader({
       <div className="min-w-0">
         <h2
           id={titleId}
-          className="text-[18px] leading-[28px] font-semibold text-[var(--ink)]"
+          className="inline-flex items-center rounded-[10px] bg-gradient-to-r from-[#D9302A] to-[#B7211C] px-3.5 py-1.5 text-[15px] leading-[22px] font-semibold tracking-[-0.01em] text-white shadow-[0_5px_14px_-8px_rgba(217,48,42,0.45)] sm:text-[16px]"
         >
           {title}
         </h2>
         {description ? (
-          <p className="mt-0.5 max-w-[70ch] text-[13px] leading-[18px] font-medium text-[var(--ink-muted)]">
+          <p className="mt-1.5 max-w-[70ch] text-[13px] leading-[18px] font-medium text-[var(--ink-muted)]">
             {description}
           </p>
         ) : null}

@@ -563,6 +563,148 @@
   will-change: transform, opacity;
 }
 
+/* Status "Dalam pengiriman": truk melaju di jalan menuju toko mitra (compositor-only) */
+@keyframes delivery-truck-drive-kf {
+  0% {
+    opacity: 0;
+    transform: translate3d(-10px, 0, 0);
+  }
+  12% {
+    opacity: 1;
+    transform: translate3d(-4px, -0.5px, 0);
+  }
+  28% {
+    transform: translate3d(5px, 0.5px, 0);
+  }
+  44% {
+    transform: translate3d(13px, -0.6px, 0);
+  }
+  60% {
+    transform: translate3d(21px, 0.5px, 0);
+  }
+  76% {
+    opacity: 1;
+    transform: translate3d(28px, -0.4px, 0);
+  }
+  88% {
+    opacity: 1;
+    transform: translate3d(31px, 0, 0);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(34px, 0, 0);
+  }
+}
+
+@keyframes delivery-road-dash-kf {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-8px, 0, 0);
+  }
+}
+
+.delivery-truck-drive {
+  animation: delivery-truck-drive-kf 2.6s linear infinite;
+  will-change: transform, opacity;
+}
+
+.delivery-road-dash {
+  background-image: repeating-linear-gradient(
+    90deg,
+    currentColor 0 4px,
+    transparent 4px 8px
+  );
+  animation: delivery-road-dash-kf 0.7s linear infinite;
+  will-change: transform;
+}
+
+/* Status "Menunggu persetujuan": jarum jam berputar halus */
+@keyframes status-clock-hand-kf {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.status-clock-minute {
+  transform-origin: 12px 12px;
+  animation: status-clock-hand-kf 3.2s linear infinite;
+  will-change: transform;
+}
+
+/* Status "Disetujui": ikon ceklis berdenyut lembut */
+@keyframes status-check-pop-kf {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(1.14);
+  }
+  65% {
+    transform: scale(0.96);
+  }
+}
+
+.status-check-pop {
+  animation: status-check-pop-kf 2.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  will-change: transform;
+}
+
+/* Status "Dipacking": barang masuk ke kardus lalu kotak memantul ringan */
+@keyframes status-pack-item-kf {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -5px, 0) scale(0.8);
+  }
+  25% {
+    opacity: 1;
+    transform: translate3d(0, -3px, 0) scale(1);
+  }
+  55% {
+    opacity: 1;
+    transform: translate3d(0, 2px, 0) scale(0.85);
+  }
+  70%,
+  100% {
+    opacity: 0;
+    transform: translate3d(0, 3px, 0) scale(0.6);
+  }
+}
+
+@keyframes status-pack-box-kf {
+  0%,
+  46%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1, 1);
+  }
+  58% {
+    transform: translate3d(0, 1.2px, 0) scale(1.08, 0.91);
+  }
+  72% {
+    transform: translate3d(0, -0.8px, 0) scale(0.97, 1.04);
+  }
+  84% {
+    transform: translate3d(0, 0, 0) scale(1, 1);
+  }
+}
+
+.status-pack-item {
+  transform-origin: 12px 6px;
+  animation: status-pack-item-kf 2s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.status-pack-box {
+  transform-origin: 12px 19px;
+  animation: status-pack-box-kf 2s ease-in-out infinite;
+  will-change: transform;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .admin-skeleton,
   .admin-shell [role='status'] .animate-pulse,
@@ -574,8 +716,19 @@
   .mitra-tab-fade,
   .page-tab-enter,
   .mitra-curtain-drop,
-  .mitra-hero-stagger {
+  .mitra-hero-stagger,
+  .delivery-road-dash,
+  .status-clock-minute,
+  .status-check-pop,
+  .status-pack-item,
+  .status-pack-box {
     animation: none !important;
     transition: none !important;
+  }
+
+  .delivery-truck-drive {
+    animation: none !important;
+    opacity: 1;
+    transform: translate3d(14px, 0, 0);
   }
 }

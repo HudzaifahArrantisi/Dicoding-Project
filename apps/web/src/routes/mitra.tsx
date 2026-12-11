@@ -23,6 +23,7 @@ import {
   PackagePlus,
   Plus,
   Save,
+  ScanBarcode,
   Search,
   Store,
   Truck,
@@ -1154,11 +1155,7 @@ function StocksPanel({
             : undefined
         }
       >
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-[15px] leading-[22px] font-semibold text-[var(--ink)]">
-            Stok gudang pusat Daisuki
-          </h2>
-        </div>
+        <SectionHeader title="Stok gudang pusat Daisuki" className="mb-4" />
 
         {centralProductsQuery.isLoading ? (
           <SkeletonProductGrid count={4} label="Memuat stok gudang pusat..." />
@@ -2234,7 +2231,14 @@ function OrderHistory({
                   <CameraOff className="size-3.5" aria-hidden="true" />
                 </span>
               ) : order.status === 'dalam_pengiriman' ? (
-                <StatusBadge tone="warning">Pindai barcode untuk terima</StatusBadge>
+                <span
+                  role="img"
+                  aria-label="Pindai barcode untuk terima"
+                  title="Pindai barcode untuk terima"
+                  className="inline-grid size-7 shrink-0 place-items-center rounded-full bg-[var(--warning-soft)] text-[var(--warning)]"
+                >
+                  <ScanBarcode className="size-4" aria-hidden="true" />
+                </span>
               ) : undefined
 
             return (
@@ -2257,6 +2261,86 @@ function OrderHistory({
                         className="inline-grid size-6 shrink-0 place-items-center rounded-full bg-[var(--success-soft)] text-[var(--success)]"
                       >
                         <Check className="size-3.5" strokeWidth={2.75} aria-hidden="true" />
+                      </span>
+                    ) : order.status === 'diproses' ? (
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--surface-muted)] px-2.5 py-0.5 text-[12px] leading-[18px] font-semibold text-[var(--ink-muted)]">
+                        <svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2.2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          aria-hidden="true"
+                          className="size-3.5 shrink-0"
+                        >
+                          <circle cx="12" cy="12" r="9" />
+                          <line x1="12" y1="12" x2="15.5" y2="12" />
+                          <line
+                            x1="12"
+                            y1="12"
+                            x2="12"
+                            y2="6.5"
+                            className="status-clock-minute"
+                          />
+                        </svg>
+                        <span>Menunggu persetujuan</span>
+                      </span>
+                    ) : order.status === 'disetujui' ? (
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--success-soft)] px-2.5 py-0.5 text-[12px] leading-[18px] font-semibold text-[var(--success)]">
+                        <CheckCircle2
+                          className="status-check-pop size-3.5 shrink-0"
+                          strokeWidth={2.3}
+                          aria-hidden="true"
+                        />
+                        <span>{ORDER_STATUS_LABEL[order.status]}</span>
+                      </span>
+                    ) : order.status === 'dipacking' ? (
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--surface-muted)] px-2.5 py-0.5 text-[12px] leading-[18px] font-semibold text-[var(--ink)]">
+                        <svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          aria-hidden="true"
+                          className="size-4 shrink-0 overflow-visible"
+                        >
+                          <rect
+                            x="9.5"
+                            y="3"
+                            width="5"
+                            height="4"
+                            rx="1"
+                            fill="currentColor"
+                            stroke="none"
+                            className="status-pack-item"
+                          />
+                          <g className="status-pack-box">
+                            <path d="M4.5 10.5h15l-1 8.5a1.5 1.5 0 0 1-1.5 1.3H7A1.5 1.5 0 0 1 5.5 19l-1-8.5Z" />
+                            <path d="M3 10.5 6 7h12l3 3.5" />
+                            <path d="M12 10.5v9.8" opacity="0.55" />
+                          </g>
+                        </svg>
+                        <span>{ORDER_STATUS_LABEL[order.status]}</span>
+                      </span>
+                    ) : order.status === 'dalam_pengiriman' ? (
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--warning-soft)] px-2.5 py-0.5 text-[12px] leading-[18px] font-semibold text-[var(--warning)]">
+                        <span
+                          aria-hidden="true"
+                          className="inline-flex items-center gap-0.5"
+                        >
+                          <span className="relative inline-flex h-4 w-12 items-center overflow-hidden">
+                            <span className="delivery-road-dash absolute bottom-0.5 left-0 h-[1.5px] w-[calc(100%+12px)] opacity-45" />
+                            <Truck
+                              className="delivery-truck-drive relative z-10 size-3.5 shrink-0"
+                              strokeWidth={2.2}
+                            />
+                          </span>
+                          <Store className="size-3.5 shrink-0 opacity-90" strokeWidth={2.2} />
+                        </span>
+                        <span>{ORDER_STATUS_LABEL[order.status]}</span>
                       </span>
                     ) : (
                       <StatusBadge tone={orderBadgeTone(order.status)}>
