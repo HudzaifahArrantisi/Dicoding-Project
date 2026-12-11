@@ -169,6 +169,9 @@ Before starting, ask the user when antislop applies: during the work, or after i
 ### Catatan Perubahan Harian (Daily Changelog)
 
 #### 2026-12-11
+- **Fitur Last Login Akun Mitra di Halaman `/login` (`apps/web/src/routes/login.tsx`, `apps/web/src/lib/auth.tsx`)**:
+  - Menyimpan akun Mitra terakhir yang berhasil login (`email`, `password`, nama cabang) di `localStorage` perangkat (`daisuki_mitra_last_login`) khusus untuk role `mitra` saat opsi **Simpan akun Mitra terakhir di perangkat ini** aktif (default aktif).
+  - Saat halaman `/login` dibuka kembali, email dan kata sandi Mitra langsung terisi otomatis beserta kartu ringkas **Terakhir masuk (Mitra)** (nama cabang + username/email) dan tombol hapus/ganti akun (`X`).
 - **Perapian Output & Tampilan "Ringkasan Kesimpulan Sesi" Chat AI Mitra & Admin (`apps/api/src/modules/assistant/session-memory.ts`, `session-memory.test.ts`, `apps/web/src/components/inventory/session-summary-card.tsx`, `mitra-chat-room.tsx`, `admin-chat-room.tsx`)**:
   - Memperbaiki `summarizeSession()` agar membersihkan blok kode `tool:*`, garis tabel Markdown mentah (`|---|`), penanda `**bold**`, menyaring balasan gagal/gangguan AI, menghapus pertanyaan duplikat, dan memotong teks rapi pada batas kata (tidak lagi terpotong di tengah kata).
   - Membangun komponen `SessionSummaryCard` yang merender ringkasan sesi (baik format baru maupun ringkasan format lama `Mitra: ... | Asisten: ...` yang sudah tersimpan di database) menjadi daftar kartu poin yang terstruktur dan mudah dibaca di Chat AI Mitra dan Admin.

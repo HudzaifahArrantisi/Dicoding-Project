@@ -16,6 +16,7 @@ interface AuthResult {
   success: boolean
   error?: string
   role?: User['role']
+  user?: User
 }
 
 interface AuthContextType {
@@ -84,7 +85,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       await apiLogin({ email, password })
       queryClient.clear()
       const nextUser = await refreshUser()
-      return { success: true, role: nextUser.role }
+      return { success: true, role: nextUser.role, user: nextUser }
     } catch (error: unknown) {
       return {
         success: false,

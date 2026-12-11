@@ -22,10 +22,53 @@ const DEMO_ACCOUNTS = [
   { label: 'Hotel Aruna', initials: 'HA', username: 'mitra2', password: 'password123' },
 ] as const
 
+const MITRA_LAST_LOGIN_KEY = 'daisuki_mitra_last_login'
+
+interface SavedMitraLogin {
+  email: string
+  password: string
+  label: string
+  savedAt: string
+}
+
+function readSavedMitraLogin(): SavedMitraLogin | null {
+  if (typeof window === 'undefined') return null
+  try {
+    const raw = window.localStorage.getItem(MITRA_LAST_LOGIN_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as Partial<SavedMitraLogin>
+    if (typeof parsed.email === 'string' && typeof parsed.password === 'string' && parsed.email.trim()) {
+      return {
+        email: parsed.email,
+        password: parsed.password,
+        label: typeof parsed.label === 'string' && parsed.label.trim() ? parsed.label : parsed.email,
+        savedAt: typeof parsed.savedAt === 'string' ? parsed.savedAt : '',
+      }
+    }
+    return null
+  } catch {
+    return null
+  }
+}
+
+function writeSavedMitraLogin(entry: SavedMitraLogin | null): void {
+  if (typeof window === 'undefined') return
+  try {
+    if (!entry) {
+      window.localStorage.removeItem(MITRA_LAST_LOGIN_KEY)
+    } else {
+      window.localStorage.setItem(MITRA_LAST_LOGIN_KEY, JSON.stringify(entry))
+    }
+  } catch {
+    // Abaikan jika storage diblokir browser
+  }
+}
+
 function LoginPage() {
   const { user, login, isLoading } = useAuth()
   const navigate = useNavigate()
   const emailInputRef = useRef<HTMLInputElement>(null)
+  const [rememberMitra, setRememberMitra] = useState(true)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -33,6 +76,14 @@ function LoginPage() {
   const [error, setError] = useState<string | null>(null)
   const [errorShakeKey, setErrorShakeKey] = useState(0)
   const [autofillPulseKey, setAutofillPulseKey] = useState(0)
+
+  // Muat last login Mitra dari perangkat agar email & password langsung menempel
+  useEffect(() => {
+    const stored = readSavedMitraLogin()
+    if (!stored) return
+    setEmail((current) => (current ? current : stored.email))
+    setPassword((current) => (current ? current : stored.password))
+  }, [])
 
   useEffect(() => {
     if (!isLoading && user) {
@@ -55,7 +106,11 @@ function LoginPage() {
     }
   }, [isLoading, user])
 
-  async function finishLogin(result: Awaited<ReturnType<typeof login>>) {
+  async function finishLogin(
+    result: Awaited<ReturnType<typeof login>>,
+    submittedEmail: string,
+    submittedPassword: string,
+  ) {
     if (!result.success || !result.role) {
       const msg = result.error?.trim()
       const displayMessage =
@@ -67,6 +122,20 @@ function LoginPage() {
       setPendingAction(null)
       emailInputRef.current?.focus()
       return
+    }
+
+    if (result.role === 'mitra') {
+      if (rememberMitra) {
+        const nextSaved: SavedMitraLogin = {
+          email: submittedEmail,
+          password: submittedPassword,
+          label: result.user?.partner_name || result.user?.full_name || submittedEmail,
+          savedAt: new Date().toISOString(),
+        }
+        writeSavedMitraLogin(nextSaved)
+      } else {
+        writeSavedMitraLogin(null)
+      }
     }
 
     setPendingAction('success')
@@ -85,7 +154,8 @@ function LoginPage() {
     event.preventDefault()
     setError(null)
     setPendingAction('form')
-    await finishLogin(await login(email.trim(), password))
+    const trimmedEmail = email.trim()
+    await finishLogin(await login(trimmedEmail, password), trimmedEmail, password)
   }
 
   if (isLoading) {
@@ -225,12 +295,12 @@ function LoginPage() {
               </div>
 
               <form className="mt-5 space-y-4" onSubmit={handleSubmit}>
-                {/* 2. Akun Demo Cepat */}
+                {/* 2. Akun Demo Cepat (monokrom bersih agar fokus tetap pada tombol Masuk) */}
                 <div className="login-reveal login-delay-2">
-                  <p className="mb-2 text-[12px] font-semibold text-[var(--mitra-ink-muted)]">
-                    Akun demo cepat
+                  <p className="mb-1.5 text-[11.5px] font-medium text-[var(--mitra-ink-muted)]">
+                    Akun demo
                   </p>
-                  <div className="mitra-no-scrollbar -mx-1 flex flex-nowrap gap-2 overflow-x-auto px-1 py-0.5 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
+                  <div className="mitra-no-scrollbar -mx-1 flex flex-nowrap gap-1.5 overflow-x-auto px-1 py-0.5 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
                     {DEMO_ACCOUNTS.map((account) => {
                       const isSelected = email.trim() === account.username
                       return (
@@ -244,22 +314,12 @@ function LoginPage() {
                             setAutofillPulseKey((k) => k + 1)
                           }}
                           aria-pressed={isSelected}
-                          className={`inline-flex min-h-10 shrink-0 cursor-pointer items-center gap-2 rounded-full border px-3 py-1.5 text-[12px] font-semibold transition-all duration-200 hover:-translate-y-px hover:border-[var(--mitra-brand)] active:scale-[0.97] ${
+                          className={`inline-flex min-h-9 shrink-0 cursor-pointer items-center rounded-full border px-3 py-1 text-[12px] font-medium transition-colors duration-150 ${
                             isSelected
-                              ? 'border-[var(--mitra-brand)] bg-[#fdecec] text-[var(--mitra-brand-deep)]'
-                              : 'border-[var(--mitra-line)] bg-[var(--mitra-surface-2)] text-[var(--mitra-ink)]'
+                              ? 'border-[var(--mitra-ink)] bg-[var(--mitra-ink)] text-white'
+                              : 'border-[var(--mitra-line)] bg-[var(--mitra-surface)] text-[var(--mitra-ink-muted)] hover:border-[var(--mitra-ink)]/30 hover:text-[var(--mitra-ink)]'
                           }`}
                         >
-                          <span
-                            className={`grid size-5 shrink-0 place-items-center rounded-full text-[10px] font-bold ${
-                              isSelected
-                                ? 'bg-[var(--mitra-brand)] text-white'
-                                : 'bg-white text-[var(--mitra-brand)]'
-                            }`}
-                            aria-hidden="true"
-                          >
-                            {account.initials}
-                          </span>
                           <span className="whitespace-nowrap">{account.label}</span>
                         </button>
                       )
@@ -385,6 +445,25 @@ function LoginPage() {
                     </button>
                   </div>
                 </div>
+
+                {/* 4b. Ingat akun Mitra di perangkat ini */}
+                <label className="login-reveal login-delay-4 flex cursor-pointer items-center gap-2.5 select-none">
+                  <input
+                    type="checkbox"
+                    checked={rememberMitra}
+                    onChange={(event) => {
+                      const next = event.target.checked
+                      setRememberMitra(next)
+                      if (!next) {
+                        writeSavedMitraLogin(null)
+                      }
+                    }}
+                    className="size-4 cursor-pointer rounded border-[var(--mitra-line)] accent-[var(--mitra-brand)]"
+                  />
+                  <span className="text-[12.5px] font-medium text-[var(--mitra-ink-muted)]">
+                    Simpan akun Mitra terakhir di perangkat ini
+                  </span>
+                </label>
 
                 {/* Pesan Error (aria-live polite + slide-down fade) */}
                 <div aria-live="polite">
