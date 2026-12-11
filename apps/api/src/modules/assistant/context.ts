@@ -6,6 +6,7 @@ import { loadWeeklyFacts, type WeeklyFacts } from "./facts";
 import { OFFICIAL_PRODUCTS, isOfficialProduct } from "./official-products";
 import {
   getWibCalendarWeekWindow,
+  getWibMonthCalendarWeeks,
   getWibRolling7DayWindow,
   type WibCalendarWeekWindow,
   type WibRolling7DayWindow,
@@ -74,13 +75,248 @@ export interface PartnerRequestedDateBreakdown {
   items: PartnerDateProductSummary[];
 }
 
+export interface PartnerYearlySummary {
+  year: number;
+  empty_months: string[];
+  active_months_range: string | null;
+  total_units_sold: number;
+  total_omzet_rp: number;
+  total_units_restocked: number;
+  active_days_count: number;
+  monthly_breakdown: Array<{
+    month: string;
+    month_label: string;
+    units_sold: number;
+    estimated_omzet_rp: number;
+    units_restocked: number;
+    active_days: number;
+  }>;
+  highest_month: {
+    month: string;
+    month_label: string;
+    units_sold: number;
+    estimated_omzet_rp: number;
+  } | null;
+  highest_week: {
+    month: string;
+    month_label: string;
+    week_number: number;
+    start_date: string;
+    end_date: string;
+    label: string;
+    units_sold: number;
+    estimated_omzet_rp: number;
+  } | null;
+  highest_day: {
+    date: string;
+    day_name: string;
+    full_date_label: string;
+    units_sold: number;
+    estimated_omzet_rp: number;
+  } | null;
+  daily_breakdown: Array<{
+    date: string;
+    day_name: string;
+    units_sold: number;
+    estimated_omzet_rp: number;
+    units_restocked: number;
+  }>;
+}
+
+const ID_MONTH_NAMES = [
+  "Januari", "Februari", "Maret", "April", "Mei", "Juni",
+  "Juli", "Agustus", "September", "Oktober", "November", "Desember",
+] as const;
+
+const idWeekdayFormatter = new Intl.DateTimeFormat("id-ID", {
+  weekday: "long",
+  timeZone: "UTC",
+});
+
+const idFullDateFormatter = new Intl.DateTimeFormat("id-ID", {
+  weekday: "long",
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
+export function computePartnerYearlySummary(
+  year: number,
+  dailyRows: readonly PartnerDailySalesRecord[],
+): PartnerYearlySummary {
+  const yearPrefix = `${year}-`;
+  const rowsInYear = dailyRows
+    .filter((row) => row.date.startsWith(yearPrefix))
+    .sort((a, b) => a.date.localeCompare(b.date));
+
+  const byMonth = new Map<string, { units_sold: number; estimated_omzet_rp: number; units_restocked: number; active_days: number }>();
+  const weekTotals = new Map<string, {
+    month: string;
+    month_label: string;
+    week_number: number;
+    start_date: string;
+    end_date: string;
+    label: string;
+    units_sold: number;
+    estimated_omzet_rp: number;
+  }>();
+
+  let highestDay: PartnerYearlySummary["highest_day"] = null;
+  const dailyBreakdown: PartnerYearlySummary["daily_breakdown"] = [];
+
+  for (const row of rowsInYear) {
+    const dt = new Date(`${row.date}T00:00:00Z`);
+    const dayName = Number.isNaN(dt.getTime()) ? "" : idWeekdayFormatter.format(dt);
+    const fullDateLabel = Number.isNaN(dt.getTime()) ? row.date : idFullDateFormatter.format(dt);
+
+    dailyBreakdown.push({
+      date: row.date,
+      day_name: dayName,
+      units_sold: row.units_sold,
+      estimated_omzet_rp: row.estimated_omzet_rp,
+      units_restocked: row.units_restocked,
+    });
+
+    const monthKey = row.date.slice(0, 7);
+    const monthAcc = byMonth.get(monthKey) ?? {
+      units_sold: 0,
+      estimated_omzet_rp: 0,
+      units_restocked: 0,
+      active_days: 0,
+    };
+    monthAcc.units_sold += row.units_sold;
+    monthAcc.estimated_omzet_rp += row.estimated_omzet_rp;
+    monthAcc.units_restocked += row.units_restocked;
+    monthAcc.active_days += 1;
+    byMonth.set(monthKey, monthAcc);
+
+    if (row.estimated_omzet_rp > 0 || row.units_sold > 0) {
+      if (
+        !highestDay ||
+        row.estimated_omzet_rp > highestDay.estimated_omzet_rp ||
+        (row.estimated_omzet_rp === highestDay.estimated_omzet_rp && row.units_sold > highestDay.units_sold)
+      ) {
+        highestDay = {
+          date: row.date,
+          day_name: dayName,
+          full_date_label: fullDateLabel,
+          units_sold: row.units_sold,
+          estimated_omzet_rp: row.estimated_omzet_rp,
+        };
+      }
+
+      const monthNum = Number(row.date.slice(5, 7));
+      const dayNum = Number(row.date.slice(8, 10));
+      const monthName = ID_MONTH_NAMES[monthNum - 1] ?? monthKey;
+      const monthLabel = `${monthName} ${year}`;
+      const weeks = getWibMonthCalendarWeeks(year, monthNum);
+      const matchedWeek = weeks.find((w) => dayNum >= w.startDay && dayNum <= w.endDay);
+      if (matchedWeek) {
+        const weekKey = `${monthKey}-W${matchedWeek.week}`;
+        const acc = weekTotals.get(weekKey) ?? {
+          month: monthKey,
+          month_label: monthLabel,
+          week_number: matchedWeek.week,
+          start_date: matchedWeek.startDate,
+          end_date: matchedWeek.endDate,
+          label: `Minggu ke-${matchedWeek.week} ${monthLabel} (${matchedWeek.startDay}–${matchedWeek.endDay} ${monthName})`,
+          units_sold: 0,
+          estimated_omzet_rp: 0,
+        };
+        acc.units_sold += row.units_sold;
+        acc.estimated_omzet_rp += row.estimated_omzet_rp;
+        weekTotals.set(weekKey, acc);
+      }
+    }
+  }
+
+  const emptyMonths: string[] = [];
+  const activeMonths: PartnerYearlySummary["monthly_breakdown"] = [];
+  let highestMonth: PartnerYearlySummary["highest_month"] = null;
+
+  for (let m = 1; m <= 12; m++) {
+    const monthKey = `${year}-${String(m).padStart(2, "0")}`;
+    const monthLabel = `${ID_MONTH_NAMES[m - 1]} ${year}`;
+    const acc = byMonth.get(monthKey);
+    if (!acc || (acc.units_sold === 0 && acc.units_restocked === 0)) {
+      emptyMonths.push(monthLabel);
+    } else {
+      const entry = {
+        month: monthKey,
+        month_label: monthLabel,
+        units_sold: acc.units_sold,
+        estimated_omzet_rp: acc.estimated_omzet_rp,
+        units_restocked: acc.units_restocked,
+        active_days: acc.active_days,
+      };
+      activeMonths.push(entry);
+      if (
+        acc.estimated_omzet_rp > 0 &&
+        (!highestMonth ||
+          acc.estimated_omzet_rp > highestMonth.estimated_omzet_rp ||
+          (acc.estimated_omzet_rp === highestMonth.estimated_omzet_rp && acc.units_sold > highestMonth.units_sold))
+      ) {
+        highestMonth = {
+          month: monthKey,
+          month_label: monthLabel,
+          units_sold: acc.units_sold,
+          estimated_omzet_rp: acc.estimated_omzet_rp,
+        };
+      }
+    }
+  }
+
+  let highestWeek: PartnerYearlySummary["highest_week"] = null;
+  for (const w of weekTotals.values()) {
+    if (
+      !highestWeek ||
+      w.estimated_omzet_rp > highestWeek.estimated_omzet_rp ||
+      (w.estimated_omzet_rp === highestWeek.estimated_omzet_rp && w.units_sold > highestWeek.units_sold)
+    ) {
+      highestWeek = w;
+    }
+  }
+
+  const activeMonthsRange =
+    activeMonths.length > 0
+      ? activeMonths.length === 1
+        ? activeMonths[0].month_label
+        : `${activeMonths[0].month_label} – ${activeMonths[activeMonths.length - 1].month_label}`
+      : null;
+
+  return {
+    year,
+    empty_months: emptyMonths,
+    active_months_range: activeMonthsRange,
+    total_units_sold: activeMonths.reduce((s, m) => s + m.units_sold, 0),
+    total_omzet_rp: activeMonths.reduce((s, m) => s + m.estimated_omzet_rp, 0),
+    total_units_restocked: activeMonths.reduce((s, m) => s + m.units_restocked, 0),
+    active_days_count: dailyBreakdown.length,
+    monthly_breakdown: activeMonths,
+    highest_month: highestMonth,
+    highest_week: highestWeek,
+    highest_day: highestDay,
+    daily_breakdown: dailyBreakdown,
+  };
+}
+
 export async function loadMitraContext(partnerId: string, queryMessage = "") {
   const weekWindow: WibCalendarWeekWindow = getWibCalendarWeekWindow();
   const last7dWindow: WibRolling7DayWindow = getWibRolling7DayWindow();
   const requestedMonths = queryMessage ? requestedHistoricalMonths(queryMessage) : [];
   const requestedDays = queryMessage ? requestedHistoricalDays(queryMessage) : [];
+  const explicitYearMatch = queryMessage.match(/\b(202[3-9])\b/);
+  const targetYear = explicitYearMatch ? Number(explicitYearMatch[1]) : Number(last7dWindow.todayDate.slice(0, 4));
+  const wantsYearlySummary = Boolean(
+    queryMessage &&
+      /\b(?:tahun|tahunan|setahun|tertinggi|terbesar|terlaris|terbanyak|bulan\s+apa|minggu\s+(?:ke\s*)?berapa|pekan\s+(?:ke\s*)?berapa|hari\s+apa|rangkum|rangkuman|rekap|rincian\s+harian|rincikan\s+harian|semua\s+bulan|januari|februari|maret|april|mei|juni|juli|agustus|september|oktober|november|desember)\b/i.test(
+        queryMessage,
+      ),
+  );
   const earliestRequestedStart = (() => {
     const candidates: string[] = [];
+    if (wantsYearlySummary) candidates.push(`${targetYear}-01-01T00:00:00+07:00`);
     if (requestedMonths.length > 0) candidates.push(`${requestedMonths[0]}-01T00:00:00+07:00`);
     if (requestedDays.length > 0) candidates.push(`${[...requestedDays].sort()[0]}T00:00:00+07:00`);
     return candidates.length > 0 ? candidates.sort()[0] : null;
@@ -299,6 +535,9 @@ export async function loadMitraContext(partnerId: string, queryMessage = "") {
       items,
     };
   });
+  const yearlySummary: PartnerYearlySummary | null = wantsYearlySummary
+    ? computePartnerYearlySummary(targetYear, dailySales30d)
+    : null;
   return {
     stocks,
     partner,
@@ -306,6 +545,7 @@ export async function loadMitraContext(partnerId: string, queryMessage = "") {
     logs: latestLogs,
     requestedDateLogs,
     requestedDateBreakdown,
+    yearlySummary,
     dailySales30d,
     monthlySales,
     weeklyFacts: filteredFacts,
@@ -316,7 +556,7 @@ export async function loadMitraContext(partnerId: string, queryMessage = "") {
 
 export type MitraContext = Omit<
   Awaited<ReturnType<typeof loadMitraContext>>,
-  "weekWindow" | "last7dWindow" | "dailySales30d" | "monthlySales" | "requestedDateLogs" | "requestedDateBreakdown"
+  "weekWindow" | "last7dWindow" | "dailySales30d" | "monthlySales" | "requestedDateLogs" | "requestedDateBreakdown" | "yearlySummary"
 > & {
   weekWindow?: WibCalendarWeekWindow;
   last7dWindow?: WibRolling7DayWindow;
@@ -324,4 +564,5 @@ export type MitraContext = Omit<
   monthlySales?: PartnerMonthlySalesRecord[];
   requestedDateLogs?: PartnerDateLogRecord[];
   requestedDateBreakdown?: PartnerRequestedDateBreakdown[];
+  yearlySummary?: PartnerYearlySummary | null;
 };

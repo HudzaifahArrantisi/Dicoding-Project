@@ -51,3 +51,24 @@ test("setelah lima pasangan, empat pesan tertua dipadatkan dan enam pesan tetap 
   expect(getSession(sessionKey("mitra-memory", "user-memory", "session-two"))).toEqual([]);
   endSession(key);
 });
+
+test("summarizeSession membersihkan blok tool, tabel mentah, markdown, duplikat, dan balasan gangguan AI", async () => {
+  const result = await summarizeSession(
+    [
+      turn("1", "berapa total stok saya pada tanggal 10?", "Maaf, layanan AI kami sedang mengalami gangguan sistem, coba lagi nanti"),
+      turn(
+        "2",
+        "buatkan pdf laporan omset november dan desember",
+        "Laporan PDF omset November–Desember 2026 siap: total **Rp 49.922.500** (**1.950 pcs**).\n\n| Bulan | Omset |\n|---|---|\n| Nov | Rp 38.980.000 |\n\n```tool:pdf_export\n{\"title\":\"Laporan\"}\n```",
+      ),
+      turn("3", "buatkan pdf laporan omset november dan desember", "Duplikat tidak boleh masuk"),
+    ],
+    "",
+  );
+  expect(result).not.toContain("gangguan sistem");
+  expect(result).not.toContain("```tool:pdf_export");
+  expect(result).not.toContain("|---|");
+  expect(result).not.toContain("**");
+  expect(result).not.toContain("Duplikat");
+  expect(result).toContain("Rp 49.922.500");
+});

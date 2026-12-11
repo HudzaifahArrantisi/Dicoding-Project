@@ -66,10 +66,68 @@ export function extractUserGoals(turns: SessionTurn[]): string {
     .join("\n")
     .slice(0, 1500);
 }
+function truncateClean(text: string, maxLen: number): string {
+  const compact = text.replace(/\s+/g, " ").trim();
+  if (compact.length <= maxLen) return compact;
+  const slice = compact.slice(0, maxLen);
+  const lastSpace = slice.lastIndexOf(" ");
+  const cut = lastSpace >= Math.floor(maxLen * 0.6) ? slice.slice(0, lastSpace) : slice;
+  return `${cut.replace(/[,:;.\-–—]+$/, "").trim()}…`;
+}
+
+function cleanReplyForSummary(reply: string): string {
+  const withoutTools = reply
+    .replace(/```[\s\S]*?```/g, " ")
+    .replace(/```[\s\S]*$/g, " ");
+  const lines = withoutTools
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0 && !/^\|?[\s:-]+\|[\s|:-]*$/.test(line) && !line.startsWith("|"));
+  const joined = lines
+    .join(" ")
+    .replace(/\*\*(.+?)\*\*/g, "$1")
+    .replace(/__(.+?)__/g, "$1")
+    .replace(/`([^`]+)`/g, "$1")
+    .replace(/^#+\s*/gm, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  return truncateClean(joined, 220);
+}
+
+function isErrorFallbackReply(reply: string): boolean {
+  return /\b(?:layanan\s+ai\b.*\bgangguan|gangguan\s+(?:sistem|koneksi)|coba\s+lagi\s+nanti)\b/i.test(reply);
+}
+
 export async function summarizeSession(turns: SessionTurn[], previousSummary: string): Promise<string> {
-  const condensed = turns.filter((turn) => !isCourtesyPhrase(turn.message)).map((turn) =>
-    `Mitra: ${turn.message.slice(0, 180)} | Asisten: ${turn.reply.slice(0, 220)}`).join("\n");
+  const seenQuestions = new Set<string>();
+  const bullets: string[] = [];
+
+  for (const turn of turns) {
+    const q = turn.message.replace(/\s+/g, " ").trim();
+    if (!q || isCourtesyPhrase(q)) continue;
+    if (isErrorFallbackReply(turn.reply)) continue;
+    const key = q.toLowerCase();
+    if (seenQuestions.has(key)) continue;
+    seenQuestions.add(key);
+
+    const cleanQ = truncateClean(q, 140);
+    const cleanA = cleanReplyForSummary(turn.reply);
+    if (!cleanA) continue;
+    bullets.push(`- ${cleanQ}\n  ${cleanA}`);
+  }
+
+  const condensed = bullets.join("\n");
   if (!condensed) return previousSummary;
-  const combined = [previousSummary, condensed].filter(Boolean).join("\n");
-  return combined.length <= 2400 ? combined : `${combined.slice(0, 400)}\n…\n${combined.slice(-1996)}`;
+  const combined = [previousSummary.trim(), condensed].filter(Boolean).join("\n");
+  if (combined.length <= 2400) return combined;
+  const parts = combined.split("\n- ");
+  const kept: string[] = [];
+  let total = 0;
+  for (let i = parts.length - 1; i >= 0; i--) {
+    const piece = i === 0 ? parts[i] : `- ${parts[i]}`;
+    if (total + piece.length + 1 > 2400 && kept.length > 0) break;
+    kept.unshift(piece);
+    total += piece.length + 1;
+  }
+  return kept.join("\n");
 }

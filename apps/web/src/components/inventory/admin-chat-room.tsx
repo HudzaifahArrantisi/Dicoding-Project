@@ -47,6 +47,7 @@ import { ChatModelSelector } from '@/components/inventory/chat-model-selector'
 import { ChatQuotaPill } from '@/components/inventory/chat-quota-bar'
 import { AssistantMessageText } from '@/components/inventory/mitra-ai-assistant'
 import { AiThinkingFeed } from '@/components/inventory/ai-thinking-feed'
+import { SessionSummaryCard } from '@/components/inventory/session-summary-card'
 import type { QuickNavAction } from '@/components/inventory/chat-tools'
 
 type Message = {
@@ -1227,17 +1228,7 @@ export function AdminChatRoom({
 
             {/* Summary Box Jika Sesi Selesai */}
             {closed && summary ? (
-              <div className="overflow-hidden rounded-[var(--r-card)] border border-[var(--border)] bg-[var(--surface)] p-4 shadow-[var(--shadow-card)]">
-                <div className="flex items-center gap-2 border-b border-[var(--border)] pb-2.5">
-                  <CheckCircle2 className="size-4 text-[var(--success)]" aria-hidden="true" />
-                  <h4 className="text-[13px] font-semibold text-[var(--ink)]">
-                    Ringkasan kesimpulan sesi admin
-                  </h4>
-                </div>
-                <p className="mt-2.5 whitespace-pre-wrap text-[13px] leading-5 text-[var(--ink-muted)]">
-                  {summary}
-                </p>
-              </div>
+              <SessionSummaryCard title="Ringkasan kesimpulan sesi admin" summary={summary} />
             ) : null}
           </div>
         </div>

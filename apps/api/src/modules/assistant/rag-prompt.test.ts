@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import type { MitraContext } from "./context";
+import { computePartnerYearlySummary, type MitraContext } from "./context";
 import type { ModelResult } from "./model";
 import { buildMitraRagFacts, buildMitraRagPrompt, isGroundedLlmReply } from "./rag-prompt";
 import { getWibRolling7DayWindow } from "../orders/finance-week";
@@ -222,6 +222,44 @@ test("tanggal spesifik mitra (termasuk 'tanggal 10' tanpa bulan) mengirim seluru
     expect(prompt).toContain("Keripik Pisang Rasa Coklat");
     expect(prompt).toContain('"total_units_restocked":80');
     expect(prompt).toContain('"requested_date_logs"');
+  } finally {
+    if (previous === undefined) delete process.env.ASSISTANT_RELAXED_CHAT;
+    else process.env.ASSISTANT_RELAXED_CHAT = previous;
+  }
+});
+
+test("computePartnerYearlySummary menandai Jan–Sep kosong dan menghitung bulan, minggu, dan hari omset tertinggi pada Okt–Des", () => {
+  const summary = computePartnerYearlySummary(2026, [
+    { date: "2026-10-15", units_sold: 20, estimated_omzet_rp: 500_000, units_restocked: 40 },
+    { date: "2026-11-10", units_sold: 30, estimated_omzet_rp: 750_000, units_restocked: 20 },
+    { date: "2026-12-07", units_sold: 60, estimated_omzet_rp: 1_550_000, units_restocked: 0 },
+    { date: "2026-12-08", units_sold: 40, estimated_omzet_rp: 1_000_000, units_restocked: 0 },
+    { date: "2026-12-10", units_sold: 0, estimated_omzet_rp: 0, units_restocked: 80 },
+  ]);
+
+  expect(summary.year).toBe(2026);
+  expect(summary.empty_months.length).toBe(9);
+  expect(summary.empty_months[0]).toBe("Januari 2026");
+  expect(summary.empty_months[8]).toBe("September 2026");
+  expect(summary.active_months_range).toBe("Oktober 2026 – Desember 2026");
+  expect(summary.highest_month?.month_label).toBe("Desember 2026");
+  expect(summary.highest_month?.estimated_omzet_rp).toBe(2_550_000);
+  expect(summary.highest_week?.week_number).toBe(2);
+  expect(summary.highest_week?.start_date).toBe("2026-12-07");
+  expect(summary.highest_week?.end_date).toBe("2026-12-13");
+  expect(summary.highest_week?.estimated_omzet_rp).toBe(2_550_000);
+  expect(summary.highest_day?.date).toBe("2026-12-07");
+  expect(summary.highest_day?.day_name).toBe("Senin");
+  expect(summary.highest_day?.estimated_omzet_rp).toBe(1_550_000);
+  expect(summary.daily_breakdown.length).toBe(5);
+
+  const previous = process.env.ASSISTANT_RELAXED_CHAT;
+  process.env.ASSISTANT_RELAXED_CHAT = "true";
+  try {
+    const prompt = buildMitraRagPrompt({ ...context, yearlySummary: summary } as MitraContext, model);
+    expect(prompt).toContain('"yearly_summary"');
+    expect(prompt).toContain("Oktober 2026 – Desember 2026");
+    expect(prompt).toContain("Minggu ke-2 Desember 2026");
   } finally {
     if (previous === undefined) delete process.env.ASSISTANT_RELAXED_CHAT;
     else process.env.ASSISTANT_RELAXED_CHAT = previous;

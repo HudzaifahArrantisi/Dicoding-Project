@@ -48,6 +48,7 @@ import { ChatModelSelector } from '@/components/inventory/chat-model-selector'
 import { ChatQuotaPill } from '@/components/inventory/chat-quota-bar'
 import { AssistantMessageText } from '@/components/inventory/mitra-ai-assistant'
 import { AiThinkingFeed } from '@/components/inventory/ai-thinking-feed'
+import { SessionSummaryCard } from '@/components/inventory/session-summary-card'
 import { ChatToolChart, type QuickNavAction, type RestockDraftData } from '@/components/inventory/chat-tools'
 import {
   AdminButton,
@@ -1259,17 +1260,7 @@ export function MitraChatRoom({
 
           {/* Ringkasan sesi */}
           {closed && summary ? (
-            <div className="rounded-[var(--r-card)] border border-[var(--border)] bg-[var(--surface)] p-4">
-              <div className="flex items-center gap-2 border-b border-[var(--border)] pb-2.5">
-                <CheckCircle2 className="size-4 text-[var(--success)]" aria-hidden="true" />
-                <h4 className="text-[14px] leading-[20px] font-semibold text-[var(--ink)]">
-                  Ringkasan kesimpulan sesi
-                </h4>
-              </div>
-              <p className="mt-2.5 whitespace-pre-wrap text-[13px] leading-[18px] text-[var(--ink)]">
-                {summary}
-              </p>
-            </div>
+            <SessionSummaryCard title="Ringkasan kesimpulan sesi" summary={summary} />
           ) : null}
         </>
       }

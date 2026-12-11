@@ -476,7 +476,7 @@ export const assistantModule = new Elysia({ prefix: "/assistant" })
       : emptyModel;
     const model = { ...understanding, predictions: risk.predictions };
     const wantsWeeklySummary = /\b(?:merangkum|rangkuman|rangkum|ringkasan|ringkas|rekap|analisis)\b/i.test(standaloneQuery) && /\b(?:seminggu|sepekan|mingguan|minggu|7\s*hari)\b/i.test(standaloneQuery);
-    const hasOperationalKeyword = /\b(?:stok|stock|restock|restok|barang|produk|pesan|order|po-|gudang|cabang|toko|basreng|seblak|makaroni|keripik|resi|kirim|daisuki|laporan|buffer|konsumsi|laku|terjual|harga|price|omset|omzet|pendapatan|pemasukan|penjualan|mitra|profil|alamat|pic)/i.test(standaloneQuery);
+    const hasOperationalKeyword = /\b(?:stok|stock|restock|restok|barang|produk|pesan|order|po-|gudang|cabang|toko|basreng|seblak|makaroni|keripik|resi|kirim|daisuki|laporan|buffer|konsumsi|laku|terjual|harga|price|omset|omzet|pendapatan|pemasukan|penjualan|mitra|profil|alamat|pic|rangkum|rangkuman|rekap|rekapitulasi|ringkas|ringkasan|rincian|rincikan|tahun|tahunan|setahun|bulanan|mingguan|harian|bulan|minggu|pekan|hari|tertinggi|terendah|terlaris|terbanyak|log|logs|mutasi|performa|grafik|chart|pdf|csv|excel)\b/i.test(standaloneQuery);
     const approvedContextReply = approvedModelContextReply(standaloneQuery, knowledge?.documents ?? []);
     const hasDocumentMatch = Boolean(approvedContextReply || (!intent && !knowledgeTopic && !hasOperationalKeyword && knowledge?.documents?.length));
     const ruleRefusalReply = crossTenant

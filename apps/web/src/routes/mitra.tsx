@@ -7,6 +7,7 @@ import {
   ArrowDown,
   ArrowUp,
   Calendar,
+  CameraOff,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
@@ -2155,11 +2156,22 @@ function OrderHistory({
               order.status === 'selesai' && order.receipt_photo_present ? (
                 <StatusBadge tone="success">Bukti diterima</StatusBadge>
               ) : order.status === 'selesai' && !order.receipt_photo_present ? (
-                <StatusBadge tone="warning">
-                  {order.receipt_proof_requested_at
-                    ? 'Admin meminta foto bukti'
-                    : 'Foto bukti belum diunggah'}
-                </StatusBadge>
+                <span
+                  role="img"
+                  aria-label={
+                    order.receipt_proof_requested_at
+                      ? 'Admin meminta foto bukti'
+                      : 'Foto bukti belum diunggah'
+                  }
+                  title={
+                    order.receipt_proof_requested_at
+                      ? 'Admin meminta foto bukti'
+                      : 'Foto bukti belum diunggah'
+                  }
+                  className="inline-grid size-6 shrink-0 place-items-center rounded-full bg-[var(--warning-soft)] text-[var(--warning)]"
+                >
+                  <CameraOff className="size-3.5" aria-hidden="true" />
+                </span>
               ) : order.status === 'dalam_pengiriman' ? (
                 <StatusBadge tone="warning">Pindai barcode untuk terima</StatusBadge>
               ) : undefined
@@ -2176,9 +2188,20 @@ function OrderHistory({
                 <ListRow
                   title={formatOrderDate(order.created_at)}
                   badge={
-                    <StatusBadge tone={orderBadgeTone(order.status)}>
-                      {ORDER_STATUS_LABEL[order.status]}
-                    </StatusBadge>
+                    order.status === 'selesai' ? (
+                      <span
+                        role="img"
+                        aria-label="Pesanan selesai"
+                        title="Selesai"
+                        className="inline-grid size-6 shrink-0 place-items-center rounded-full bg-[var(--success-soft)] text-[var(--success)]"
+                      >
+                        <CheckCircle2 className="size-3.5" aria-hidden="true" />
+                      </span>
+                    ) : (
+                      <StatusBadge tone={orderBadgeTone(order.status)}>
+                        {ORDER_STATUS_LABEL[order.status]}
+                      </StatusBadge>
+                    )
                   }
                   meta={
                     <span className="tabular-nums">
