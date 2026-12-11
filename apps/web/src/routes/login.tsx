@@ -18,7 +18,7 @@ export const Route = createFileRoute('/login')({ component: LoginPage })
 
 const DEMO_ACCOUNTS = [
   { label: 'Admin Pusat', initials: 'AP', username: 'admin@daisuki.test', password: 'password123' },
-  { label: 'Cijeruk', initials: 'KJ', username: 'mitra01-d', password: 'password123' },
+  { label: 'Cijeruk', initials: 'CJ', username: 'mitra1', password: 'password123' },
   { label: 'Hotel Aruna', initials: 'HA', username: 'mitra2', password: 'password123' },
 ] as const
 
