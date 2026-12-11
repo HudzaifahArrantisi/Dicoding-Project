@@ -90,6 +90,93 @@ function queueCompaction(key: string, partnerId: string, userId: string, session
 const isMitra = isStrictMitraUser;
 const isAdmin = isStrictAdminUser;
 
+type StatusEmitter = (stage: string, label: string) => void;
+
+function describeGenerationStep(message: string, role: "mitra" | "admin"): string {
+  const lower = message.toLowerCase();
+  if (/\b(?:pdf|cetak|unduh\s+laporan|dokumen\s+laporan)\b/i.test(lower)) {
+    return role === "mitra"
+      ? "Menyusun data & membuat dokumen PDF laporan cabang..."
+      : "Menyusun data jaringan & membuat dokumen PDF laporan...";
+  }
+  if (/\b(?:csv|excel|spreadsheet)\b/i.test(lower)) {
+    return "Menyusun tabel & menyiapkan file ekspor CSV...";
+  }
+  if (/\b(?:grafik|chart|diagram|visualisasi)\b/i.test(lower)) {
+    return "Menyusun angka & membuat grafik visualisasi...";
+  }
+  if (/\b(?:restock|restok|pesan\s+barang|saran\s+order|order\s+ulang)\b/i.test(lower)) {
+    return "Menghitung kebutuhan stok & menyusun saran restock...";
+  }
+  if (/\b(?:omset|omzet|penjualan|pemasukan|pendapatan|rekap|laporan)\b/i.test(lower)) {
+    return role === "mitra"
+      ? "Menghitung total penjualan & estimasi omset cabang..."
+      : "Menghitung rekap penjualan & omset jaringan cabang...";
+  }
+  if (/\b(?:bandingkan|perbandingan|vs|versus)\b/i.test(lower)) {
+    return "Membandingkan performa data & menyusun ringkasan...";
+  }
+  return role === "mitra"
+    ? "Merangkai jawaban dari data operasional cabang..."
+    : "Menganalisis data jaringan & merangkai jawaban akhir...";
+}
+
+function streamAssistantPipeline<T>(
+  wantsSse: boolean,
+  run: (emit: StatusEmitter) => Promise<T>,
+  onFinally: () => void,
+): Promise<T | Response> {
+  if (!wantsSse) {
+    return run(() => {}).finally(onFinally);
+  }
+  const encoder = new TextEncoder();
+  const stream = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      const emit: StatusEmitter = (stage, label) => {
+        try {
+          controller.enqueue(
+            encoder.encode(`event: status\ndata: ${JSON.stringify({ stage, label })}\n\n`),
+          );
+        } catch {
+          // Client disconnected
+        }
+      };
+      try {
+        const payload = await run(emit);
+        controller.enqueue(encoder.encode(`data: ${JSON.stringify(payload)}\n\n`));
+      } catch (err) {
+        const msg =
+          err instanceof Error
+            ? err.message
+            : "Terjadi kesalahan saat memproses permintaan AI.";
+        try {
+          controller.enqueue(
+            encoder.encode(`event: error\ndata: ${JSON.stringify({ error: msg })}\n\n`),
+          );
+        } catch {
+          // ignore
+        }
+      } finally {
+        onFinally();
+        try {
+          controller.close();
+        } catch {
+          // ignore
+        }
+      }
+    },
+  });
+  return Promise.resolve(
+    new Response(stream, {
+      headers: {
+        "Content-Type": "text/event-stream; charset=utf-8",
+        "Cache-Control": "no-cache, no-transform",
+        "X-Accel-Buffering": "no",
+      },
+    }),
+  );
+}
+
 function queueAdminCompaction(key: string, userId: string, sessionId: string, turns: ReturnType<typeof getSession>): void {
   if (!turns.length) return;
   const previous = compactions.get(key) ?? Promise.resolve();
@@ -325,7 +412,6 @@ export const assistantModule = new Elysia({ prefix: "/assistant" })
         quota: lockedQuota,
       };
     }
-    try {
     const message = body.message.trim();
     const wantsStockChart = isStockChartRequest(message);
     const sessionId = body.session_id;
@@ -333,7 +419,16 @@ export const assistantModule = new Elysia({ prefix: "/assistant" })
       .where(and(eq(assistantChatEvents.partner_id, user.partnerId), eq(assistantChatEvents.user_id, user.userId),
         sql`${assistantChatEvents.model_results}->>'session_id' = ${sessionId}`,
         sql`${assistantChatEvents.model_results}->>'session_closed' = 'true'`)).limit(1);
-    if (closedSession) { set.status = 409; return { error: "Sesi ini sudah ditutup. Mulai chat baru." }; }
+    if (closedSession) {
+      releaseInFlightChatLock(user.userId);
+      set.status = 409;
+      return { error: "Sesi ini sudah ditutup. Mulai chat baru." };
+    }
+    const wantsSse = Boolean(headers.accept?.includes("text/event-stream"));
+    return streamAssistantPipeline(
+      wantsSse,
+      async (emit) => {
+    emit("understanding", "Memahami maksud & periode pertanyaan Anda...");
     const key = sessionKey(user.partnerId, user.userId, sessionId);
     const turns = await activeTurns(user.partnerId, user.userId, sessionId);
     const previousIntent = turns[turns.length - 1]?.intent as AssistantIntent | null ?? null;
@@ -347,7 +442,9 @@ export const assistantModule = new Elysia({ prefix: "/assistant" })
     const priceReply = scopeRefused ? null : retailPriceReply(standaloneQuery);
     const knowledgeTopic = scopeRefused ? null : knowledgeIntent(standaloneQuery, previousIntent);
     const identityQuestion = !scopeRefused && isAssistantIdentityQuestion(standaloneQuery);
+    emit("loading_data", "Mengambil data stok, penjualan, & log cabang dari database...");
     const contextPromise = loadMitraContext(user.partnerId, standaloneQuery);
+    emit("model_inference", "Menganalisis pola stok dengan model daisuki.pkl...");
     const understanding = scopeRefused ? emptyModel : await understandMitraMessage(standaloneQuery, user.partnerId);
     const binaryReady = understanding.retrieval_ready === true;
     const knowledgePromise = scopeRefused ? Promise.resolve(null) : loadCompanyKnowledge(standaloneQuery, knowledgeTopic, !binaryReady);
@@ -364,6 +461,9 @@ export const assistantModule = new Elysia({ prefix: "/assistant" })
     }
     const intent = refused ? null : resolvedIntent;
     const poNumbers = scopeRefused ? [] : extractPoNumbers(standaloneQuery);
+    if (poNumbers.length > 0) {
+      emit("lookup_po", `Memeriksa rincian pesanan ${poNumbers[0]}...`);
+    }
     const [context, knowledge, poLookupDetails] = await Promise.all([
       contextPromise,
       knowledgePromise,
@@ -439,6 +539,7 @@ export const assistantModule = new Elysia({ prefix: "/assistant" })
               : ""
           }`;
       mitraSystemPromptChars = systemPrompt.length;
+      emit("generating", describeGenerationStep(message, "mitra"));
       try {
         llmReply = await generateLlmReply({
           systemPrompt,
@@ -447,6 +548,9 @@ export const assistantModule = new Elysia({ prefix: "/assistant" })
             : `<pesan_pengguna>\n${message}\n</pesan_pengguna>`,
           modelChoice: body.model_choice,
         });
+        if (llmReply) {
+          emit("verifying", "Memverifikasi kesesuaian angka & fakta laporan...");
+        }
         grounded = Boolean(
           llmReply &&
           isGroundedLlmReply(llmReply, context, model, knowledge ?? undefined, { summary: memory?.summary ?? "", recent: buildConversationContext(turns) }, message) &&
@@ -480,6 +584,7 @@ export const assistantModule = new Elysia({ prefix: "/assistant" })
       const weight = { urgent_restock: 0, regular_order: 1, normal: 2 };
       return weight[a.label] - weight[b.label];
     });
+    emit("saving", "Menyimpan riwayat percakapan...");
     const [saved] = await db.insert(assistantChatEvents).values({
       partner_id: user.partnerId,
       user_id: user.userId,
@@ -507,15 +612,10 @@ export const assistantModule = new Elysia({ prefix: "/assistant" })
       message: rawAiStatus.active ? "Layanan AI aktif." : "Layanan AI sedang gangguan.",
     };
     const payload = { ...response, visualization, interactionId: saved.id, session_id: sessionId, modelAvailable: model.available, source, quota, aiStatus };
-    if (headers.accept?.includes("text/event-stream")) {
-      return new Response(`data: ${JSON.stringify(payload)}\n\n`, {
-        headers: { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache" },
-      });
-    }
     return payload;
-    } finally {
-      releaseInFlightChatLock(user.userId);
-    }
+      },
+      () => releaseInFlightChatLock(user.userId),
+    );
   },
   { body: t.Object({ message: t.String({ minLength: 1, maxLength: 500 }), session_id: t.String({ format: "uuid" }), model_choice: t.Optional(t.String({ maxLength: 320 })) }, { additionalProperties: false }) },
 ).patch(
@@ -804,7 +904,6 @@ export const assistantModule = new Elysia({ prefix: "/assistant" })
         quota: lockedQuota,
       };
     }
-    try {
     const message = body.message.trim();
     const sessionId = body.session_id;
 
@@ -815,8 +914,17 @@ export const assistantModule = new Elysia({ prefix: "/assistant" })
         sql`${assistantChatEvents.model_results}->>'session_id' = ${sessionId}`,
         sql`${assistantChatEvents.model_results}->>'session_closed' = 'true'`,
       )).limit(1);
-    if (closedSession) { set.status = 409; return { error: "Sesi ini sudah ditutup. Mulai chat baru." }; }
+    if (closedSession) {
+      releaseInFlightChatLock(user.userId);
+      set.status = 409;
+      return { error: "Sesi ini sudah ditutup. Mulai chat baru." };
+    }
 
+    const wantsSse = Boolean(headers.accept?.includes("text/event-stream"));
+    return streamAssistantPipeline(
+      wantsSse,
+      async (emit) => {
+    emit("understanding", "Memahami pertanyaan & konteks analisis Admin...");
     const key = sessionKey("admin", user.userId, sessionId);
     const turns = await activeAdminTurns(user.userId, sessionId);
 
@@ -828,6 +936,7 @@ export const assistantModule = new Elysia({ prefix: "/assistant" })
       )).limit(1);
 
     // 1. Data Realtime Database (resolusi konteks multi-mitra & follow-up memakai daftar mitra aktif dari DB)
+    emit("loading_data", "Mengambil data realtime jaringan cabang, gudang pusat & omset...");
     const [context, companyData] = await Promise.all([
       loadAdminContext(),
       loadCompanyProfileAndSop(),
@@ -847,6 +956,13 @@ export const assistantModule = new Elysia({ prefix: "/assistant" })
     const branchComparison = buildBranchComparisonFacts(effectiveMessage, context.partners_overview);
     const shouldLoadPartnerRecalls =
       matchedPartnerIds.length > 0 && shouldRetrievePartnerRecallFacts(effectiveMessage);
+    if (adminPoNumbers.length > 0) {
+      emit("lookup_details", `Memeriksa rincian pesanan ${adminPoNumbers[0]}...`);
+    } else if (shouldLoadPartnerRecalls) {
+      emit("lookup_details", "Mengambil riwayat penarikan & kerugian mitra terkait...");
+    } else if (matchedPartnerIds.length > 0) {
+      emit("lookup_details", "Mengambil log mutasi terbaru cabang terkait...");
+    }
     const [historicalDays, dateRangeSummary, exactLogs, partnerRecentLogs, adminPoDetails, partnerRecallDetails] = await Promise.all([
       exactLogRequest ? Promise.resolve([]) : loadHistoricalConsumption(effectiveMessage),
       exactLogRequest ? Promise.resolve(null) : loadDateRangeConsumption(effectiveMessage),
@@ -939,6 +1055,7 @@ export const assistantModule = new Elysia({ prefix: "/assistant" })
 
     const isDeterministicAdmin = Boolean(approvedAdminContextReply || priceReply || exactHistoricalReply);
     if (!isDeterministicAdmin) {
+      emit("generating", describeGenerationStep(message, "admin"));
       try {
         llmReply = await generateLlmReply({
           systemPrompt,
@@ -972,6 +1089,7 @@ export const assistantModule = new Elysia({ prefix: "/assistant" })
     });
 
     // Simpan interaksi ke database (partner_id = null untuk admin)
+    emit("saving", "Menyimpan riwayat percakapan...");
     const [saved] = await db.insert(assistantChatEvents).values({
       partner_id: null,
       user_id: user.userId,
@@ -1006,15 +1124,10 @@ export const assistantModule = new Elysia({ prefix: "/assistant" })
     };
 
     const payload = { ...response, interactionId: saved.id, session_id: sessionId, modelAvailable: model.available, source, quota, aiStatus };
-    if (headers.accept?.includes("text/event-stream")) {
-      return new Response(`data: ${JSON.stringify(payload)}\n\n`, {
-        headers: { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache" },
-      });
-    }
     return payload;
-    } finally {
-      releaseInFlightChatLock(user.userId);
-    }
+      },
+      () => releaseInFlightChatLock(user.userId),
+    );
   },
   { body: t.Object({ message: t.String({ minLength: 1, maxLength: 500 }), session_id: t.String({ format: "uuid" }), model_choice: t.Optional(t.String({ maxLength: 320 })) }, { additionalProperties: false }) },
 ).patch(

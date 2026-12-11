@@ -47,6 +47,7 @@ import {
 import { ChatModelSelector } from '@/components/inventory/chat-model-selector'
 import { ChatQuotaPill } from '@/components/inventory/chat-quota-bar'
 import { AssistantMessageText } from '@/components/inventory/mitra-ai-assistant'
+import { AiThinkingFeed } from '@/components/inventory/ai-thinking-feed'
 import { ChatToolChart, type QuickNavAction, type RestockDraftData } from '@/components/inventory/chat-tools'
 import {
   AdminButton,
@@ -1247,21 +1248,13 @@ export function MitraChatRoom({
             )
           })}
 
-          {/* Loading indicator */}
+          {/* Loading indicator realtime step-by-step */}
           {busy ? (
-            <div className="flex items-center gap-2.5">
-              <div className="size-8 shrink-0 overflow-hidden rounded-full border border-[var(--border)] bg-[var(--surface)] p-0.5">
-                <img
-                  src="/icons/Maskot%20Camilan%20Daisuki%20Ceria.png"
-                  alt=""
-                  className="size-full object-contain"
-                />
-              </div>
-              <div className="inline-flex items-center gap-2.5 rounded-[var(--r-pill)] border border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-[13px] font-medium text-[var(--ink-muted)]">
-                <Loader2 className="size-3.5 animate-spin text-[var(--brand)]" aria-hidden="true" />
-                <span>{inflight?.statusText || 'Menyiapkan jawaban...'}</span>
-              </div>
-            </div>
+            <AiThinkingFeed
+              steps={inflight?.steps ?? []}
+              statusText={inflight?.statusText ?? null}
+              startedAt={inflight?.startedAt ?? Date.now()}
+            />
           ) : null}
 
           {/* Ringkasan sesi */}

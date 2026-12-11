@@ -8,11 +8,18 @@ export interface PendingUserMessage {
   time: string
 }
 
+export interface InflightChatStep {
+  stage: string
+  label: string
+  at: number
+}
+
 export interface InflightChatEntry {
   scope: ChatScope
   sessionId: string
   userMessage: PendingUserMessage
   statusText: string | null
+  steps: InflightChatStep[]
   startedAt: number
 }
 
@@ -101,6 +108,7 @@ export async function runInflightChat<TResult>(options: {
     sessionId,
     userMessage,
     statusText: null,
+    steps: [],
     startedAt: Date.now(),
   }
 
@@ -112,8 +120,19 @@ export async function runInflightChat<TResult>(options: {
       const current = inflightMap.get(key)
       if (!current || current.userMessage.id !== userMessage.id) return
       const nextStatus = status.label?.trim() || null
-      if (current.statusText !== nextStatus) {
-        inflightMap.set(key, { ...current, statusText: nextStatus })
+      if (!nextStatus) return
+      const lastStep =
+        current.steps.length > 0 ? current.steps[current.steps.length - 1] : null
+      const nextSteps =
+        lastStep && lastStep.label === nextStatus
+          ? current.steps
+          : [...current.steps, { stage: status.stage, label: nextStatus, at: Date.now() }]
+      if (current.statusText !== nextStatus || nextSteps !== current.steps) {
+        inflightMap.set(key, {
+          ...current,
+          statusText: nextStatus,
+          steps: nextSteps,
+        })
         notifyStateListeners()
       }
     })

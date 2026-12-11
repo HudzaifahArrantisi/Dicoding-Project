@@ -28,6 +28,12 @@ export async function readAssistantSse<T>(
           const parsed = JSON.parse(dataLine.slice(6)) as unknown
           if (eventName === 'status') {
             onStatus?.(parsed as AssistantStreamStatus)
+          } else if (eventName === 'error') {
+            const errMsg =
+              typeof (parsed as { error?: unknown }).error === 'string'
+                ? (parsed as { error: string }).error
+                : 'Terjadi kesalahan saat memproses permintaan AI.'
+            throw new Error(errMsg)
           } else {
             return parsed as T
           }
