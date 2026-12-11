@@ -53,6 +53,12 @@ import {
   toWibDateKey,
 } from '@/lib/recall-helpers'
 import { compressPhotoToJpegDataUrl } from '@/lib/image-compress'
+import {
+  DEFAULT_USD_IDR_RATE,
+  fetchUsdIdrRate,
+  formatMoney,
+  type DisplayCurrency,
+} from '@/lib/currency'
 import { Dialog } from 'radix-ui'
 import {
   AlertOctagon,
@@ -3585,6 +3591,14 @@ function AdminDashboard() {
   const [weeklyHistoryMonth, setWeeklyHistoryMonth] = useState<string | null>(null)
   const [monthlyHistoryOpen, setMonthlyHistoryOpen] = useState(false)
   const [monthlyHistoryYear, setMonthlyHistoryYear] = useState<number | null>(null)
+  const [displayCurrency, setDisplayCurrency] = useState<DisplayCurrency>('IDR')
+  const exchangeRateQuery = useQuery({
+    queryKey: ['usd-idr-rate'],
+    queryFn: fetchUsdIdrRate,
+    staleTime: 60 * 60 * 1000,
+    retry: 1,
+  })
+  const usdRate = exchangeRateQuery.data?.rate ?? DEFAULT_USD_IDR_RATE
 
   useEffect(() => {
     if (chat) {
@@ -4017,6 +4031,45 @@ function AdminDashboard() {
           {tab === 'stocks' ? (
             <PageHeader
               title="Stok cabang"
+              actions={
+                <div className="flex flex-wrap items-center gap-2">
+                  {displayCurrency === 'USD' ? (
+                    <span className="text-[12px] font-medium tabular-nums text-[var(--ink-muted)]">
+                      1 USD ≈ Rp {Math.round(usdRate).toLocaleString('id-ID')}
+                    </span>
+                  ) : null}
+                  <div
+                    role="group"
+                    aria-label="Pilih mata uang omzet"
+                    className="inline-flex items-center rounded-full border border-[var(--border)] bg-[var(--surface)] p-0.5 shadow-[var(--shadow-card)]"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setDisplayCurrency('IDR')}
+                      aria-pressed={displayCurrency === 'IDR'}
+                      className={`inline-flex h-8 min-w-[54px] cursor-pointer items-center justify-center rounded-full px-3 text-[12px] font-semibold transition-colors ${
+                        displayCurrency === 'IDR'
+                          ? 'bg-[var(--ink)] text-white'
+                          : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
+                      }`}
+                    >
+                      Rp
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDisplayCurrency('USD')}
+                      aria-pressed={displayCurrency === 'USD'}
+                      className={`inline-flex h-8 min-w-[64px] cursor-pointer items-center justify-center rounded-full px-3 text-[12px] font-semibold transition-colors ${
+                        displayCurrency === 'USD'
+                          ? 'bg-[var(--ink)] text-white'
+                          : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
+                      }`}
+                    >
+                      $ USD
+                    </button>
+                  </div>
+                </div>
+              }
             />
           ) : null}
 
@@ -4032,7 +4085,11 @@ function AdminDashboard() {
                     </span>
                   }
                   value={
-                    <CountUpCurrency value={Number(finance.data.sales_estimate_today)} />
+                    <CountUpCurrency
+                      value={Number(finance.data.sales_estimate_today)}
+                      currency={displayCurrency}
+                      usdRate={usdRate}
+                    />
                   }
                   trailingVisual={(() => {
                     const daysChrono = dailyHistory.data ? [...dailyHistory.data.days].reverse() : []
@@ -4078,7 +4135,11 @@ function AdminDashboard() {
                         </span>
                       }
                       value={
-                        <CountUpCurrency value={Number(finance.data.sales_estimate_current_week)} />
+                        <CountUpCurrency
+                          value={Number(finance.data.sales_estimate_current_week)}
+                          currency={displayCurrency}
+                          usdRate={usdRate}
+                        />
                       }
                       trailingVisual={
                         <SalesSparkline
@@ -4110,7 +4171,11 @@ function AdminDashboard() {
                     </span>
                   }
                   value={
-                    <CountUpCurrency value={Number(finance.data.sales_estimate_30d)} />
+                    <CountUpCurrency
+                      value={Number(finance.data.sales_estimate_30d)}
+                      currency={displayCurrency}
+                      usdRate={usdRate}
+                    />
                   }
                   trailingVisual={(() => {
                     const monthlyValues = monthlyHistory.data
@@ -4139,6 +4204,8 @@ function AdminDashboard() {
             loading={dailyHistory.isLoading}
             error={dailyHistory.error}
             onRetry={() => void dailyHistory.refetch()}
+            displayCurrency={displayCurrency}
+            usdRate={usdRate}
           />
           <WeeklySalesHistoryModal
             open={weeklyHistoryOpen}
@@ -4149,6 +4216,8 @@ function AdminDashboard() {
             month={weeklyHistoryMonth}
             onMonthChange={setWeeklyHistoryMonth}
             onRetry={() => void weeklyHistory.refetch()}
+            displayCurrency={displayCurrency}
+            usdRate={usdRate}
           />
           <MonthlySalesHistoryModal
             open={monthlyHistoryOpen}
@@ -4159,6 +4228,8 @@ function AdminDashboard() {
             year={monthlyHistoryYear}
             onYearChange={setMonthlyHistoryYear}
             onRetry={() => void monthlyHistory.refetch()}
+            displayCurrency={displayCurrency}
+            usdRate={usdRate}
           />
           {tab === 'stocks' && finance.isError ? (
             <AdminErrorState message={getErrorMessage(finance.error)} onRetry={() => void finance.refetch()} />
@@ -4360,6 +4431,8 @@ function DailySalesHistoryModal({
   loading,
   error,
   onRetry,
+  displayCurrency = 'IDR',
+  usdRate = DEFAULT_USD_IDR_RATE,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -4367,9 +4440,11 @@ function DailySalesHistoryModal({
   loading: boolean
   error: Error | null
   onRetry: () => void
+  displayCurrency?: DisplayCurrency
+  usdRate?: number
 }) {
   const currency = (value: string | number) =>
-    Number(value).toLocaleString('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 })
+    formatMoney(Number(value), displayCurrency, usdRate)
 
   const startDay = data ? Number(data.start_date.slice(8)) : null
   const endDay = data ? Number(data.end_date.slice(8)) : null
@@ -4440,6 +4515,8 @@ function DailySalesHistoryModal({
             <SalesAreaChart
               points={chartPoints}
               ariaLabel={`Grafik penjualan harian Minggu ${data.week} ${data.month_label}`}
+              currency={displayCurrency}
+              usdRate={usdRate}
             />
 
             <ul className="divide-y divide-[var(--border)] overflow-hidden rounded-[var(--r-card)] border border-[var(--border)] bg-[var(--surface)]">
@@ -4490,6 +4567,8 @@ function WeeklySalesHistoryModal({
   month,
   onMonthChange,
   onRetry,
+  displayCurrency = 'IDR',
+  usdRate = DEFAULT_USD_IDR_RATE,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -4499,10 +4578,12 @@ function WeeklySalesHistoryModal({
   month: string | null
   onMonthChange: (month: string | null) => void
   onRetry: () => void
+  displayCurrency?: DisplayCurrency
+  usdRate?: number
 }) {
   const baseMonth = data?.month ?? month ?? wibMonthKey()
   const currency = (value: string | number) =>
-    Number(value).toLocaleString('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 })
+    formatMoney(Number(value), displayCurrency, usdRate)
 
   const chartPoints = useMemo<SalesAreaChartPoint[]>(() => {
     if (!data) return []
@@ -4575,6 +4656,8 @@ function WeeklySalesHistoryModal({
             <SalesAreaChart
               points={chartPoints}
               ariaLabel={`Grafik penjualan mingguan ${data.month_label}`}
+              currency={displayCurrency}
+              usdRate={usdRate}
             />
 
             <ul className="divide-y divide-[var(--border)] overflow-hidden rounded-[var(--r-card)] border border-[var(--border)] bg-[var(--surface)]">
@@ -4630,6 +4713,8 @@ function MonthlySalesHistoryModal({
   year,
   onYearChange,
   onRetry,
+  displayCurrency = 'IDR',
+  usdRate = DEFAULT_USD_IDR_RATE,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -4639,11 +4724,13 @@ function MonthlySalesHistoryModal({
   year: number | null
   onYearChange: (year: number | null) => void
   onRetry: () => void
+  displayCurrency?: DisplayCurrency
+  usdRate?: number
 }) {
   const currentWibYear = new Date(Date.now() + 7 * 60 * 60 * 1000).getUTCFullYear()
   const baseYear = data?.year ?? year ?? currentWibYear
   const currency = (value: string | number) =>
-    Number(value).toLocaleString('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 })
+    formatMoney(Number(value), displayCurrency, usdRate)
 
   const chartPoints = useMemo<SalesAreaChartPoint[]>(() => {
     if (!data) return []
@@ -4716,6 +4803,8 @@ function MonthlySalesHistoryModal({
             <SalesAreaChart
               points={chartPoints}
               ariaLabel={`Grafik penjualan bulanan tahun ${data.year}`}
+              currency={displayCurrency}
+              usdRate={usdRate}
             />
 
             <ul className="divide-y divide-[var(--border)] overflow-hidden rounded-[var(--r-card)] border border-[var(--border)] bg-[var(--surface)]">

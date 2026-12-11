@@ -516,21 +516,34 @@ export function NumberStepper({
 }
 
 /**
- * CountUpCurrency: animasi angka Rupiah count-up halus (easeOutQuart) saat halaman/komponen dibuka.
+ * CountUpCurrency: animasi angka mata uang count-up halus (easeOutQuart) saat halaman/komponen dibuka
+ * atau saat pengguna beralih antara Rupiah (IDR) dan Dolar (USD).
  * Menghormati prefers-reduced-motion.
  */
 export function CountUpCurrency({
   value,
+  currency = 'IDR',
+  usdRate = 16_300,
   durationMs = 700,
 }: {
   value: number
+  currency?: 'IDR' | 'USD'
+  usdRate?: number
   durationMs?: number
 }) {
-  const safeTarget = Number.isFinite(value) ? Math.max(0, Math.round(value)) : 0
+  const safeIdr = Number.isFinite(value) ? Math.max(0, value) : 0
+  const safeRate = usdRate > 0 ? usdRate : 16_300
+  const safeTarget =
+    currency === 'USD' ? Math.round((safeIdr / safeRate) * 100) / 100 : Math.round(safeIdr)
   const [displayValue, setDisplayValue] = useState(0)
   const fromRef = useRef(0)
+  const prevCurrencyRef = useRef(currency)
 
   useEffect(() => {
+    if (prevCurrencyRef.current !== currency) {
+      fromRef.current = 0
+      prevCurrencyRef.current = currency
+    }
     if (typeof window === 'undefined') {
       setDisplayValue(safeTarget)
       fromRef.current = safeTarget
@@ -545,7 +558,7 @@ export function CountUpCurrency({
 
     const startValue = fromRef.current
     const diff = safeTarget - startValue
-    if (diff === 0) {
+    if (Math.abs(diff) < 0.001) {
       setDisplayValue(safeTarget)
       return
     }
@@ -557,7 +570,9 @@ export function CountUpCurrency({
       const elapsed = now - startTime
       const progress = Math.min(1, elapsed / durationMs)
       const eased = 1 - Math.pow(1 - progress, 4)
-      const current = Math.round(startValue + diff * eased)
+      const raw = startValue + diff * eased
+      const current =
+        currency === 'USD' ? Math.round(raw * 100) / 100 : Math.round(raw)
       setDisplayValue(current)
       if (progress < 1) {
         rafId = window.requestAnimationFrame(tick)
@@ -570,15 +585,22 @@ export function CountUpCurrency({
     return () => {
       window.cancelAnimationFrame(rafId)
     }
-  }, [safeTarget, durationMs])
+  }, [safeTarget, currency, durationMs])
 
   return (
     <span className="tabular-nums">
-      {displayValue.toLocaleString('id-ID', {
-        style: 'currency',
-        currency: 'IDR',
-        maximumFractionDigits: 0,
-      })}
+      {currency === 'USD'
+        ? displayValue.toLocaleString('en-US', {
+            style: 'currency',
+            currency: 'USD',
+            minimumFractionDigits: displayValue > 0 ? 2 : 0,
+            maximumFractionDigits: 2,
+          })
+        : Math.round(displayValue).toLocaleString('id-ID', {
+            style: 'currency',
+            currency: 'IDR',
+            maximumFractionDigits: 0,
+          })}
     </span>
   )
 }

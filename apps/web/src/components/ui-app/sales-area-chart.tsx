@@ -1,4 +1,5 @@
 import { useId, useMemo, useState } from 'react'
+import { DEFAULT_USD_IDR_RATE, formatMoney, type DisplayCurrency } from '@/lib/currency'
 
 export interface SalesAreaChartPoint {
   id: string
@@ -11,7 +12,25 @@ export interface SalesAreaChartPoint {
   isFuture?: boolean
 }
 
-function formatCompactRupiah(value: number): string {
+function formatCompactMoney(
+  value: number,
+  currency: DisplayCurrency = 'IDR',
+  usdRate: number = DEFAULT_USD_IDR_RATE,
+): string {
+  if (currency === 'USD') {
+    const safeRate = usdRate > 0 ? usdRate : DEFAULT_USD_IDR_RATE
+    const usd = value / safeRate
+    if (usd <= 0) return '$0'
+    if (usd >= 1_000_000) {
+      const num = usd / 1_000_000
+      return `$${num % 1 === 0 ? num.toFixed(0) : num.toFixed(1)}M`
+    }
+    if (usd >= 1_000) {
+      const num = usd / 1_000
+      return `$${num % 1 === 0 ? num.toFixed(0) : num.toFixed(1)}K`
+    }
+    return `$${Math.round(usd).toLocaleString('en-US')}`
+  }
   if (value <= 0) return 'Rp 0'
   if (value >= 1_000_000_000) {
     const num = value / 1_000_000_000
@@ -25,14 +44,6 @@ function formatCompactRupiah(value: number): string {
     return `Rp ${Math.round(value / 1_000).toLocaleString('id-ID')} rb`
   }
   return `Rp ${value.toLocaleString('id-ID')}`
-}
-
-function formatFullRupiah(value: number): string {
-  return value.toLocaleString('id-ID', {
-    style: 'currency',
-    currency: 'IDR',
-    maximumFractionDigits: 0,
-  })
 }
 
 /**
@@ -58,9 +69,13 @@ function buildSmoothLinePath(coords: Array<{ x: number; y: number }>): string {
 export function SalesAreaChart({
   points,
   ariaLabel,
+  currency = 'IDR',
+  usdRate = DEFAULT_USD_IDR_RATE,
 }: {
   points: SalesAreaChartPoint[]
   ariaLabel: string
+  currency?: DisplayCurrency
+  usdRate?: number
 }) {
   const gradientId = useId()
 
@@ -115,7 +130,7 @@ export function SalesAreaChart({
 
   const yTicks = [0, 0.5, 1].map((fraction) => ({
     y: baselineY - fraction * plotH,
-    label: formatCompactRupiah(maxValue * fraction),
+    label: formatCompactMoney(maxValue * fraction, currency, usdRate),
   }))
 
   const activeCoord = coords[activeIndex]
@@ -129,7 +144,7 @@ export function SalesAreaChart({
             {activePoint.fullLabel}
           </p>
           <p className="mt-0.5 text-lg leading-6 font-bold tabular-nums text-[var(--ink)]">
-            {formatFullRupiah(activePoint.value)}
+            {formatMoney(activePoint.value, currency, usdRate)}
           </p>
         </div>
         <div className="shrink-0 text-right text-xs font-medium tabular-nums text-[var(--ink-muted)]">
