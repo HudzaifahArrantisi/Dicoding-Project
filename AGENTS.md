@@ -169,6 +169,8 @@ Before starting, ask the user when antislop applies: during the work, or after i
 ### Catatan Perubahan Harian (Daily Changelog)
 
 #### 2026-12-11
+- **Tombol Salin Prompt pada Chat AI Mitra & Admin (`apps/web/src/components/inventory/mitra-chat-room.tsx`, `apps/web/src/components/inventory/admin-chat-room.tsx`)**:
+  - Menambahkan tombol ikon **Salin prompt** (`Copy` ➔ `Check` hijau selama 1,8 detik) di samping tombol **Edit prompt** dan **Kirim ulang** pada setiap bubble prompt pengguna (juga tetap tersedia pada sesi yang sudah ditutup), menggunakan `navigator.clipboard.writeText` dengan fallback `execCommand('copy')`.
 - **Perbaikan Pengambilan Log & Rincian Penjualan/Restock Tanggal Spesifik pada Chat AI Mitra (`apps/api/src/modules/assistant/historical-consumption.ts`, `apps/api/src/modules/assistant/context.ts`, `apps/api/src/modules/assistant/rag-prompt.ts`, `rag-prompt.test.ts`)**:
   - Memperbaiki pemotongan `recent_stock_logs` di mode `ASSISTANT_RELAXED_CHAT` dari `.slice(0, 5)` menjadi `.slice(0, 32)` dan menaikkan batas query `latestLogs` dari `10` ke `40`, agar sesi restock/laporan 4 produk tidak lagi terpotong menjadi 2 item saja.
   - Memperluas `requestedHistoricalDays()` agar mengenali penyebutan tanggal tanpa nama bulan (mis. `"tanggal 10"`, `"tgl 9 dan 10"`) pada bulan berjalan WIB.

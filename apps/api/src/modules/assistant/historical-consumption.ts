@@ -30,14 +30,14 @@ export function requestedHistoricalDays(message: string, now = new Date()): stri
     found.add(`${match[3] ?? wibYear}-${String(monthIndex + 1).padStart(2, "0")}-${match[1].padStart(2, "0")}`);
   }
   const wibMonthPrefix = wibYmdFormatter.format(now).slice(0, 7);
-  const bareDayPair = /\b(?:tanggal|tgl)\s+(\d{1,2})\s*(?:dan|sama|sm|&|,|\+|serta)\s*(?:(?:tanggal|tgl)\s+)?(\d{1,2})(?!\s*(?:jan|feb|mar|apr|mei|jun|jul|agu|sep|okt|nov|des))/gi;
+  const bareDayPair = /\b(?:tanggal|tgl)\s+(\d{1,2})\b\s*(?:dan|sama|sm|&|,|\+|serta)\s*(?:(?:tanggal|tgl)\s+)?(\d{1,2})\b(?!\s*(?:jan|feb|mar|apr|mei|jun|jul|agu|sep|okt|nov|des))/gi;
   for (const match of normalized.matchAll(bareDayPair)) {
     const d1 = Number(match[1]);
     const d2 = Number(match[2]);
     if (d1 >= 1 && d1 <= 31) found.add(`${wibMonthPrefix}-${String(d1).padStart(2, "0")}`);
     if (d2 >= 1 && d2 <= 31) found.add(`${wibMonthPrefix}-${String(d2).padStart(2, "0")}`);
   }
-  const bareDaySingle = /\b(?:tanggal|tgl)\s+(\d{1,2})(?!\s*(?:jan|feb|mar|apr|mei|jun|jul|agu|sep|okt|nov|des))/gi;
+  const bareDaySingle = /\b(?:tanggal|tgl)\s+(\d{1,2})\b(?!\s*(?:jan|feb|mar|apr|mei|jun|jul|agu|sep|okt|nov|des))/gi;
   for (const match of normalized.matchAll(bareDaySingle)) {
     const d = Number(match[1]);
     if (d >= 1 && d <= 31) found.add(`${wibMonthPrefix}-${String(d).padStart(2, "0")}`);

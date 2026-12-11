@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowUp,
+  Check,
   CheckCircle2,
+  Copy,
   Inbox,
   Loader2,
   PanelLeftClose,
@@ -146,6 +148,32 @@ export function MitraChatRoom({
   const [draft, setDraft] = useState('')
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null)
   const [editingText, setEditingText] = useState('')
+  const [copiedPromptId, setCopiedPromptId] = useState<string | null>(null)
+  const copyResetTimerRef = useRef<number | null>(null)
+
+  async function copyPrompt(item: Message) {
+    try {
+      await navigator.clipboard.writeText(item.text)
+    } catch {
+      try {
+        const textarea = document.createElement('textarea')
+        textarea.value = item.text
+        textarea.style.position = 'fixed'
+        textarea.style.opacity = '0'
+        document.body.appendChild(textarea)
+        textarea.select()
+        document.execCommand('copy')
+        document.body.removeChild(textarea)
+      } catch {
+        return
+      }
+    }
+    setCopiedPromptId(item.id)
+    if (copyResetTimerRef.current) window.clearTimeout(copyResetTimerRef.current)
+    copyResetTimerRef.current = window.setTimeout(() => {
+      setCopiedPromptId((current) => (current === item.id ? null : current))
+    }, 1800)
+  }
   useEffect(() => {
     if (!suggestedDraft) return
     setDraft(suggestedDraft)
@@ -1160,37 +1188,58 @@ export function MitraChatRoom({
                     </div>
                   )}
 
-                  {isUser && !isEditing && !closed ? (
+                  {isUser && !isEditing ? (
                     <div className="mt-1.5 flex flex-wrap items-center justify-end gap-1.5">
-                      {item.failed && item.errorText ? (
+                      {!closed && item.failed && item.errorText ? (
                         <span className="mr-1 text-[12px] font-medium text-[var(--danger)]">
                           {item.errorText}
                         </span>
                       ) : null}
                       <button
                         type="button"
-                        disabled={!canRetryOrEdit}
-                        onClick={() => startEditMessage(item)}
-                        aria-label="Edit prompt"
-                        title="Edit prompt"
-                        className="grid size-8 cursor-pointer place-items-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--ink-muted)] transition-colors hover:border-[var(--ink-muted)] hover:text-[var(--ink)] disabled:cursor-not-allowed disabled:opacity-45"
-                      >
-                        <Pencil className="size-3.5" aria-hidden="true" />
-                      </button>
-                      <button
-                        type="button"
-                        disabled={!canRetryOrEdit}
-                        onClick={() => void send(item.text, item.failed ? item.id : undefined)}
-                        aria-label="Kirim ulang prompt"
-                        title="Kirim ulang"
-                        className={`grid size-8 cursor-pointer place-items-center rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
-                          hasFailedReply
-                            ? 'bg-[var(--brand)] text-white hover:opacity-90'
-                            : 'border border-[var(--border)] bg-[var(--surface)] text-[var(--ink-muted)] hover:border-[var(--ink-muted)] hover:text-[var(--ink)]'
+                        onClick={() => void copyPrompt(item)}
+                        aria-label="Salin prompt"
+                        title={copiedPromptId === item.id ? 'Disalin' : 'Salin prompt'}
+                        className={`grid size-8 cursor-pointer place-items-center rounded-full border transition-colors ${
+                          copiedPromptId === item.id
+                            ? 'border-[var(--success)]/40 bg-[var(--success-soft)] text-[var(--success)]'
+                            : 'border-[var(--border)] bg-[var(--surface)] text-[var(--ink-muted)] hover:border-[var(--ink-muted)] hover:text-[var(--ink)]'
                         }`}
                       >
-                        <RotateCcw className="size-3.5" aria-hidden="true" />
+                        {copiedPromptId === item.id ? (
+                          <Check className="size-3.5" aria-hidden="true" />
+                        ) : (
+                          <Copy className="size-3.5" aria-hidden="true" />
+                        )}
                       </button>
+                      {!closed ? (
+                        <>
+                          <button
+                            type="button"
+                            disabled={!canRetryOrEdit}
+                            onClick={() => startEditMessage(item)}
+                            aria-label="Edit prompt"
+                            title="Edit prompt"
+                            className="grid size-8 cursor-pointer place-items-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--ink-muted)] transition-colors hover:border-[var(--ink-muted)] hover:text-[var(--ink)] disabled:cursor-not-allowed disabled:opacity-45"
+                          >
+                            <Pencil className="size-3.5" aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={!canRetryOrEdit}
+                            onClick={() => void send(item.text, item.failed ? item.id : undefined)}
+                            aria-label="Kirim ulang prompt"
+                            title="Kirim ulang"
+                            className={`grid size-8 cursor-pointer place-items-center rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
+                              hasFailedReply
+                                ? 'bg-[var(--brand)] text-white hover:opacity-90'
+                                : 'border border-[var(--border)] bg-[var(--surface)] text-[var(--ink-muted)] hover:border-[var(--ink-muted)] hover:text-[var(--ink)]'
+                            }`}
+                          >
+                            <RotateCcw className="size-3.5" aria-hidden="true" />
+                          </button>
+                        </>
+                      ) : null}
                     </div>
                   ) : null}
                 </div>
