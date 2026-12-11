@@ -47,6 +47,33 @@ export interface PartnerMonthlySalesRecord {
   units_restocked: number;
 }
 
+export interface PartnerDateLogRecord {
+  date: string;
+  time_wib: string;
+  product_name: string;
+  qty_before: number;
+  qty_after: number;
+  delta: number;
+  source: string;
+}
+
+export interface PartnerDateProductSummary {
+  product_name: string;
+  units_sold: number;
+  estimated_omzet_rp: number;
+  units_restocked: number;
+  log_count: number;
+}
+
+export interface PartnerRequestedDateBreakdown {
+  date: string;
+  total_units_sold: number;
+  total_omzet_rp: number;
+  total_units_restocked: number;
+  log_count: number;
+  items: PartnerDateProductSummary[];
+}
+
 export async function loadMitraContext(partnerId: string, queryMessage = "") {
   const weekWindow: WibCalendarWeekWindow = getWibCalendarWeekWindow();
   const last7dWindow: WibRolling7DayWindow = getWibRolling7DayWindow();
@@ -59,7 +86,7 @@ export async function loadMitraContext(partnerId: string, queryMessage = "") {
     return candidates.length > 0 ? candidates.sort()[0] : null;
   })();
 
-  const [stockRows, [partner], latestOrders, activeOrders, latestLogs, dailySalesRows, monthlySalesRows, weeklyFacts] = await Promise.all([
+  const [stockRows, [partner], latestOrders, activeOrders, latestLogs, requestedDayLogRows, dailySalesRows, monthlySalesRows, weeklyFacts] = await Promise.all([
     db.execute(sql<ModelRecord>`
       with sales as (
         select product_id,
@@ -115,7 +142,32 @@ export async function loadMitraContext(partnerId: string, queryMessage = "") {
     db.select({ name: partners.name, type: partners.type, type_other: partners.type_other, pic_name: partners.pic_name, pic_phone: partners.pic_phone, address: partners.address, province_name: partners.province_name, regency_name: partners.regency_name, district_name: partners.district_name, village_name: partners.village_name }).from(partners).where(eq(partners.id, partnerId)).limit(1),
     db.select({ id: orders.id, order_no: orders.order_no, status: orders.status, created_at: orders.created_at, admin_note: orders.admin_note }).from(orders).where(eq(orders.partner_id, partnerId)).orderBy(desc(orders.created_at)).limit(3),
     db.select({ id: orders.id, order_no: orders.order_no, status: orders.status, created_at: orders.created_at, admin_note: orders.admin_note }).from(orders).where(and(eq(orders.partner_id, partnerId), sql`${orders.status}::text in ('ditunda', 'diproses', 'disetujui', 'dipacking', 'dalam_pengiriman')`)).orderBy(desc(orders.created_at)).limit(10),
-    db.select({ product_name: products.name, qty_before: stockLogs.qty_before, qty_after: stockLogs.qty_after, source: stockLogs.source, created_at: stockLogs.created_at }).from(stockLogs).innerJoin(products, eq(stockLogs.product_id, products.id)).where(and(eq(stockLogs.partner_id, partnerId), eq(products.is_active, true), inArray(products.name, OFFICIAL_PRODUCTS))).orderBy(desc(stockLogs.created_at)).limit(10),
+    db.select({ product_name: products.name, qty_before: stockLogs.qty_before, qty_after: stockLogs.qty_after, source: stockLogs.source, created_at: stockLogs.created_at }).from(stockLogs).innerJoin(products, eq(stockLogs.product_id, products.id)).where(and(eq(stockLogs.partner_id, partnerId), eq(products.is_active, true), inArray(products.name, OFFICIAL_PRODUCTS))).orderBy(desc(stockLogs.created_at)).limit(40),
+    requestedDays.length > 0
+      ? db.execute<{
+          date: string;
+          time_wib: string;
+          product_name: string;
+          qty_before: number;
+          qty_after: number;
+          source: string;
+        }>(sql`
+          select
+            (sl.created_at AT TIME ZONE 'Asia/Jakarta')::date::text as date,
+            to_char(sl.created_at AT TIME ZONE 'Asia/Jakarta', 'HH24:MI') || ' WIB' as time_wib,
+            pr.name as product_name,
+            sl.qty_before::int as qty_before,
+            sl.qty_after::int as qty_after,
+            sl.source::text as source
+          from stock_logs sl
+          join products pr on pr.id = sl.product_id and pr.is_active = true
+            and pr.name in ('Seblak Jadul Instan', 'Basreng Daun Jeruk', 'Makaroni Daun Jeruk', 'Keripik Pisang Rasa Coklat')
+          where sl.partner_id = ${partnerId}::uuid
+            and (sl.created_at AT TIME ZONE 'Asia/Jakarta')::date::text in (${sql.join(requestedDays.map((d) => sql`${d}`), sql`, `)})
+          order by sl.created_at desc, pr.name asc
+          limit 120
+        `)
+      : Promise.resolve([]),
     db.execute<{ date: string; units_sold: number; estimated_omzet_rp: string; units_restocked: number }>(sql`
       select
         (sl.created_at AT TIME ZONE 'Asia/Jakarta')::date::text as date,
@@ -202,12 +254,74 @@ export async function loadMitraContext(partnerId: string, queryMessage = "") {
     estimated_omzet_rp: Number(row.estimated_omzet_rp ?? 0),
     units_restocked: Number(row.units_restocked ?? 0),
   }));
-  return { stocks, partner, orders: ordersWithItems, logs: latestLogs, dailySales30d, monthlySales, weeklyFacts: filteredFacts, weekWindow, last7dWindow };
+  const requestedDateLogs: PartnerDateLogRecord[] = Array.from(requestedDayLogRows, (row) => {
+    const qtyBefore = Number(row.qty_before ?? 0);
+    const qtyAfter = Number(row.qty_after ?? 0);
+    return {
+      date: String(row.date),
+      time_wib: String(row.time_wib),
+      product_name: String(row.product_name),
+      qty_before: qtyBefore,
+      qty_after: qtyAfter,
+      delta: qtyAfter - qtyBefore,
+      source: String(row.source),
+    };
+  });
+  const requestedDateBreakdown: PartnerRequestedDateBreakdown[] = requestedDays.map((day) => {
+    const dayLogs = requestedDateLogs.filter((l) => l.date === day);
+    const byProduct = new Map<string, PartnerDateProductSummary>();
+    for (const log of dayLogs) {
+      const entry = byProduct.get(log.product_name) ?? {
+        product_name: log.product_name,
+        units_sold: 0,
+        estimated_omzet_rp: 0,
+        units_restocked: 0,
+        log_count: 0,
+      };
+      entry.log_count += 1;
+      if (log.source === "manual_update" && log.qty_before > log.qty_after) {
+        const sold = log.qty_before - log.qty_after;
+        const price = log.product_name === "Seblak Jadul Instan" ? RETAIL_PRICE_SEBLAK : RETAIL_PRICE_OTHER;
+        entry.units_sold += sold;
+        entry.estimated_omzet_rp += sold * price;
+      } else if (log.qty_after > log.qty_before) {
+        entry.units_restocked += log.qty_after - log.qty_before;
+      }
+      byProduct.set(log.product_name, entry);
+    }
+    const items = Array.from(byProduct.values());
+    return {
+      date: day,
+      total_units_sold: items.reduce((sum, i) => sum + i.units_sold, 0),
+      total_omzet_rp: items.reduce((sum, i) => sum + i.estimated_omzet_rp, 0),
+      total_units_restocked: items.reduce((sum, i) => sum + i.units_restocked, 0),
+      log_count: dayLogs.length,
+      items,
+    };
+  });
+  return {
+    stocks,
+    partner,
+    orders: ordersWithItems,
+    logs: latestLogs,
+    requestedDateLogs,
+    requestedDateBreakdown,
+    dailySales30d,
+    monthlySales,
+    weeklyFacts: filteredFacts,
+    weekWindow,
+    last7dWindow,
+  };
 }
 
-export type MitraContext = Omit<Awaited<ReturnType<typeof loadMitraContext>>, "weekWindow" | "last7dWindow" | "dailySales30d" | "monthlySales"> & {
+export type MitraContext = Omit<
+  Awaited<ReturnType<typeof loadMitraContext>>,
+  "weekWindow" | "last7dWindow" | "dailySales30d" | "monthlySales" | "requestedDateLogs" | "requestedDateBreakdown"
+> & {
   weekWindow?: WibCalendarWeekWindow;
   last7dWindow?: WibRolling7DayWindow;
   dailySales30d?: PartnerDailySalesRecord[];
   monthlySales?: PartnerMonthlySalesRecord[];
+  requestedDateLogs?: PartnerDateLogRecord[];
+  requestedDateBreakdown?: PartnerRequestedDateBreakdown[];
 };

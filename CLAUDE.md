@@ -167,6 +167,7 @@ daisuki-inventory/
 ## Catatan Perubahan Harian (Daily Changelog)
 
 ### 2026-12-11
+- **Perbaikan Konteks Log & Penjualan Tanggal Spesifik Chat AI Mitra (`historical-consumption.ts`, `context.ts`, `rag-prompt.ts`, `rag-prompt.test.ts`)**: Menaikkan batas `recent_stock_logs` dari `5` ➔ `32` (`latestLogs` `10` ➔ `40`) agar 4 item restock tidak terpotong menjadi 2, memperluas parser `requestedHistoricalDays()` untuk format `"tanggal 10"` tanpa nama bulan, serta menambahkan `requested_date_logs` & `requested_date_breakdown` per produk per tanggal ke `FAKTA_JSON`.
 - **Sanitasi Endpoint Status AI (`assistant/index.ts`, `lib/api/assistant.ts`, `admin-chat-room.tsx`, `mitra-chat-room.tsx`)**: Mengubah `GET /assistant/mitra/status` dan `GET /assistant/admin/status` agar hanya mengembalikan `{ "status": "ok" }` / `"unavailable"` tanpa daftar model mentah (`model_options`/provider/host), menyaring `aiStatus` di payload `/chat`, dan menghapus parameter `?model_choice=...` dari request status frontend.
 
 ### 2026-12-10

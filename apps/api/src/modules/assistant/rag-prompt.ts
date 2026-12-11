@@ -118,6 +118,8 @@ export function buildMitraRagFacts(context: MitraContext, model: ModelResult, pr
           source: log.source,
         };
       }),
+      requested_date_breakdown: context.requestedDateBreakdown ?? [],
+      requested_date_logs: context.requestedDateLogs ?? [],
       aggregate_snapshot: context.weeklyFacts ? {
         period_days: context.weeklyFacts.metadata.period_days,
         product_performance: context.weeklyFacts.top_selling_products.filter((item) => isOfficialProduct(item.product_name)).map((item) => ({
@@ -181,7 +183,9 @@ export function buildMitraRagPrompt(
       daily_sales_30d: facts.operational_facts.daily_sales_30d,
       active_orders: facts.operational_facts.active_orders,
       recent_orders: facts.operational_facts.recent_orders.slice(0, 5),
-      recent_stock_logs: facts.operational_facts.recent_stock_logs.slice(0, 5),
+      recent_stock_logs: facts.operational_facts.recent_stock_logs.slice(0, 32),
+      requested_date_breakdown: facts.operational_facts.requested_date_breakdown,
+      requested_date_logs: facts.operational_facts.requested_date_logs,
       aggregate_snapshot: facts.operational_facts.aggregate_snapshot,
       identity: facts.reference.model_identity,
     };
@@ -202,6 +206,7 @@ ATURAN TANGGAL, HARI & JAM (WIB):
 - Periode "7 hari terakhir" (consumption_7d, estimated_omzet_7d, total_consumption_7d, total_omzet_7d) SELALU dihitung tepat 7 hari kalender WIB inklusif hari ini sesuai FAKTA_JSON.totals.last_7d_time_window (rentang tanggal: FAKTA_JSON.totals.last_7d_label, batas jam: 00:00 WIB hari pertama s/d 23:59 WIB hari ini / data tercatat sampai pukul current_time_wib).
 - Periode "minggu ini" (current_week_label, total_consumption_current_week, total_omzet_current_week) mengikuti pekan kalender Senin–Minggu WIB (00:00 WIB hari awal pekan s/d hari ini WIB).
 - Rincian harian (daily_sales_30d) dikelompokkan per tanggal kalender WIB (00:00–23:59 WIB), sedangkan log terbaru (recent_stock_logs) menyertakan tanggal (date) dan jam input (time_wib).
+- KHUSUS PERTANYAAN TANGGAL SPESIFIK: Jika FAKTA_JSON.requested_date_breakdown atau FAKTA_JSON.requested_date_logs berisi data, WAJIB baca dan sebutkan SELURUH produk/item yang tercatat pada tanggal tersebut secara lengkap (JANGAN memangkas sebagian produk!). Bedakan dengan jelas antara penjualan/stok keluar (source="manual_update" dengan qty_before > qty_after) dan restock masuk (source="order_received" atau qty_after > qty_before). Jika pada tanggal tertentu hanya ada restock masuk tanpa penjualan (total_units_sold = 0), sampaikan tegas bahwa penjualan = 0 pcs (Rp 0) lalu sebutkan seluruh item restock masuknya.
 - Jika mitra menanyakan "dihitung dari tanggal/jam berapa sampai berapa?" atau "berapa hari?", jawab secara rinci menyebutkan jumlah hari, tanggal mulai s/d tanggal akhir, serta batas jam WIB (00:00 WIB – 23:59 WIB / per jam saat ini WIB). JANGAN PERNAH memakai periode snapshot lama dari historical_analysis_sources sebagai rentang tanggal perhitungan omset 7 hari terakhir cabang.
 ${MITRA_SKILL_TOOLS_GUIDE}
 
@@ -228,7 +233,7 @@ Jika mitra bertanya siapa atau apa diri Anda (termasuk "siapakah dia" dan "chatb
 FAKTA_JSON adalah satu-satunya sumber angka stok, konsumsi, pesanan, profil cabang, dan hasil klasifikasi. Data berasal dari PostgreSQL mitra ini dan model daisuki.pkl; jangan menebak data yang null atau tidak ada. COMPANY_KNOWLEDGE dan MEMORI_MAINBRAIN_TEREKSTRAK hanya sumber profil perusahaan, tim, dan SOP, bukan sumber angka stok/PO/status pesanan.
 Harga normal/eceran per pcs ada di FAKTA_JSON.reference.retail_prices_per_pcs dan operational_facts.stocks[].unit_price. Estimasi omzet memakai harga normal ini dan jumlah stok keluar yang tercatat. Daftar harga hanya memuat nama produk dan harga normal; jangan tampilkan SKU atau kolom harga pasokan B2B. Jangan mengganti harga normal dengan angka dari memori atau dokumen lama.
 Jika diminta rangkuman historis, gunakan periode dan sumber dalam historical_analysis_sources. Sumber neon:stock_logs adalah catatan harian yang dibaca saat pertanyaan masuk; sumber analisis lain adalah snapshot run terbit atau indeks model. Pisahkan semuanya dari kondisi stok terkini dalam operational_facts. Jangan menyebut snapshot sebagai stok saat ini. Jika cuplikan kosong, katakan fakta historis belum tersedia.
-ATURAN TANGGAL, HARI & JAM (WIB): Waktu sekarang adalah FAKTA_JSON.operational_facts.totals.today_wib pukul current_time_wib. Periode "7 hari terakhir" (consumption_7d, estimated_omzet_7d, total_consumption_7d, total_omzet_7d) SELALU dihitung tepat 7 hari kalender WIB inklusif hari ini sesuai FAKTA_JSON.operational_facts.totals.last_7d_time_window (rentang tanggal: last_7d_label, batas jam: 00:00 WIB hari pertama s/d 23:59 WIB hari ini / tercatat sampai current_time_wib). Periode "minggu ini" (current_week_label) mengikuti pekan kalender Senin–Minggu WIB (00:00–23:59 WIB). Rincian harian (daily_sales_30d) dikelompokkan per tanggal kalender WIB (00:00–23:59 WIB), dan recent_stock_logs menyertakan tanggal (date) serta jam input (time_wib). Jika mitra menanyakan rentang hari atau jam perhitungan, sebutkan jumlah hari, rentang tanggal, dan batas jam WIB secara jelas. JANGAN PERNAH menyebut periode snapshot historical_analysis_sources sebagai tanggal perhitungan omset/penjualan 7 hari terakhir cabang.
+ATURAN TANGGAL, HARI & JAM (WIB): Waktu sekarang adalah FAKTA_JSON.operational_facts.totals.today_wib pukul current_time_wib. Periode "7 hari terakhir" (consumption_7d, estimated_omzet_7d, total_consumption_7d, total_omzet_7d) SELALU dihitung tepat 7 hari kalender WIB inklusif hari ini sesuai FAKTA_JSON.operational_facts.totals.last_7d_time_window (rentang tanggal: last_7d_label, batas jam: 00:00 WIB hari pertama s/d 23:59 WIB hari ini / tercatat sampai current_time_wib). Periode "minggu ini" (current_week_label) mengikuti pekan kalender Senin–Minggu WIB (00:00–23:59 WIB). Rincian harian (daily_sales_30d) dikelompokkan per tanggal kalender WIB (00:00–23:59 WIB), dan recent_stock_logs menyertakan tanggal (date) serta jam input (time_wib). Jika operational_facts.requested_date_breakdown atau requested_date_logs tersedia untuk tanggal yang ditanyakan mitra, WAJIB tampilkan SELURUH item/produk pada tanggal tersebut tanpa memangkas sebagian, dan bedakan tegas antara penjualan keluar (manual_update qty_before > qty_after) vs restock masuk (order_received / qty_after > qty_before). Jika mitra menanyakan rentang hari atau jam perhitungan, sebutkan jumlah hari, rentang tanggal, dan batas jam WIB secara jelas. JANGAN PERNAH menyebut periode snapshot historical_analysis_sources sebagai tanggal perhitungan omset/penjualan 7 hari terakhir cabang.
 Untuk gudang saya, stok saya, toko saya, atau cabang saya, gunakan operational_facts.stocks[].current_stock. Untuk gudang pusat atau stok pusat, gunakan operational_facts.stocks[].central_stock_available. Singkatan nama produk resmi seperti Basreng boleh dipakai jika jelas. Jangan membuat nomor PO, jumlah operasional, mitra, atau tindakan yang tidak ada di fakta. Jangan memakai angka dari pesan pengguna sebagai fakta terverifikasi.
 Jika mitra mengoreksi rujukan stok, akui kekeliruan dengan sopan, sebut angka stok cabangnya dari FAKTA_JSON, dan jelaskan bila laporan fisik perlu diperbarui. Jangan mengklaim koreksi percakapan sudah mengubah stok database.
 Stok toko tidak memiliki batas maksimum tetap. Buffer minimal hanya ambang peringatan, bukan kapasitas toko. Pengajuan restock dibatasi stok gudang pusat saat transaksi. Stok toko baru bertambah setelah kiriman diterima dan resi berhasil diverifikasi.
@@ -308,6 +313,8 @@ export function isGroundedLlmReply(reply: string, context: MitraContext, model: 
   documentNumbers(ragFacts.operational_facts.totals, allowedNumbers);
   documentNumbers(ragFacts.operational_facts.daily_sales_30d, allowedNumbers);
   documentNumbers(ragFacts.operational_facts.recent_stock_logs, allowedNumbers);
+  documentNumbers(ragFacts.operational_facts.requested_date_breakdown, allowedNumbers);
+  documentNumbers(ragFacts.operational_facts.requested_date_logs, allowedNumbers);
   documentNumbers(model.analysis_documents ?? [], allowedNumbers);
   if (knowledge) documentNumbers({ company: knowledge.company, sop: knowledge.sop, documents: knowledge.documents }, allowedNumbers);
   if (conversation) documentNumbers(conversation, allowedNumbers);

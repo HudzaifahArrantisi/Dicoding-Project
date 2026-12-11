@@ -169,6 +169,10 @@ Before starting, ask the user when antislop applies: during the work, or after i
 ### Catatan Perubahan Harian (Daily Changelog)
 
 #### 2026-12-11
+- **Perbaikan Pengambilan Log & Rincian Penjualan/Restock Tanggal Spesifik pada Chat AI Mitra (`apps/api/src/modules/assistant/historical-consumption.ts`, `apps/api/src/modules/assistant/context.ts`, `apps/api/src/modules/assistant/rag-prompt.ts`, `rag-prompt.test.ts`)**:
+  - Memperbaiki pemotongan `recent_stock_logs` di mode `ASSISTANT_RELAXED_CHAT` dari `.slice(0, 5)` menjadi `.slice(0, 32)` dan menaikkan batas query `latestLogs` dari `10` ke `40`, agar sesi restock/laporan 4 produk tidak lagi terpotong menjadi 2 item saja.
+  - Memperluas `requestedHistoricalDays()` agar mengenali penyebutan tanggal tanpa nama bulan (mis. `"tanggal 10"`, `"tgl 9 dan 10"`) pada bulan berjalan WIB.
+  - Menambahkan query langsung `requestedDateLogs` (hingga 120 log) & agregasi per produk per tanggal `requestedDateBreakdown` (memisahkan `units_sold` / `estimated_omzet_rp` vs `units_restocked`) ke `FAKTA_JSON` (mode strict maupun relaxed) beserta aturan prompt agar LLM selalu menyebutkan seluruh item pada tanggal yang ditanyakan secara lengkap.
 - **Penyederhanaan & Sanitasi Endpoint Status AI (`/assistant/*/status`) Tanpa Query `model_choice` & Tanpa Daftar Model Mentah (`apps/api/src/modules/assistant/index.ts`, `apps/web/src/lib/api/assistant.ts`, `apps/web/src/components/inventory/admin-chat-room.tsx`, `apps/web/src/components/inventory/mitra-chat-room.tsx`)**:
   - Mengubah respons `GET /assistant/mitra/status` dan `GET /assistant/admin/status` agar hanya mengembalikan `{ "status": "ok" }` (atau `"unavailable"` saat gangguan), tanpa membeberkan daftar model internal (`model_options`, provider, host tunnel, dsb.) serta menyaring field internal pada `aiStatus` balasan `/chat`.
   - Menghapus pengiriman query `?model_choice=...` dari frontend sehingga request status di DevTools Network cukup `GET /assistant/mitra/status` dan `GET /assistant/admin/status`.

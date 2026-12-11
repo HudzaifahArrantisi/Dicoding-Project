@@ -3,6 +3,7 @@ import type { MitraContext } from "./context";
 import type { ModelResult } from "./model";
 import { buildMitraRagFacts, buildMitraRagPrompt, isGroundedLlmReply } from "./rag-prompt";
 import { getWibRolling7DayWindow } from "../orders/finance-week";
+import { requestedHistoricalDays } from "./historical-consumption";
 import type { CompanyKnowledge } from "./company-knowledge";
 
 const context = {
@@ -168,5 +169,62 @@ test("rentang 7 hari terakhir WIB memakai 7 hari kalender inklusif hari ini (mis
       "Tolong buatkan rangkuman penjualan dan estimasi omset toko saya untuk 7 hari terakhir lengkap dengan laporan PDF.",
     ),
   ).toBe(true);
+});
+
+test("tanggal spesifik mitra (termasuk 'tanggal 10' tanpa bulan) mengirim seluruh 4 item restock tanpa terpotong di mode relaxed", () => {
+  const dec11 = new Date("2026-12-11T10:00:00+07:00");
+  expect(requestedHistoricalDays("didalam tanggal 10 apakah saya ada log?", dec11)).toEqual(["2026-12-10"]);
+  expect(requestedHistoricalDays("laporan penjualan tanggal 9 desember dan 10 desember", dec11)).toEqual(["2026-12-09", "2026-12-10"]);
+
+  const previous = process.env.ASSISTANT_RELAXED_CHAT;
+  process.env.ASSISTANT_RELAXED_CHAT = "true";
+  try {
+    const with10DecLogs = {
+      ...context,
+      logs: [
+        // 3 log lebih baru pada 11 Des
+        { product_name: "Basreng Daun Jeruk", qty_before: 35, qty_after: 30, source: "manual_update", created_at: new Date("2026-12-11T09:00:00+07:00") },
+        { product_name: "Seblak Jadul Instan", qty_before: 35, qty_after: 32, source: "manual_update", created_at: new Date("2026-12-11T09:00:00+07:00") },
+        { product_name: "Makaroni Daun Jeruk", qty_before: 35, qty_after: 31, source: "manual_update", created_at: new Date("2026-12-11T09:00:00+07:00") },
+        // 4 item restock pada 10 Des 17:55 WIB
+        { product_name: "Basreng Daun Jeruk", qty_before: 15, qty_after: 35, source: "order_received", created_at: new Date("2026-12-10T17:55:00+07:00") },
+        { product_name: "Seblak Jadul Instan", qty_before: 15, qty_after: 35, source: "order_received", created_at: new Date("2026-12-10T17:55:00+07:00") },
+        { product_name: "Makaroni Daun Jeruk", qty_before: 15, qty_after: 35, source: "order_received", created_at: new Date("2026-12-10T17:55:00+07:00") },
+        { product_name: "Keripik Pisang Rasa Coklat", qty_before: 15, qty_after: 35, source: "order_received", created_at: new Date("2026-12-10T17:55:00+07:00") },
+      ],
+      requestedDateLogs: [
+        { date: "2026-12-10", time_wib: "17:55 WIB", product_name: "Basreng Daun Jeruk", qty_before: 15, qty_after: 35, delta: 20, source: "order_received" },
+        { date: "2026-12-10", time_wib: "17:55 WIB", product_name: "Seblak Jadul Instan", qty_before: 15, qty_after: 35, delta: 20, source: "order_received" },
+        { date: "2026-12-10", time_wib: "17:55 WIB", product_name: "Makaroni Daun Jeruk", qty_before: 15, qty_after: 35, delta: 20, source: "order_received" },
+        { date: "2026-12-10", time_wib: "17:55 WIB", product_name: "Keripik Pisang Rasa Coklat", qty_before: 15, qty_after: 35, delta: 20, source: "order_received" },
+      ],
+      requestedDateBreakdown: [
+        {
+          date: "2026-12-10",
+          total_units_sold: 0,
+          total_omzet_rp: 0,
+          total_units_restocked: 80,
+          log_count: 4,
+          items: [
+            { product_name: "Basreng Daun Jeruk", units_sold: 0, estimated_omzet_rp: 0, units_restocked: 20, log_count: 1 },
+            { product_name: "Seblak Jadul Instan", units_sold: 0, estimated_omzet_rp: 0, units_restocked: 20, log_count: 1 },
+            { product_name: "Makaroni Daun Jeruk", units_sold: 0, estimated_omzet_rp: 0, units_restocked: 20, log_count: 1 },
+            { product_name: "Keripik Pisang Rasa Coklat", units_sold: 0, estimated_omzet_rp: 0, units_restocked: 20, log_count: 1 },
+          ],
+        },
+      ],
+    } as MitraContext;
+
+    const prompt = buildMitraRagPrompt(with10DecLogs, model);
+    expect(prompt).toContain("Basreng Daun Jeruk");
+    expect(prompt).toContain("Seblak Jadul Instan");
+    expect(prompt).toContain("Makaroni Daun Jeruk");
+    expect(prompt).toContain("Keripik Pisang Rasa Coklat");
+    expect(prompt).toContain('"total_units_restocked":80');
+    expect(prompt).toContain('"requested_date_logs"');
+  } finally {
+    if (previous === undefined) delete process.env.ASSISTANT_RELAXED_CHAT;
+    else process.env.ASSISTANT_RELAXED_CHAT = previous;
+  }
 });
 
