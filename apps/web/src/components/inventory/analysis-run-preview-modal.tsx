@@ -1,7 +1,7 @@
 import { CheckCircle2, FileJson, FileText, Loader2 } from 'lucide-react'
 import type { ReactNode } from 'react'
 import type { AnalysisArtifacts, AnalysisRun } from '@/lib/api'
-import { AdminButton, AdminModal, StatusBadge } from '@/components/ui-app'
+import { AdminButton, AdminModal, SkeletonModalBody, StatusBadge } from '@/components/ui-app'
 
 export function AnalysisRunPreviewModal({
   run,
@@ -80,13 +80,7 @@ export function AnalysisRunPreviewModal({
       }
     >
       {loading ? (
-        <div
-          className="flex items-center justify-center gap-2 py-12 text-[14px] text-[var(--ink-muted)]"
-          role="status"
-        >
-          <Loader2 className="size-4 animate-spin text-[var(--brand)]" aria-hidden="true" />
-          <span>Memuat file laporan...</span>
-        </div>
+        <SkeletonModalBody rows={3} label="Memuat file laporan..." />
       ) : artifacts ? (
         <div className="space-y-4">
           <div className="grid gap-3 sm:grid-cols-3">

@@ -9,6 +9,10 @@ import {
   setCsrfToken,
   type User,
 } from './api'
+import {
+  purgeClientMemoryOnLogout,
+  subscribeLogoutSync,
+} from './cache/session-cleanup'
 
 export type { User } from './api'
 
@@ -36,21 +40,31 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isLoading, setIsLoading] = useState(true)
   const userRef = useRef<User | null>(null)
 
-  const clearSession = useCallback(() => {
-    userRef.current = null
-    setCsrfToken(null)
-    setUser(null)
-    queryClient.clear()
-  }, [queryClient])
+  const clearSession = useCallback(
+    (options?: { broadcast?: boolean }) => {
+      userRef.current = null
+      setCsrfToken(null)
+      setUser(null)
+      purgeClientMemoryOnLogout(queryClient, { broadcast: options?.broadcast ?? false })
+    },
+    [queryClient],
+  )
 
   useEffect(() => {
     const handleSessionExpired = () => {
       if (!userRef.current) return
-      clearSession()
+      clearSession({ broadcast: true })
       toast.error('Sesi login telah berakhir. Silakan login kembali.')
     }
     window.addEventListener(SESSION_EXPIRED_EVENT, handleSessionExpired)
-    return () => window.removeEventListener(SESSION_EXPIRED_EVENT, handleSessionExpired)
+    const unsubscribeSync = subscribeLogoutSync(() => {
+      if (!userRef.current) return
+      clearSession({ broadcast: false })
+    })
+    return () => {
+      window.removeEventListener(SESSION_EXPIRED_EVENT, handleSessionExpired)
+      unsubscribeSync()
+    }
   }, [clearSession])
 
   const refreshUser = async (): Promise<User> => {
@@ -83,7 +97,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const login = async (email: string, password: string): Promise<AuthResult> => {
     try {
       await apiLogin({ email, password })
-      queryClient.clear()
+      purgeClientMemoryOnLogout(queryClient, { broadcast: false })
       const nextUser = await refreshUser()
       return { success: true, role: nextUser.role, user: nextUser }
     } catch (error: unknown) {
@@ -98,7 +112,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       await apiLogout()
     } finally {
-      clearSession()
+      clearSession({ broadcast: true })
     }
   }
 

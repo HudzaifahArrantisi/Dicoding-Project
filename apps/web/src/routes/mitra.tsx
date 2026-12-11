@@ -40,7 +40,6 @@ import {
   AdminEmptyState,
   AdminErrorState,
   AdminModal,
-  AdminSkeleton,
   DayStrip,
   FileDropzone,
   ListRow,
@@ -48,6 +47,10 @@ import {
   PageShell,
   ProductCard,
   SectionHeader,
+  SkeletonLine,
+  SkeletonListCards,
+  SkeletonMitraShell,
+  SkeletonProductGrid,
   StatCard,
   StatusBadge,
   StickyActionBar,
@@ -84,6 +87,7 @@ import {
 } from '@/lib/api'
 import { useInventoryEvents } from '@/lib/inventory-events'
 import { useAuth, type User } from '@/lib/auth'
+import { CACHE_POLICIES, pruneStaleInactiveCache } from '@/lib/cache/query-cache-policy'
 import type { MitraTour } from '@/lib/api/assistant'
 import { getFinanceSummary, type FinanceSummary } from '@/lib/api/orders'
 import type { Order, Product, StockItem, StockLog } from '@/lib/inventory-types'
@@ -165,6 +169,7 @@ function MitraPortal() {
 
   const openTab = useCallback((nextTab: PortalTab) => {
     setActiveTab(nextTab)
+    pruneStaleInactiveCache(queryClient)
     if (nextTab === 'chat') {
       const existingChatId = chat ?? lastChatId
       if (existingChatId) {
@@ -195,39 +200,42 @@ function MitraPortal() {
     queryKey: ['mitra-stocks'],
     queryFn: () => getStocks(),
     enabled: user?.role === 'mitra',
-    refetchOnWindowFocus: true,
+    staleTime: CACHE_POLICIES.SSE_CORE.staleTime,
   })
   const financeQuery = useQuery<FinanceSummary>({
-    queryKey: ['mitra-finance-summary'], queryFn: getFinanceSummary,
-    enabled: user?.role === 'mitra' && activeTab === 'stocks', staleTime: 60_000,
+    queryKey: ['mitra-finance-summary'],
+    queryFn: getFinanceSummary,
+    enabled: user?.role === 'mitra' && activeTab === 'stocks',
+    staleTime: CACHE_POLICIES.ANALYTICS.staleTime,
+    gcTime: CACHE_POLICIES.ANALYTICS.gcTime,
   })
 
   const ordersQuery = useQuery<Order[]>({
     queryKey: ['mitra-orders'],
     queryFn: () => getOrders(),
     enabled: user?.role === 'mitra',
-    staleTime: Infinity,
-    refetchOnWindowFocus: true,
-    refetchOnReconnect: true,
+    staleTime: CACHE_POLICIES.SSE_CORE.staleTime,
   })
 
   const centralProductsQuery = useQuery<Product[]>({
     queryKey: ['central-products'],
     queryFn: () => getProducts(),
     enabled: user?.role === 'mitra',
+    staleTime: CACHE_POLICIES.SSE_CORE.staleTime,
   })
 
   const logsQuery = useQuery<StockLog[]>({
     queryKey: ['mitra-stock-logs'],
     queryFn: () => getStockLogs(),
     enabled: user?.role === 'mitra',
+    staleTime: CACHE_POLICIES.SSE_CORE.staleTime,
   })
 
   const recallsQuery = useQuery<StockRecall[]>({
     queryKey: ['mitra-stock-recalls'],
     queryFn: () => getStockRecalls(),
     enabled: user?.role === 'mitra',
-    refetchOnWindowFocus: true,
+    staleTime: CACHE_POLICIES.SSE_CORE.staleTime,
   })
   const pendingRecalls = useMemo(
     () => (recallsQuery.data ?? []).filter((recall) => recall.status === 'pending'),
@@ -561,13 +569,7 @@ function MitraPortal() {
   }
 
   if (authLoading || !user || user.role !== 'mitra') {
-    return (
-      <main className="mitra-shell grid min-h-[100dvh] place-items-center bg-[var(--bg)]">
-        <p className="text-sm font-medium text-[var(--ink-muted)]" role="status">
-          Memeriksa akses mitra...
-        </p>
-      </main>
-    )
+    return <SkeletonMitraShell label="Memeriksa akses mitra..." />
   }
 
   return (
@@ -1109,7 +1111,7 @@ function StocksPanel({
         </div>
 
         {centralProductsQuery.isLoading ? (
-          <AdminSkeleton label="Memuat stok gudang pusat..." rows={2} />
+          <SkeletonProductGrid count={4} label="Memuat stok gudang pusat..." />
         ) : centralProductsQuery.isError ? (
           <AdminErrorState
             message={errorMessage(centralProductsQuery.error)}
@@ -1166,7 +1168,7 @@ function StocksPanel({
         />
 
         {query.isLoading ? (
-          <AdminSkeleton label="Memuat stok cabang..." rows={4} />
+          <SkeletonProductGrid count={4} label="Memuat stok cabang..." />
         ) : query.isError ? (
           <AdminErrorState
             message={errorMessage(query.error)}
@@ -1497,7 +1499,7 @@ function OrderForm({
       ) : null}
 
       {stocksQuery.isLoading ? (
-        <AdminSkeleton label="Memuat daftar produk..." rows={4} />
+        <SkeletonProductGrid count={4} label="Memuat daftar produk..." />
       ) : stocksQuery.isError ? (
         <AdminErrorState
           message={errorMessage(stocksQuery.error)}
@@ -2038,7 +2040,7 @@ function OrderHistory({
         />
       </div>
 
-      {query.isLoading ? <AdminSkeleton label="Memuat pesanan cabang..." rows={4} /> : null}
+      {query.isLoading ? <SkeletonListCards label="Memuat pesanan cabang..." rows={4} /> : null}
 
       {query.isError ? (
         <AdminErrorState
@@ -3689,14 +3691,26 @@ function MitraLogsPanel({ query, partnerName }: MitraLogsPanelProps) {
       <div className="grid grid-cols-1 gap-3 md:grid-cols-3 sm:gap-4">
         <StatCard
           label="Stok terjual"
-          value={query.isLoading ? '…' : `${totalConsumed.toLocaleString('id-ID')} pcs`}
+          value={
+            query.isLoading ? (
+              <SkeletonLine className="mt-1 h-7 w-24 rounded-lg" />
+            ) : (
+              `${totalConsumed.toLocaleString('id-ID')} pcs`
+            )
+          }
           helper={summaryScopeLabel}
           icon={<ArrowUp className="size-4" />}
           tone="danger"
         />
         <StatCard
           label="Stok masuk"
-          value={query.isLoading ? '…' : `${totalReceived.toLocaleString('id-ID')} pcs`}
+          value={
+            query.isLoading ? (
+              <SkeletonLine className="mt-1 h-7 w-24 rounded-lg" />
+            ) : (
+              `${totalReceived.toLocaleString('id-ID')} pcs`
+            )
+          }
           helper={summaryScopeLabel}
           icon={<ArrowDown className="size-4" />}
           tone="success"
@@ -3704,16 +3718,18 @@ function MitraLogsPanel({ query, partnerName }: MitraLogsPanelProps) {
         <StatCard
           label="Laporan terakhir"
           value={
-            query.isLoading
-              ? '…'
-              : latestUpdate
-                ? new Date(latestUpdate).toLocaleDateString('id-ID', {
-                    day: 'numeric',
-                    month: 'short',
-                    hour: '2-digit',
-                    minute: '2-digit',
-                  })
-                : '—'
+            query.isLoading ? (
+              <SkeletonLine className="mt-1 h-7 w-28 rounded-lg" />
+            ) : latestUpdate ? (
+              new Date(latestUpdate).toLocaleDateString('id-ID', {
+                day: 'numeric',
+                month: 'short',
+                hour: '2-digit',
+                minute: '2-digit',
+              })
+            ) : (
+              '—'
+            )
           }
           helper={
             query.isLoading
@@ -3727,7 +3743,7 @@ function MitraLogsPanel({ query, partnerName }: MitraLogsPanelProps) {
       </div>
 
       {query.isLoading ? (
-        <AdminSkeleton label="Memuat riwayat log perubahan..." rows={4} />
+        <SkeletonListCards label="Memuat riwayat log perubahan..." rows={4} />
       ) : logs.length === 0 ? (
         <AdminEmptyState
           icon={<History className="size-5" />}

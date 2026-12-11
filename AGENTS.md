@@ -168,6 +168,18 @@ Before starting, ask the user when antislop applies: during the work, or after i
 
 ### Catatan Perubahan Harian (Daily Changelog)
 
+#### 2026-12-12
+- **Header Brand Mobile Halaman `/login` dengan Sapuan Kurva Lingkaran (`apps/web/src/routes/login.tsx`)**:
+  - Memindahkan ikon Daisuki dan teks `Daisuki Inventory` pada mode mobile (`<640px`) ke posisi tengah di atas form dengan latar belakang SVG ujung lingkaran yang menyapu dari kanan ke kiri (`--mitra-brand` + aksen lembut `#fdeeec` & sapuan transparan putih) khusus di belakang header brand tersebut.
+- **Sistem Universal Skeleton Transition & UX Animation (`apps/web/src/styles.css`, `apps/web/src/styles/admin-tokens.css`, `apps/web/src/components/ui-app/skeleton.tsx`, `data-display.tsx`, `query-state.tsx`, `routes/index.tsx`, `routes/login.tsx`, `routes/analysis.tsx`, `routes/admin.tsx`, `routes/mitra.tsx`, `admin-chat-room.tsx`, `mitra-chat-room.tsx`, `analysis-run-preview-modal.tsx`, `ai-pipeline-chart.tsx`)**:
+  - Mengupgrade animasi shimmer menjadi GPU-composited (`::after` + `transform: translate3d`) dengan *staggered wave delay*, *content reveal transition* (`.sk-reveal`), *anti-flash delay* & *minimum dwell time* pada `SkeletonTransition`, serta dukungan penuh `prefers-reduced-motion`.
+  - Mengganti seluruh tampilan loading teks polos/spinner (`Memeriksa akses admin/mitra`, `Memuat panduan`, `Memeriksa sesi login`, `Memuat percakapan`, `Memuat file laporan`, `Memuat status analisis`, teks `"Memuat..."` di kartu Log & Data, dan `"…"` di Log Stok Mitra) dengan komponen skeleton yang sesuai struktur layout asli.
+- **Client-Side Caching Berlapis & Migrasi Cache Chat AI ke TanStack Query (`apps/web/src/lib/cache/query-cache-policy.ts`, `view-state-cache.ts`, `root-provider.tsx`, `routes/admin.tsx`, `routes/mitra.tsx`, `admin-chat-room.tsx`, `mitra-chat-room.tsx`)**:
+  - Menstandarkan kebijakan cache (`SSE_CORE`, `ANALYTICS`, `PARAMETERIZED`, `CHAT`), menghapus `refetchOnMount: 'always'` pada `analysisRuns` dan `refetchOnWindowFocus: true` redundan pada query SSE Mitra, menambahkan `placeholderData: keepPreviousData` pada query berfilter tanggal/halaman, serta menyinkronkan cache sesi/pesan/kuota Chat AI ke `QueryClient` agar pindah tab berlangsung instan tanpa reload.
+  - Menambahkan `pruneStaleInactiveCache()` saat perpindahan tab untuk menjaga penggunaan RAM browser tetap terkendali selama sesi operasional panjang.
+- **Pembersihan Total Cache & Memori Browser Saat Logout (`apps/web/src/lib/cache/session-cleanup.ts`, `session-cleanup.test.ts`, `apps/web/src/lib/auth.tsx`)**:
+  - Menambahkan `purgeClientMemoryOnLogout()` yang membatalkan request in-flight (`cancelQueries`), mengosongkan `QueryCache` & `MutationCache`, mereset `chat-inflight-store` dan `view-state-cache`, melepas `blob:` URL, mengosongkan `sessionStorage`, menyapu `localStorage` di luar explicit allowlist (`daisuki_mitra_last_login`, `daisuki_intro_seen`, `daisuki_exchange_rate_usd_idr`), membersihkan runtime `window.caches`, serta menyinkronkan logout lintas tab via `BroadcastChannel`.
+
 #### 2026-12-11
 - **Fitur Last Login Akun Mitra di Halaman `/login` (`apps/web/src/routes/login.tsx`, `apps/web/src/lib/auth.tsx`)**:
   - Menyimpan akun Mitra terakhir yang berhasil login (`email`, `password`, nama cabang) di `localStorage` perangkat (`daisuki_mitra_last_login`) khusus untuk role `mitra` saat opsi **Simpan akun Mitra terakhir di perangkat ini** aktif (default aktif).

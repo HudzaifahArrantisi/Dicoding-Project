@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 import { actionAnalysisRun, createAnalysisRun, createAnalysisTeamUser, getAnalysisRuns, type AnalysisRun } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
 import { WeeklyAbsorptionMatrix } from '@/components/inventory/weekly-absorption-matrix'
+import { SkeletonAnalysisShell, SkeletonListCards, SkeletonTransition } from '@/components/ui-app'
 
 export const Route = createFileRoute('/analysis')({ component: AnalysisPage })
 
@@ -23,7 +24,7 @@ function AnalysisPage() {
   const runs = useQuery({ queryKey: ['analysis-runs'], queryFn: getAnalysisRuns,
     enabled: !!user && user.role !== 'mitra', refetchInterval: 3000 })
 
-  if (isLoading) return <main className="grid min-h-dvh place-items-center" role="status">Memeriksa sesi...</main>
+  if (isLoading) return <SkeletonAnalysisShell label="Memeriksa sesi..." />
   if (!user) return <Navigate to="/login" replace />
   if (user.role === 'mitra') return <Navigate to="/mitra" search={{ chat: undefined }} replace />
 
@@ -67,25 +68,32 @@ function AnalysisPage() {
 
       <section className="space-y-3" aria-labelledby="run-title">
         <div className="flex items-center justify-between gap-3"><h2 id="run-title" className="font-display text-xl font-semibold">Riwayat laporan</h2><button type="button" onClick={() => void runs.refetch()} className="min-h-11 rounded-lg border border-line px-4 text-sm font-semibold">Segarkan</button></div>
-        {runs.isLoading && <p role="status" className="text-sm text-muted">Memuat laporan...</p>}
-        {runs.isError && <p role="alert" className="text-sm text-crit-fg">{runs.error instanceof Error ? runs.error.message : 'Gagal memuat laporan'}</p>}
-        {runs.data?.runs.length === 0 && <p className="rounded-xl border border-line bg-surface shadow-xs p-5 text-sm text-muted">Belum ada laporan. Data Science dapat membuat laporan untuk periode yang dipilih.</p>}
-        {runs.data?.runs.map((run) => <article key={run.id} className="rounded-xl border border-line bg-surface shadow-xs p-5">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div><h3 className="font-semibold">{run.start_date} sampai {run.end_date}</h3><p className="mt-1 font-mono text-xs text-muted">Run {run.id}</p></div>
-            <span className="rounded-full border border-line bg-ink-50 px-3 py-1 text-xs font-semibold">{run.is_active ? 'Aktif · ' : ''}{statusName[run.status]}</span>
+        <SkeletonTransition
+          isLoading={runs.isLoading}
+          isRefreshing={runs.isFetching && !runs.isLoading}
+          skeleton={<SkeletonListCards rows={3} label="Memuat laporan..." />}
+        >
+          {runs.isError && <p role="alert" className="text-sm text-crit-fg">{runs.error instanceof Error ? runs.error.message : 'Gagal memuat laporan'}</p>}
+          {runs.data?.runs.length === 0 && <p className="rounded-xl border border-line bg-surface shadow-xs p-5 text-sm text-muted">Belum ada laporan. Data Science dapat membuat laporan untuk periode yang dipilih.</p>}
+          <div className="space-y-3">
+            {runs.data?.runs.map((run) => <article key={run.id} className="rounded-xl border border-line bg-surface shadow-xs p-5">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div><h3 className="font-semibold">{run.start_date} sampai {run.end_date}</h3><p className="mt-1 font-mono text-xs text-muted">Run {run.id}</p></div>
+                <span className="rounded-full border border-line bg-ink-50 px-3 py-1 text-xs font-semibold">{run.is_active ? 'Aktif · ' : ''}{statusName[run.status]}</span>
+              </div>
+              <p className="mt-3 text-sm text-muted">{run.manifest ? `${run.manifest.partner_product_rows ?? 0} baris mitra-produk · ${run.manifest.product_count ?? 0} produk` : 'Laporan belum selesai dibuat'}{run.published_at ? ` · Terbit ${new Date(run.published_at).toLocaleString('id-ID')}` : ''}</p>
+              {run.current_step && <p role="status" className="mt-2 text-sm">Langkah aktif: {run.current_step}</p>}
+              {run.steps.length > 0 && <ol className="mt-3 grid gap-1 text-xs sm:grid-cols-2">{run.steps.map((step, index) => <li key={step.label}>{index + 1}. {step.label}: {step.status === 'succeeded' ? 'selesai' : step.status === 'failed' ? 'gagal' : 'berjalan'}</li>)}</ol>}
+              {run.error && <p role="alert" className="mt-3 text-sm text-crit-fg">{run.error}</p>}
+              <div className="mt-4 flex flex-wrap gap-2">
+                {user.role === 'admin' && run.status === 'draft' && <button type="button" disabled={busy !== null} onClick={() => void perform(run.id, () => actionAnalysisRun(run.id, 'approve'), 'Laporan disetujui.')} className="min-h-11 rounded-lg bg-ink-900 px-4 text-sm font-semibold text-white disabled:opacity-50">Setujui laporan</button>}
+                {user.role === 'admin' && run.status === 'draft' && <button type="button" disabled={busy !== null} onClick={() => { const reason = window.prompt('Alasan penolakan laporan:'); if (reason?.trim()) void perform(run.id, () => actionAnalysisRun(run.id, 'reject', reason.trim()), 'Laporan ditolak.') }} className="min-h-11 rounded-lg border border-line px-4 text-sm font-semibold disabled:opacity-50">Tolak</button>}
+                {user.role === 'ai_engineer' && run.status === 'approved' && <button type="button" disabled={busy !== null} onClick={() => void perform(run.id, () => actionAnalysisRun(run.id, 'process'), 'Pemrosesan AI dimulai.')} className="min-h-11 rounded-lg bg-ink-900 px-4 text-sm font-semibold text-white disabled:opacity-50">Proses laporan</button>}
+                {user.role === 'admin' && run.status === 'published' && !run.is_active && <button type="button" disabled={busy !== null} onClick={() => void perform(run.id, () => actionAnalysisRun(run.id, 'rollback'), 'Hasil lama diaktifkan kembali.')} className="min-h-11 rounded-lg border border-line px-4 text-sm font-semibold disabled:opacity-50">Aktifkan kembali</button>}
+              </div>
+            </article>)}
           </div>
-          <p className="mt-3 text-sm text-muted">{run.manifest ? `${run.manifest.partner_product_rows ?? 0} baris mitra-produk · ${run.manifest.product_count ?? 0} produk` : 'Laporan belum selesai dibuat'}{run.published_at ? ` · Terbit ${new Date(run.published_at).toLocaleString('id-ID')}` : ''}</p>
-          {run.current_step && <p role="status" className="mt-2 text-sm">Langkah aktif: {run.current_step}</p>}
-          {run.steps.length > 0 && <ol className="mt-3 grid gap-1 text-xs sm:grid-cols-2">{run.steps.map((step, index) => <li key={step.label}>{index + 1}. {step.label}: {step.status === 'succeeded' ? 'selesai' : step.status === 'failed' ? 'gagal' : 'berjalan'}</li>)}</ol>}
-          {run.error && <p role="alert" className="mt-3 text-sm text-crit-fg">{run.error}</p>}
-          <div className="mt-4 flex flex-wrap gap-2">
-            {user.role === 'admin' && run.status === 'draft' && <button type="button" disabled={busy !== null} onClick={() => void perform(run.id, () => actionAnalysisRun(run.id, 'approve'), 'Laporan disetujui.')} className="min-h-11 rounded-lg bg-ink-900 px-4 text-sm font-semibold text-white disabled:opacity-50">Setujui laporan</button>}
-            {user.role === 'admin' && run.status === 'draft' && <button type="button" disabled={busy !== null} onClick={() => { const reason = window.prompt('Alasan penolakan laporan:'); if (reason?.trim()) void perform(run.id, () => actionAnalysisRun(run.id, 'reject', reason.trim()), 'Laporan ditolak.') }} className="min-h-11 rounded-lg border border-line px-4 text-sm font-semibold disabled:opacity-50">Tolak</button>}
-            {user.role === 'ai_engineer' && run.status === 'approved' && <button type="button" disabled={busy !== null} onClick={() => void perform(run.id, () => actionAnalysisRun(run.id, 'process'), 'Pemrosesan AI dimulai.')} className="min-h-11 rounded-lg bg-ink-900 px-4 text-sm font-semibold text-white disabled:opacity-50">Proses laporan</button>}
-            {user.role === 'admin' && run.status === 'published' && !run.is_active && <button type="button" disabled={busy !== null} onClick={() => void perform(run.id, () => actionAnalysisRun(run.id, 'rollback'), 'Hasil lama diaktifkan kembali.')} className="min-h-11 rounded-lg border border-line px-4 text-sm font-semibold disabled:opacity-50">Aktifkan kembali</button>}
-          </div>
-        </article>)}
+        </SkeletonTransition>
       </section>
 
       <WeeklyAbsorptionMatrix />

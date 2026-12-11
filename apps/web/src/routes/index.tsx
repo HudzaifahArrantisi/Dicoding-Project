@@ -2,6 +2,7 @@ import { createFileRoute, Navigate, useNavigate } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { useAuth } from '@/lib/auth'
 import { OnboardingWalkthrough } from '@/components/onboarding-walkthrough'
+import { SkeletonOnboardingSplash } from '@/components/ui-app'
 
 export const Route = createFileRoute('/')({
   validateSearch: (search: Record<string, unknown>): { tour?: boolean } => ({ tour: search.tour === true || search.tour === 'true' }),
@@ -17,7 +18,7 @@ function Home() {
     try { setSeen(localStorage.getItem('daisuki_intro_seen') === 'true') }
     catch { setSeen(false) }
   }, [])
-  if (isLoading || seen === null) return <main className="grid min-h-dvh place-items-center bg-paper text-muted" role="status">Memuat panduan...</main>
+  if (isLoading || seen === null) return <SkeletonOnboardingSplash label="Memuat panduan..." />
   if (!tour && user) return <Navigate to={user.role === 'admin' ? '/admin' : user.role === 'mitra' ? '/mitra' : '/analysis'} replace />
   if (!tour && seen) return <Navigate to="/login" replace />
   return <OnboardingWalkthrough onFinish={() => {

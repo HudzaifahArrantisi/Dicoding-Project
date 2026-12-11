@@ -1,4 +1,5 @@
 import type { AiRunStatus } from '@/lib/api'
+import { SkeletonChartCard } from '@/components/ui-app'
 
 export function AiPipelineChart({ status, pending, loading, onRun, buttonLabel = 'Buka alur analisis' }: {
   status?: AiRunStatus
@@ -77,7 +78,7 @@ export function AiPipelineChart({ status, pending, loading, onRun, buttonLabel =
           {hasConsumption ? <details className="text-xs text-ink-700"><summary className="cursor-pointer font-semibold focus-visible:outline-2 focus-visible:outline-ink-700">Lihat angka harian</summary><ul className="mt-2 grid grid-cols-2 gap-1 sm:grid-cols-4">{days.map((day) => <li key={day.day} className="num">{day.day}: {day.units} pcs</li>)}</ul></details> : null}
           {model?.available ? <p className="text-xs text-muted">daisuki.pkl mengklasifikasikan <span className="num">{model.sample_count}</span> pasangan mitra-produk saat analisis: <span className="num">{model.risk_counts.urgent_restock}</span> mendesak, <span className="num">{model.risk_counts.regular_order}</span> perlu restock, <span className="num">{model.risk_counts.normal}</span> normal.</p> : <p className="text-xs text-warn-fg">Model risiko daisuki.pkl belum tersedia; grafik konsumsi tetap berasal dari log stok.</p>}
         </div>
-      ) : loading ? <p role="status" className="text-sm text-muted">Memuat status analisis...</p> : status?.status === 'idle' || !status ? <p className="text-sm text-muted">Grafik akan muncul setelah analisis pertama selesai.</p> : null}
+      ) : loading ? <SkeletonChartCard heightClass="h-44" label="Memuat status analisis..." /> : status?.status === 'idle' || !status ? <p className="text-sm text-muted">Grafik akan muncul setelah analisis pertama selesai.</p> : null}
     </section>
   )
 }

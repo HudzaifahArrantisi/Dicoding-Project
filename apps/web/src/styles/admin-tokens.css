@@ -182,24 +182,37 @@
   display: none;
 }
 
-/* Skeleton shimmer */
+/* Skeleton shimmer (GPU-composited transform wave) */
 .admin-skeleton {
+  position: relative;
+  overflow: hidden;
+  background-color: var(--surface-muted);
+  isolation: isolate;
+}
+
+.admin-skeleton::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform: translate3d(-100%, 0, 0);
   background: linear-gradient(
     90deg,
-    var(--surface-muted) 0%,
-    var(--surface) 50%,
-    var(--surface-muted) 100%
+    transparent 0%,
+    rgba(255, 255, 255, 0.72) 50%,
+    transparent 100%
   );
-  background-size: 200% 100%;
-  animation: admin-shimmer-kf 1.4s ease-out infinite;
+  animation: admin-shimmer-kf 1.35s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  animation-delay: var(--sk-delay, 0ms);
+  will-change: transform;
+  pointer-events: none;
 }
 
 @keyframes admin-shimmer-kf {
   0% {
-    background-position: 200% 0;
+    transform: translate3d(-100%, 0, 0);
   }
   100% {
-    background-position: -200% 0;
+    transform: translate3d(100%, 0, 0);
   }
 }
 
@@ -245,14 +258,7 @@
 .admin-modal [role='status'] .animate-pulse {
   border-radius: var(--r-card);
   border-color: var(--border);
-  background: linear-gradient(
-    90deg,
-    var(--surface-muted) 0%,
-    var(--surface) 50%,
-    var(--surface-muted) 100%
-  );
-  background-size: 200% 100%;
-  animation: admin-shimmer-kf 1.4s ease-out infinite;
+  background-color: var(--surface-muted);
 }
 
 .admin-shell .border-dashed.bg-ink-50,

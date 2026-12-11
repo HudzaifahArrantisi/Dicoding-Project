@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import {
   ArrowUp,
   Check,
@@ -17,7 +18,8 @@ import {
   Trash2,
   X,
 } from 'lucide-react'
-import { AdminButton, AdminModal, adminInputClass } from '@/components/ui-admin'
+import { AdminButton, AdminModal, SkeletonChatRoom, adminInputClass } from '@/components/ui-admin'
+import { chatQueryKeys } from '@/lib/cache/query-cache-policy'
 import {
   askAdminAssistant,
   AssistantQuotaError,
@@ -109,9 +111,24 @@ export function AdminChatRoom({
   onNewSession: () => void
   onQuickNav?: (action: QuickNavAction) => void
 }) {
-  const [sessions, setSessions] = useState<MitraChatSession[]>([])
-  const [messages, setMessages] = useState<Message[]>([])
-  const [summary, setSummary] = useState<string | null>(null)
+  const queryClient = useQueryClient()
+  const initialCachedSessions = queryClient.getQueryData<MitraChatSession[]>(
+    chatQueryKeys.sessions('admin'),
+  )
+  const initialCachedDetail = sessionId
+    ? queryClient.getQueryData<{ messages: Message[]; summary: string | null }>(
+        chatQueryKeys.sessionDetail('admin', sessionId),
+      )
+    : undefined
+  const [sessions, setSessions] = useState<MitraChatSession[]>(
+    () => initialCachedSessions ?? [],
+  )
+  const [messages, setMessages] = useState<Message[]>(
+    () => initialCachedDetail?.messages ?? [],
+  )
+  const [summary, setSummary] = useState<string | null>(
+    () => initialCachedDetail?.summary ?? null,
+  )
   const [draft, setDraft] = useState('')
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null)
   const [editingText, setEditingText] = useState('')
@@ -143,7 +160,7 @@ export function AdminChatRoom({
   }
   const [inflight, setInflight] = useState<InflightChatEntry | null>(() => getInflightChat('admin', sessionId))
   const [ending, setEnding] = useState(false)
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(() => Boolean(sessionId && !initialCachedDetail))
   const [error, setError] = useState('')
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(true)
@@ -153,9 +170,15 @@ export function AdminChatRoom({
   const [deleteError, setDeleteError] = useState('')
   const [togglingSessionId, setTogglingSessionId] = useState<string | null>(null)
   const [sessionActionError, setSessionActionError] = useState('')
-  const [quota, setQuota] = useState<AssistantQuotaStatus | null>(null)
-  const [aiStatus, setAiStatus] = useState<AssistantAiStatus | null>(null)
-  const [modelCatalog, setModelCatalog] = useState<LlmModelCatalog | null>(null)
+  const [quota, setQuota] = useState<AssistantQuotaStatus | null>(
+    () => queryClient.getQueryData<AssistantQuotaStatus>(chatQueryKeys.quota('admin')) ?? null,
+  )
+  const [aiStatus, setAiStatus] = useState<AssistantAiStatus | null>(
+    () => queryClient.getQueryData<AssistantAiStatus>(chatQueryKeys.aiStatus('admin')) ?? null,
+  )
+  const [modelCatalog, setModelCatalog] = useState<LlmModelCatalog | null>(
+    () => queryClient.getQueryData<LlmModelCatalog>(chatQueryKeys.aiModels('admin')) ?? null,
+  )
   const [loadingCatalog, setLoadingCatalog] = useState(false)
   const [modelChoice, setModelChoice] = useState<string>(() => {
     try {
@@ -166,10 +189,14 @@ export function AdminChatRoom({
   })
 
   async function refreshModelCatalog(force = false) {
+    if (!force && queryClient.getQueryData<LlmModelCatalog>(chatQueryKeys.aiModels('admin'))) {
+      return
+    }
     setLoadingCatalog(true)
     try {
       const latest = await getAdminAiModels(force)
       setModelCatalog(latest)
+      queryClient.setQueryData(chatQueryKeys.aiModels('admin'), latest)
     } catch {
       // Gunakan fallback catalog bawaan komponen
     } finally {
@@ -191,7 +218,7 @@ export function AdminChatRoom({
   const activeSessionIdRef = useRef<string | null>(sessionId)
   activeSessionIdRef.current = sessionId
   const sessionCacheRef = useRef(new Map<string, { messages: Message[]; summary: string | null }>())
-  const sessionsLoadedRef = useRef(false)
+  const sessionsLoadedRef = useRef(Boolean(initialCachedSessions))
   const justCreatedSessionIdRef = useRef<string | null>(null)
   const busy = Boolean(inflight)
 
@@ -208,6 +235,7 @@ export function AdminChatRoom({
     try {
       const latest = await getAdminAiStatus(force)
       setAiStatus(latest)
+      queryClient.setQueryData(chatQueryKeys.aiStatus('admin'), latest)
     } catch {
       setAiStatus((prev) => ({
         active: false,
@@ -243,6 +271,7 @@ export function AdminChatRoom({
     try {
       const latest = await getAdminChatQuota()
       setQuota(latest)
+      queryClient.setQueryData(chatQueryKeys.quota('admin'), latest)
     } catch {
       // Abaikan jika gagal memuat ulang kuota sementara.
     }
@@ -267,6 +296,7 @@ export function AdminChatRoom({
     try {
       const list = await getAdminChatSessions()
       setSessions(list)
+      queryClient.setQueryData(chatQueryKeys.sessions('admin'), list)
     } catch {
     }
   }
@@ -290,9 +320,11 @@ export function AdminChatRoom({
             sessionsLoadedRef.current = true
             setSessions(list)
             setQuota(latestQuota)
+            queryClient.setQueryData(chatQueryKeys.sessions('admin'), list)
+            queryClient.setQueryData(chatQueryKeys.quota('admin'), latestQuota)
           })
           .catch(() => {})
-      } else {
+      } else if (!queryClient.getQueryData(chatQueryKeys.quota('admin'))) {
         void refreshQuota()
       }
       return () => {
@@ -300,16 +332,24 @@ export function AdminChatRoom({
       }
     }
 
-    const cached = sessionCacheRef.current.get(sessionId)
+    const cached =
+      sessionCacheRef.current.get(sessionId) ??
+      queryClient.getQueryData<{ messages: Message[]; summary: string | null }>(
+        chatQueryKeys.sessionDetail('admin', sessionId),
+      )
     if (cached) {
+      sessionCacheRef.current.set(sessionId, cached)
       setMessages(cached.messages)
       setSummary(cached.summary)
       setLoading(false)
-    } else {
-      setLoading(true)
-      setMessages([])
-      setSummary(null)
+      setError('')
+      return () => {
+        cancelled = true
+      }
     }
+    setLoading(true)
+    setMessages([])
+    setSummary(null)
     setError('')
     feedRef.current?.scrollTo({ top: 0 })
 
@@ -317,6 +357,7 @@ export function AdminChatRoom({
       ? Promise.resolve<MitraChatSession[] | null>(null)
       : getAdminChatSessions().then((list) => {
           sessionsLoadedRef.current = true
+          queryClient.setQueryData(chatQueryKeys.sessions('admin'), list)
           return list
         })
 
@@ -344,11 +385,14 @@ export function AdminChatRoom({
             }),
           },
         ])
-        sessionCacheRef.current.set(sessionId, { messages: nextMessages, summary: history.summary })
+        const detail = { messages: nextMessages, summary: history.summary }
+        sessionCacheRef.current.set(sessionId, detail)
+        queryClient.setQueryData(chatQueryKeys.sessionDetail('admin', sessionId), detail)
         setMessages(nextMessages)
         setSummary(history.summary)
         if (history.quota) {
           setQuota(history.quota)
+          queryClient.setQueryData(chatQueryKeys.quota('admin'), history.quota)
         } else {
           void refreshQuota()
         }
@@ -433,7 +477,9 @@ export function AdminChatRoom({
                 time: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
               },
             ]
-            sessionCacheRef.current.set(event.sessionId, { messages: next, summary })
+            const nextDetail = { messages: next, summary }
+        sessionCacheRef.current.set(event.sessionId, nextDetail)
+        queryClient.setQueryData(chatQueryKeys.sessionDetail('admin', event.sessionId), nextDetail)
             return next
           })
           textareaRef.current?.focus()
@@ -499,7 +545,7 @@ export function AdminChatRoom({
     feedRef.current?.scrollTo({ top: feedRef.current.scrollHeight, behavior: 'smooth' })
   }, [busy, ending, displayMessages.length])
 
-  async function send(textToSend?: string, replaceFailedId?: string) {
+  async function send(textToSend?: string, reuseMessageId?: string) {
     const message = (textToSend ?? draft).trim()
     if (!message || busy || closed || togglingSessionId || quotaExhausted) return
     const requestSessionId = sessionId ?? crypto.randomUUID()
@@ -513,18 +559,39 @@ export function AdminChatRoom({
     }
     setError('')
 
-    const optimisticId = crypto.randomUUID()
+    const targetId = reuseMessageId ?? crypto.randomUUID()
     const nowTime = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
 
-    setMessages((current) => [
-      ...(replaceFailedId ? current.filter((item) => item.id !== replaceFailedId) : current),
-      { id: optimisticId, author: 'admin', text: message, time: nowTime },
-    ])
+    setMessages((current) => {
+      if (reuseMessageId) {
+        const idx = current.findIndex((item) => item.id === reuseMessageId)
+        if (idx >= 0) {
+          const updated: Message = {
+            ...current[idx],
+            text: message,
+            time: nowTime,
+            failed: false,
+            errorText: undefined,
+          }
+          const next = current.slice()
+          next[idx] = updated
+          // Hapus balasan asisten lama tepat setelah prompt ini agar digantikan oleh hasil kirim ulang
+          if (next[idx + 1]?.author === 'assistant') {
+            next.splice(idx + 1, 1)
+          }
+          return next
+        }
+      }
+      return [
+        ...current,
+        { id: targetId, author: 'admin', text: message, time: nowTime },
+      ]
+    })
 
     void runInflightChat({
       scope: 'admin',
       sessionId: requestSessionId,
-      userMessage: { id: optimisticId, text: message, time: nowTime },
+      userMessage: { id: targetId, text: message, time: nowTime },
       execute: (onStatus) => askAdminAssistant(message, requestSessionId, modelChoice, onStatus),
     }).catch(() => {
       // Error ditangani terpusat di subscribeInflightEvents agar tetap aman saat komponen unmount
@@ -547,7 +614,7 @@ export function AdminChatRoom({
     if (!trimmed || busy || closed || togglingSessionId || quotaExhausted) return
     setEditingMessageId(null)
     setEditingText('')
-    void send(trimmed, item.failed ? item.id : undefined)
+    void send(trimmed, item.id)
   }
 
   async function closeSession() {
@@ -987,10 +1054,7 @@ export function AdminChatRoom({
         >
           <div className="mx-auto min-h-full w-full max-w-[720px] space-y-5 px-4 py-6 sm:px-6 sm:py-8">
             {loading ? (
-              <div className="flex items-center justify-center py-16 text-center text-[13px] text-[var(--ink-muted)]">
-                <Loader2 className="mr-2 size-4 animate-spin text-[var(--brand)]" aria-hidden="true" />
-                <span>Memuat percakapan...</span>
-              </div>
+              <SkeletonChatRoom label="Memuat percakapan..." />
             ) : null}
 
             {/* State Sesi Kosong */}
@@ -1121,7 +1185,7 @@ export function AdminChatRoom({
                                 <button
                                   type="button"
                                   disabled={!canRetryOrEdit}
-                                  onClick={() => void send(prevMsg.text)}
+                                  onClick={() => void send(prevMsg.text, prevMsg.id)}
                                   className="inline-flex min-h-8 items-center gap-1.5 rounded-full bg-[var(--ink)] px-3 text-xs font-semibold text-white hover:bg-[var(--ink)]/90 disabled:cursor-not-allowed disabled:opacity-45 cursor-pointer"
                                 >
                                   <RotateCcw className="size-3.5" aria-hidden="true" />
@@ -1148,8 +1212,8 @@ export function AdminChatRoom({
                             }`}
                           >
                             {item.failed ? (
-                              <span className="rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-semibold text-[var(--danger)]">
-                                Gagal terkirim
+                              <span className="text-[11px] font-medium text-white/70">
+                                Belum terkirim
                               </span>
                             ) : null}
                             <span>{item.time}</span>
@@ -1161,7 +1225,7 @@ export function AdminChatRoom({
                     {isUser && !isEditing ? (
                       <div className="mt-1.5 flex flex-wrap items-center justify-end gap-1.5">
                         {!closed && item.failed && item.errorText ? (
-                          <span className="mr-1 text-[11px] font-medium text-[var(--danger)]">
+                          <span className="mr-1 text-[11.5px] text-[var(--ink-muted)]">
                             {item.errorText}
                           </span>
                         ) : null}
@@ -1197,12 +1261,12 @@ export function AdminChatRoom({
                             <button
                               type="button"
                               disabled={!canRetryOrEdit}
-                              onClick={() => void send(item.text, item.failed ? item.id : undefined)}
+                              onClick={() => void send(item.text, item.id)}
                               aria-label="Kirim ulang prompt"
                               title="Kirim ulang"
                               className={`grid size-8 place-items-center rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-45 cursor-pointer ${
                                 hasFailedReply
-                                  ? 'bg-[var(--brand)] text-white hover:opacity-90'
+                                  ? 'bg-[var(--ink)] text-white hover:opacity-85'
                                   : 'border border-[var(--border)] bg-[var(--surface)] text-[var(--ink-muted)] hover:border-[var(--ink)]/30 hover:text-[var(--ink)]'
                               }`}
                             >
@@ -1235,10 +1299,18 @@ export function AdminChatRoom({
 
         {/* Footer Composer (max-width 720px center, safe-area padding) */}
         <footer className="bg-[var(--bg)] px-4 pt-2 pb-[calc(12px+env(safe-area-inset-bottom))] sm:px-6">
-          {error ? (
-            <p role="alert" className="mx-auto mb-2 max-w-[720px] text-center text-xs font-medium text-[var(--danger)]">
-              {error}
-            </p>
+          {error &&
+          !displayMessages.some(
+            (item) => item.failed && item.errorText === error,
+          ) ? (
+            <div className="mx-auto mb-2 flex max-w-[720px] justify-center">
+              <p
+                role="alert"
+                className="inline-flex items-center rounded-full border border-[var(--border)] bg-[var(--surface)] px-3.5 py-1 text-center text-[12px] font-medium text-[var(--ink-muted)]"
+              >
+                {error}
+              </p>
+            </div>
           ) : null}
 
           {closed ? (

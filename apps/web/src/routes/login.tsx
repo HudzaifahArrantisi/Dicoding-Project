@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import { useAuth } from '@/lib/auth'
 import { InstallApp } from '@/components/install-app'
+import { SkeletonLoginCard } from '@/components/ui-app'
 
 export const Route = createFileRoute('/login')({ component: LoginPage })
 
@@ -159,20 +160,7 @@ function LoginPage() {
   }
 
   if (isLoading) {
-    return (
-      <main className="mitra-login-page grid min-h-dvh place-items-center px-6">
-        <div
-          className="flex items-center gap-3 text-sm font-medium text-[var(--mitra-ink-muted)]"
-          role="status"
-        >
-          <Loader2
-            className="size-5 animate-spin text-[var(--mitra-brand)]"
-            aria-hidden="true"
-          />
-          Memeriksa sesi login...
-        </div>
-      </main>
-    )
+    return <SkeletonLoginCard label="Memeriksa sesi login..." />
   }
 
   return (
@@ -253,29 +241,56 @@ function LoginPage() {
             />
           </div>
 
-          {/* Panel Form (Full-width tanpa border card di <640px, di dalam card di >=640px) */}
-          <div className="flex flex-1 flex-col justify-center bg-[var(--mitra-surface)] px-5 py-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:px-8 sm:py-8 lg:px-11 lg:py-10">
-            <div className="mx-auto w-full max-w-[392px]">
-              {/* Logo kecil mobile (<640px) */}
-              <div className="login-reveal mb-6 flex items-center gap-2.5 sm:hidden">
-                <div className="grid size-9 shrink-0 place-items-center rounded-[10px] border border-[var(--mitra-line)] bg-[var(--mitra-surface-2)] p-1">
-                  <img
-                    src="/icons/Maskot%20Camilan%20Daisuki%20Ceria.png"
-                    alt=""
-                    aria-hidden="true"
-                    className="size-full object-contain"
-                  />
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="text-[16px] font-bold tracking-[-0.02em] text-[var(--mitra-ink)]">
-                    Daisuki
-                  </span>
-                  <span className="rounded-full border border-[var(--mitra-line)] bg-[var(--mitra-surface-2)] px-2 py-0.5 text-[11px] font-semibold text-[var(--mitra-ink-muted)]">
-                    Inventory
-                  </span>
-                </div>
-              </div>
+          {/* Header Brand Mobile (<640px): Ujung lingkaran menyapu kanan ke kiri dengan logo & teks di tengah */}
+          <div className="login-reveal relative isolate overflow-hidden pb-11 pt-[max(2rem,calc(env(safe-area-inset-top)+1.25rem))] sm:hidden">
+            {/* Lapisan kurva lingkaran utama & aksen lembut yang menyapu dari kanan ke kiri */}
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 400 144"
+              preserveAspectRatio="none"
+              className="pointer-events-none absolute inset-0 -z-10 h-full w-full"
+            >
+              {/* Bayangan lengkung tipis hangat di bawah kurva utama */}
+              <path
+                d="M0,0 H400 V126 C295,148 150,136 0,98 Z"
+                fill="#fdeeec"
+              />
+              {/* Kurva ujung lingkaran utama (menyapu dari kanan ke kiri) */}
+              <path
+                d="M0,0 H400 V114 C290,140 148,128 0,88 Z"
+                fill="var(--mitra-brand)"
+              />
+              {/* Aksen sapuan lingkaran halus di kanan atas */}
+              <path
+                d="M155,0 H400 V92 C312,102 225,74 155,0 Z"
+                fill="rgba(255,255,255,0.09)"
+              />
+            </svg>
 
+            {/* Ikon Daisuki & tulisan Daisuki Inventory tepat di tengah */}
+            <div className="relative z-10 flex items-center justify-center gap-3 px-5">
+              <div className="grid size-11 shrink-0 place-items-center rounded-[14px] bg-white p-1.5 shadow-[0_6px_18px_-6px_rgba(26,26,46,0.28)]">
+                <img
+                  src="/icons/Maskot%20Camilan%20Daisuki%20Ceria.png"
+                  alt=""
+                  aria-hidden="true"
+                  className="size-full object-contain"
+                />
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="text-[20px] font-bold tracking-[-0.02em] text-white">
+                  Daisuki
+                </span>
+                <span className="rounded-full border border-white/35 bg-white/15 px-2.5 py-0.5 text-[11.5px] font-semibold text-white">
+                  Inventory
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Panel Form (Full-width tanpa border card di <640px, di dalam card di >=640px) */}
+          <div className="flex flex-1 flex-col justify-start bg-[var(--mitra-surface)] px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-3 sm:justify-center sm:px-8 sm:py-8 lg:px-11 lg:py-10">
+            <div className="mx-auto w-full max-w-[392px]">
               {/* 1. Judul + Subteks 1 baris + Lihat Panduan Sistem */}
               <div className="login-reveal login-delay-1">
                 <h2 className="text-[26px] leading-[32px] font-bold tracking-[-0.02em] text-[var(--mitra-ink)] sm:text-[28px]">

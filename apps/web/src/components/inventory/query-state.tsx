@@ -1,14 +1,42 @@
 import { AlertTriangle, Inbox, RotateCw } from 'lucide-react'
 
-export function LoadingState({ label }: { label: string }) {
+export function LoadingState({
+  label,
+  rows = 3,
+}: {
+  label: string
+  rows?: number
+}) {
   return (
-    <div className="space-y-3 py-6" role="status" aria-live="polite">
-      <p className="text-sm font-medium text-muted">{label}</p>
-      {[0, 1, 2].map((item) => (
+    <div
+      className="space-y-3 py-4"
+      role="status"
+      aria-live="polite"
+      aria-busy="true"
+    >
+      <span className="sr-only">{label}</span>
+      {Array.from({ length: rows }).map((_, item) => (
         <div
           key={item}
-          className="h-20 animate-pulse rounded-md border border-line bg-ink-50"
-        />
+          className="rounded-[var(--r-card,16px)] border border-[var(--border,#ebe3de)] bg-[var(--surface,#ffffff)] p-4"
+        >
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0 flex-1 space-y-2">
+              <div
+                style={{ ['--sk-delay' as string]: `${Math.min(item * 45, 225)}ms` }}
+                className="sk-shimmer h-4 w-2/5 rounded-full"
+              />
+              <div
+                style={{ ['--sk-delay' as string]: `${Math.min((item + 1) * 45, 225)}ms` }}
+                className="sk-shimmer h-3 w-3/5 rounded-full"
+              />
+            </div>
+            <div
+              style={{ ['--sk-delay' as string]: `${Math.min((item + 2) * 45, 225)}ms` }}
+              className="sk-shimmer h-6 w-20 shrink-0 rounded-full"
+            />
+          </div>
+        </div>
       ))}
     </div>
   )

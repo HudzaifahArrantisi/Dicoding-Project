@@ -377,7 +377,7 @@ export function AdminErrorState({
   )
 }
 
-/** Skeleton loading konsisten. */
+/** Skeleton loading konsisten dengan shimmer wave bertahap. */
 export function AdminSkeleton({
   label = 'Memuat data...',
   rows = 3,
@@ -391,14 +391,32 @@ export function AdminSkeleton({
     <div
       role="status"
       aria-live="polite"
+      aria-busy="true"
       className={cn('space-y-3', className)}
     >
       <span className="sr-only">{label}</span>
       {Array.from({ length: rows }).map((_, index) => (
         <div
           key={index}
-          className="admin-skeleton h-[72px] w-full rounded-[var(--r-card)] border border-[var(--border)]"
-        />
+          className="rounded-[var(--r-card)] border border-[var(--border)] bg-[var(--surface)] p-4 shadow-[var(--shadow-card)]"
+        >
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0 flex-1 space-y-2">
+              <div
+                style={{ ['--sk-delay' as string]: `${Math.min(index * 45, 225)}ms` }}
+                className="admin-skeleton h-4 w-2/5 rounded-full"
+              />
+              <div
+                style={{ ['--sk-delay' as string]: `${Math.min((index + 1) * 45, 225)}ms` }}
+                className="admin-skeleton h-3 w-3/5 rounded-full"
+              />
+            </div>
+            <div
+              style={{ ['--sk-delay' as string]: `${Math.min((index + 2) * 45, 225)}ms` }}
+              className="admin-skeleton h-7 w-20 shrink-0 rounded-full"
+            />
+          </div>
+        </div>
       ))}
     </div>
   )

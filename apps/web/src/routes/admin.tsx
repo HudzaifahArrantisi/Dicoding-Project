@@ -20,6 +20,9 @@ import {
   SalesAreaChart,
   SalesSparkline,
   SectionHeader,
+  SkeletonAdminShell,
+  SkeletonKpiGrid,
+  SkeletonPill,
   StatCard,
   StatusBadge,
   SurfaceCard,
@@ -198,6 +201,7 @@ import { useInventoryEvents } from '@/lib/inventory-events'
 import { RegionPicker, emptyRegion } from '@/components/inventory/region-picker'
 import { DeliveryReceiptModal } from '@/components/inventory/delivery-receipt-modal'
 import { useAuth } from '@/lib/auth'
+import { CACHE_POLICIES, pruneStaleInactiveCache } from '@/lib/cache/query-cache-policy'
 import type {
   ManagedPartner,
   NotificationItem,
@@ -915,25 +919,33 @@ function DataSciencePanel({
             id: 'reference',
             title: 'Referensi & analisis (upload data untuk training model)',
             description: 'Unggah dokumen referensi dan ekspor data CSV',
-            metric: rawReferences.isLoading ? 'Memuat...' : `${adminReferenceCount} file admin`,
+            metric: rawReferences.isLoading ? (
+              <SkeletonPill className="h-5 w-24" />
+            ) : (
+              `${adminReferenceCount} file admin`
+            ),
             Icon: Database,
           },
           {
             id: 'weekly',
             title: 'Analisis perubahan stok mingguan per mitra',
             description: 'Ringkasan log dan rata-rata konsumsi sesuai periode',
-            metric: summaryLoading
-              ? 'Memuat...'
-              : `${summary?.total_logs_this_week ?? 0} log · ${formatLogDataShortBadge(logDataRange)}`,
+            metric: summaryLoading ? (
+              <SkeletonPill className="h-5 w-28" />
+            ) : (
+              `${summary?.total_logs_this_week ?? 0} log · ${formatLogDataShortBadge(logDataRange)}`
+            ),
             Icon: TrendingUp,
           },
           {
             id: 'supply',
             title: 'Penjualan & pasokan mitra',
             description: 'Pantau pergerakan stok keluar dan pasokan',
-            metric: summaryLoading
-              ? 'Memuat...'
-              : `${(summary?.total_units_consumed ?? 0).toLocaleString('id-ID')} pcs · ${formatLogDataShortBadge(logDataRange)}`,
+            metric: summaryLoading ? (
+              <SkeletonPill className="h-5 w-28" />
+            ) : (
+              `${(summary?.total_units_consumed ?? 0).toLocaleString('id-ID')} pcs · ${formatLogDataShortBadge(logDataRange)}`
+            ),
             Icon: Truck,
           },
           {
@@ -947,18 +959,22 @@ function DataSciencePanel({
             id: 'branches',
             title: 'Cabang',
             description: 'Ringkasan konsumsi dan sisa stok per cabang',
-            metric: summaryLoading
-              ? 'Memuat...'
-              : `${summary?.active_partners_count ?? 0} / ${totalPartners} cabang aktif`,
+            metric: summaryLoading ? (
+              <SkeletonPill className="h-5 w-28" />
+            ) : (
+              `${summary?.active_partners_count ?? 0} / ${totalPartners} cabang aktif`
+            ),
             Icon: Store,
           },
           {
             id: 'logs',
             title: 'Log perkembangan per mitra',
             description: 'Riwayat lengkap perubahan stok harian mitra',
-            metric: logPartnersLoading
-              ? 'Memuat...'
-              : `${logPartners.length} mitra · ${formatLogDataShortBadge(logDataRange)}`,
+            metric: logPartnersLoading ? (
+              <SkeletonPill className="h-5 w-24" />
+            ) : (
+              `${logPartners.length} mitra · ${formatLogDataShortBadge(logDataRange)}`
+            ),
             Icon: History,
           },
         ] as const).map(({ id, title, description, metric, Icon }) => (
@@ -2888,7 +2904,8 @@ function AIInsightsPanel({
   const analysisRuns = useQuery<{ runs: AnalysisRun[]; active_run_id: string | null }>({
     queryKey: ['analysis-runs'],
     queryFn: getAnalysisRuns,
-    refetchOnMount: 'always',
+    staleTime: CACHE_POLICIES.ANALYTICS.staleTime,
+    gcTime: CACHE_POLICIES.ANALYTICS.gcTime,
     refetchInterval: (query) => {
       const runs = query.state.data?.runs ?? []
       const trackedRun = requestedRunId
@@ -3656,6 +3673,7 @@ function AdminDashboard() {
   const setTab = useCallback(
     (nextTab: AdminTab) => {
       setTabState(nextTab)
+      pruneStaleInactiveCache(queryClient)
       if (nextTab === 'chat') {
         const existingChatId = chat ?? lastChatId
         if (existingChatId) {
@@ -3738,25 +3756,31 @@ function AdminDashboard() {
     queryKey: ['admin-finance-summary'],
     queryFn: getFinanceSummary,
     enabled: user?.role === 'admin' && tab === 'stocks',
-    staleTime: 60_000,
+    staleTime: CACHE_POLICIES.ANALYTICS.staleTime,
+    gcTime: CACHE_POLICIES.ANALYTICS.gcTime,
   })
   const dailyHistory = useQuery<FinanceDailyHistory>({
     queryKey: ['admin-finance-daily-history'],
     queryFn: getFinanceDailyHistory,
     enabled: user?.role === 'admin' && (tab === 'stocks' || dailyHistoryOpen),
-    staleTime: 60_000,
+    staleTime: CACHE_POLICIES.ANALYTICS.staleTime,
+    gcTime: CACHE_POLICIES.ANALYTICS.gcTime,
   })
   const weeklyHistory = useQuery<FinanceWeeklyHistory>({
     queryKey: ['admin-finance-weekly-history', weeklyHistoryMonth],
     queryFn: () => getFinanceWeeklyHistory(weeklyHistoryMonth ?? undefined),
     enabled: user?.role === 'admin' && (tab === 'stocks' || weeklyHistoryOpen),
-    staleTime: 60_000,
+    staleTime: CACHE_POLICIES.ANALYTICS.staleTime,
+    gcTime: CACHE_POLICIES.ANALYTICS.gcTime,
+    placeholderData: keepPreviousData,
   })
   const monthlyHistory = useQuery<FinanceMonthlyHistory>({
     queryKey: ['admin-finance-monthly-history', monthlyHistoryYear],
     queryFn: () => getFinanceMonthlyHistory(monthlyHistoryYear ?? undefined),
     enabled: user?.role === 'admin' && (tab === 'stocks' || monthlyHistoryOpen),
-    staleTime: 60_000,
+    staleTime: CACHE_POLICIES.ANALYTICS.staleTime,
+    gcTime: CACHE_POLICIES.ANALYTICS.gcTime,
+    placeholderData: keepPreviousData,
   })
   const stocks = useQuery<StockItem[]>({
     queryKey: ['admin-stocks'],
@@ -3780,7 +3804,9 @@ function AdminDashboard() {
     queryKey: ['admin-shipment-logs', shipmentPage],
     queryFn: () => getShipmentLogs(shipmentPage),
     enabled: user?.role === 'admin' && tab === 'shipments',
-    staleTime: Infinity,
+    staleTime: CACHE_POLICIES.PARAMETERIZED.staleTime,
+    gcTime: CACHE_POLICIES.PARAMETERIZED.gcTime,
+    placeholderData: keepPreviousData,
   })
   const notifications = useQuery<NotificationFeed>({
     queryKey: ['admin-notifications'],
@@ -3800,6 +3826,9 @@ function AdminDashboard() {
         end_date: logDataRange.end,
       }),
     enabled: user?.role === 'admin' && tab === 'data-science',
+    staleTime: CACHE_POLICIES.PARAMETERIZED.staleTime,
+    gcTime: CACHE_POLICIES.PARAMETERIZED.gcTime,
+    placeholderData: keepPreviousData,
   })
   const logPartners = useQuery<StockLogPartner[]>({
     queryKey: ['admin-stock-log-partners', logDataRange.start, logDataRange.end],
@@ -3809,6 +3838,9 @@ function AdminDashboard() {
         end_date: logDataRange.end,
       }),
     enabled: user?.role === 'admin' && tab === 'data-science',
+    staleTime: CACHE_POLICIES.PARAMETERIZED.staleTime,
+    gcTime: CACHE_POLICIES.PARAMETERIZED.gcTime,
+    placeholderData: keepPreviousData,
   })
   const aiInsights = useQuery<AIInsights>({
     queryKey: ['admin-ai-insights'],
@@ -3987,13 +4019,7 @@ function AdminDashboard() {
   )
 
   if (authLoading || !user || user.role !== 'admin') {
-    return (
-      <main className="admin-shell grid min-h-screen place-items-center bg-[var(--mitra-bg-app)]">
-        <p className="text-sm text-[var(--mitra-ink-muted)]" role="status">
-          Memeriksa akses admin...
-        </p>
-      </main>
-    )
+    return <SkeletonAdminShell label="Memeriksa akses admin..." />
   }
 
   const handleOpenNotifications = () => {
@@ -4085,6 +4111,12 @@ function AdminDashboard() {
                 />
               }
             />
+          ) : null}
+
+          {tab === 'stocks' && finance.isLoading ? (
+            <section aria-label="Memuat ringkasan penjualan">
+              <SkeletonKpiGrid count={3} label="Memuat ringkasan penjualan..." />
+            </section>
           ) : null}
 
           {tab === 'stocks' && finance.data ? (

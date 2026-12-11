@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import {
   ArrowUp,
   Check,
@@ -54,9 +55,10 @@ import {
   AdminButton,
   AdminModal,
   ChatShell,
-  StatusBadge,
+  SkeletonChatRoom,
   adminInputClass,
 } from '@/components/ui-app'
+import { chatQueryKeys } from '@/lib/cache/query-cache-policy'
 
 type Message = {
   id: string
@@ -142,11 +144,26 @@ export function MitraChatRoom({
   onQuickNav?: (action: QuickNavAction) => void
   onApplyRestockDraft?: (draft: RestockDraftData) => void
 }) {
+  const queryClient = useQueryClient()
+  const initialCachedSessions = queryClient.getQueryData<MitraChatSession[]>(
+    chatQueryKeys.sessions('mitra'),
+  )
+  const initialCachedDetail = sessionId
+    ? queryClient.getQueryData<{ messages: Message[]; summary: string | null }>(
+        chatQueryKeys.sessionDetail('mitra', sessionId),
+      )
+    : undefined
   const displayPartnerName = partnerName?.trim() || 'Mitra'
   const partnerInitial = displayPartnerName.charAt(0).toUpperCase() || 'M'
-  const [sessions, setSessions] = useState<MitraChatSession[]>([])
-  const [messages, setMessages] = useState<Message[]>([])
-  const [summary, setSummary] = useState<string | null>(null)
+  const [sessions, setSessions] = useState<MitraChatSession[]>(
+    () => initialCachedSessions ?? [],
+  )
+  const [messages, setMessages] = useState<Message[]>(
+    () => initialCachedDetail?.messages ?? [],
+  )
+  const [summary, setSummary] = useState<string | null>(
+    () => initialCachedDetail?.summary ?? null,
+  )
   const [draft, setDraft] = useState('')
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null)
   const [editingText, setEditingText] = useState('')
@@ -188,7 +205,7 @@ export function MitraChatRoom({
     getInflightChat('mitra', sessionId),
   )
   const [ending, setEnding] = useState(false)
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(() => Boolean(sessionId && !initialCachedDetail))
   const [error, setError] = useState('')
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(true)
@@ -199,9 +216,15 @@ export function MitraChatRoom({
   const [deleteError, setDeleteError] = useState('')
   const [togglingSessionId, setTogglingSessionId] = useState<string | null>(null)
   const [sessionActionError, setSessionActionError] = useState('')
-  const [quota, setQuota] = useState<AssistantQuotaStatus | null>(null)
-  const [aiStatus, setAiStatus] = useState<AssistantAiStatus | null>(null)
-  const [modelCatalog, setModelCatalog] = useState<LlmModelCatalog | null>(null)
+  const [quota, setQuota] = useState<AssistantQuotaStatus | null>(
+    () => queryClient.getQueryData<AssistantQuotaStatus>(chatQueryKeys.quota('mitra')) ?? null,
+  )
+  const [aiStatus, setAiStatus] = useState<AssistantAiStatus | null>(
+    () => queryClient.getQueryData<AssistantAiStatus>(chatQueryKeys.aiStatus('mitra')) ?? null,
+  )
+  const [modelCatalog, setModelCatalog] = useState<LlmModelCatalog | null>(
+    () => queryClient.getQueryData<LlmModelCatalog>(chatQueryKeys.aiModels('mitra')) ?? null,
+  )
   const [loadingCatalog, setLoadingCatalog] = useState(false)
   const [modelChoice, setModelChoice] = useState<string>(() => {
     try {
@@ -212,10 +235,14 @@ export function MitraChatRoom({
   })
 
   async function refreshModelCatalog(force = false) {
+    if (!force && queryClient.getQueryData<LlmModelCatalog>(chatQueryKeys.aiModels('mitra'))) {
+      return
+    }
     setLoadingCatalog(true)
     try {
       const latest = await getMitraAiModels(force)
       setModelCatalog(latest)
+      queryClient.setQueryData(chatQueryKeys.aiModels('mitra'), latest)
     } catch {
       // Gunakan fallback catalog bawaan komponen
     } finally {
@@ -237,7 +264,7 @@ export function MitraChatRoom({
   const activeSessionIdRef = useRef<string | null>(sessionId)
   activeSessionIdRef.current = sessionId
   const sessionCacheRef = useRef(new Map<string, { messages: Message[]; summary: string | null }>())
-  const sessionsLoadedRef = useRef(false)
+  const sessionsLoadedRef = useRef(Boolean(initialCachedSessions))
   const justCreatedSessionIdRef = useRef<string | null>(null)
 
   const active = sessionId ? sessions.find((item) => item.session_id === sessionId) : undefined
@@ -258,6 +285,7 @@ export function MitraChatRoom({
     try {
       const latest = await getMitraAiStatus(force)
       setAiStatus(latest)
+      queryClient.setQueryData(chatQueryKeys.aiStatus('mitra'), latest)
     } catch {
       setAiStatus((prev) => ({
         active: false,
@@ -293,6 +321,7 @@ export function MitraChatRoom({
     try {
       const latest = await getMitraChatQuota()
       setQuota(latest)
+      queryClient.setQueryData(chatQueryKeys.quota('mitra'), latest)
     } catch {
       // Abaikan jika gagal memuat ulang kuota sementara.
     }
@@ -317,6 +346,7 @@ export function MitraChatRoom({
     try {
       const list = await getMitraChatSessions()
       setSessions(list)
+      queryClient.setQueryData(chatQueryKeys.sessions('mitra'), list)
     } catch {
       // Ignored silently for background refreshes
     }
@@ -342,9 +372,11 @@ export function MitraChatRoom({
             sessionsLoadedRef.current = true
             setSessions(list)
             setQuota(latestQuota)
+            queryClient.setQueryData(chatQueryKeys.sessions('mitra'), list)
+            queryClient.setQueryData(chatQueryKeys.quota('mitra'), latestQuota)
           })
           .catch(() => {})
-      } else {
+      } else if (!queryClient.getQueryData(chatQueryKeys.quota('mitra'))) {
         void refreshQuota()
       }
       return () => {
@@ -352,16 +384,25 @@ export function MitraChatRoom({
       }
     }
 
-    const cached = sessionCacheRef.current.get(sessionId)
+    const cached =
+      sessionCacheRef.current.get(sessionId) ??
+      queryClient.getQueryData<{ messages: Message[]; summary: string | null }>(
+        chatQueryKeys.sessionDetail('mitra', sessionId),
+      )
     if (cached) {
+      sessionCacheRef.current.set(sessionId, cached)
       setMessages(cached.messages)
       setSummary(cached.summary)
       setLoading(false)
-    } else {
-      setLoading(true)
-      setMessages([])
-      setSummary(null)
+      setError('')
+      setTourMenuOpen(false)
+      return () => {
+        cancelled = true
+      }
     }
+    setLoading(true)
+    setMessages([])
+    setSummary(null)
     setError('')
     setTourMenuOpen(false)
     feedRef.current?.scrollTo({ top: 0 })
@@ -370,6 +411,7 @@ export function MitraChatRoom({
       ? Promise.resolve<MitraChatSession[] | null>(null)
       : getMitraChatSessions().then((list) => {
           sessionsLoadedRef.current = true
+          queryClient.setQueryData(chatQueryKeys.sessions('mitra'), list)
           return list
         })
 
@@ -399,11 +441,14 @@ export function MitraChatRoom({
             }),
           },
         ])
-        sessionCacheRef.current.set(sessionId, { messages: nextMessages, summary: history.summary })
+        const detail = { messages: nextMessages, summary: history.summary }
+        sessionCacheRef.current.set(sessionId, detail)
+        queryClient.setQueryData(chatQueryKeys.sessionDetail('mitra', sessionId), detail)
         setMessages(nextMessages)
         setSummary(history.summary)
         if (history.quota) {
           setQuota(history.quota)
+          queryClient.setQueryData(chatQueryKeys.quota('mitra'), history.quota)
         } else {
           void refreshQuota()
         }
@@ -493,7 +538,9 @@ export function MitraChatRoom({
                 time: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
               },
             ]
-            sessionCacheRef.current.set(event.sessionId, { messages: next, summary })
+            const nextDetail = { messages: next, summary }
+        sessionCacheRef.current.set(event.sessionId, nextDetail)
+        queryClient.setQueryData(chatQueryKeys.sessionDetail('mitra', event.sessionId), nextDetail)
             return next
           })
           textareaRef.current?.focus()
@@ -559,7 +606,7 @@ export function MitraChatRoom({
     feedRef.current?.scrollTo({ top: feedRef.current.scrollHeight, behavior: 'smooth' })
   }, [busy, ending, displayMessages.length])
 
-  async function send(textToSend?: string, replaceFailedId?: string) {
+  async function send(textToSend?: string, reuseMessageId?: string) {
     const message = (textToSend ?? draft).trim()
     if (!message || busy || closed || togglingSessionId || quotaExhausted) return
     const requestSessionId = sessionId ?? crypto.randomUUID()
@@ -573,18 +620,39 @@ export function MitraChatRoom({
     }
     setError('')
 
-    const optimisticId = crypto.randomUUID()
+    const targetId = reuseMessageId ?? crypto.randomUUID()
     const nowTime = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
 
-    setMessages((current) => [
-      ...(replaceFailedId ? current.filter((item) => item.id !== replaceFailedId) : current),
-      { id: optimisticId, author: 'mitra', text: message, time: nowTime },
-    ])
+    setMessages((current) => {
+      if (reuseMessageId) {
+        const idx = current.findIndex((item) => item.id === reuseMessageId)
+        if (idx >= 0) {
+          const updated: Message = {
+            ...current[idx],
+            text: message,
+            time: nowTime,
+            failed: false,
+            errorText: undefined,
+          }
+          const next = current.slice()
+          next[idx] = updated
+          // Hapus balasan asisten lama tepat setelah prompt ini agar digantikan oleh hasil kirim ulang
+          if (next[idx + 1]?.author === 'assistant') {
+            next.splice(idx + 1, 1)
+          }
+          return next
+        }
+      }
+      return [
+        ...current,
+        { id: targetId, author: 'mitra', text: message, time: nowTime },
+      ]
+    })
 
     void runInflightChat({
       scope: 'mitra',
       sessionId: requestSessionId,
-      userMessage: { id: optimisticId, text: message, time: nowTime },
+      userMessage: { id: targetId, text: message, time: nowTime },
       execute: (onStatus) => askMitraAssistant(message, requestSessionId, modelChoice, onStatus),
     }).catch(() => {
       // Error ditangani terpusat di subscribeInflightEvents agar tetap aman saat komponen unmount
@@ -607,7 +675,7 @@ export function MitraChatRoom({
     if (!trimmed || busy || closed || togglingSessionId || quotaExhausted) return
     setEditingMessageId(null)
     setEditingText('')
-    void send(trimmed, item.failed ? item.id : undefined)
+    void send(trimmed, item.id)
   }
 
   async function closeSession() {
@@ -978,13 +1046,7 @@ export function MitraChatRoom({
           ) : null}
 
           {loading ? (
-            <div className="flex items-center justify-center py-16 text-center text-[13px] text-[var(--ink-muted)]">
-              <Loader2
-                className="mr-2 size-4 animate-spin text-[var(--brand)]"
-                aria-hidden="true"
-              />
-              <span>Memuat percakapan...</span>
-            </div>
+            <SkeletonChatRoom label="Memuat percakapan..." />
           ) : null}
 
           {/* Empty state: Greeting + maskot 72px + 2x2 suggestion grid */}
@@ -1155,7 +1217,7 @@ export function MitraChatRoom({
                                 variant="primary"
                                 size="sm"
                                 disabled={!canRetryOrEdit}
-                                onClick={() => void send(prevMsg.text)}
+                                onClick={() => void send(prevMsg.text, prevMsg.id)}
                               >
                                 <RotateCcw className="size-3.5" aria-hidden="true" />
                                 <span>Kirim ulang</span>
@@ -1182,7 +1244,9 @@ export function MitraChatRoom({
                           }`}
                         >
                           {item.failed ? (
-                            <StatusBadge tone="danger">Gagal terkirim</StatusBadge>
+                            <span className="text-[11px] font-medium text-white/70">
+                              Belum terkirim
+                            </span>
                           ) : null}
                           <span>{item.time}</span>
                         </div>
@@ -1193,7 +1257,7 @@ export function MitraChatRoom({
                   {isUser && !isEditing ? (
                     <div className="mt-1.5 flex flex-wrap items-center justify-end gap-1.5">
                       {!closed && item.failed && item.errorText ? (
-                        <span className="mr-1 text-[12px] font-medium text-[var(--danger)]">
+                        <span className="mr-1 text-[12px] text-[var(--ink-muted)]">
                           {item.errorText}
                         </span>
                       ) : null}
@@ -1229,12 +1293,12 @@ export function MitraChatRoom({
                           <button
                             type="button"
                             disabled={!canRetryOrEdit}
-                            onClick={() => void send(item.text, item.failed ? item.id : undefined)}
+                            onClick={() => void send(item.text, item.id)}
                             aria-label="Kirim ulang prompt"
                             title="Kirim ulang"
                             className={`grid size-8 cursor-pointer place-items-center rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
                               hasFailedReply
-                                ? 'bg-[var(--brand)] text-white hover:opacity-90'
+                                ? 'bg-[var(--ink)] text-white hover:opacity-85'
                                 : 'border border-[var(--border)] bg-[var(--surface)] text-[var(--ink-muted)] hover:border-[var(--ink-muted)] hover:text-[var(--ink)]'
                             }`}
                           >
@@ -1266,13 +1330,18 @@ export function MitraChatRoom({
       }
       composerContent={
         <>
-          {error ? (
-            <p
-              role="alert"
-              className="mb-2 text-center text-[13px] font-medium text-[var(--danger)]"
-            >
-              {error}
-            </p>
+          {error &&
+          !displayMessages.some(
+            (item) => item.failed && item.errorText === error,
+          ) ? (
+            <div className="mb-2 flex justify-center">
+              <p
+                role="alert"
+                className="inline-flex items-center rounded-full border border-[var(--border)] bg-[var(--surface)] px-3.5 py-1 text-center text-[12px] font-medium text-[var(--ink-muted)]"
+              >
+                {error}
+              </p>
+            </div>
           ) : null}
 
           {closed ? (

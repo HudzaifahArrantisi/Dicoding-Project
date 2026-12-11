@@ -1,11 +1,12 @@
 import { QueryClient } from '@tanstack/react-query'
+import { CACHE_POLICIES } from '#/lib/cache/query-cache-policy'
 
 export function getContext() {
   const queryClient = new QueryClient({
     defaultOptions: {
       queries: {
-        staleTime: Infinity,
-        gcTime: 1000 * 60 * 60,
+        staleTime: CACHE_POLICIES.SSE_CORE.staleTime,
+        gcTime: CACHE_POLICIES.SSE_CORE.gcTime,
         refetchOnWindowFocus: false,
         refetchOnReconnect: false,
         refetchOnMount: false,
