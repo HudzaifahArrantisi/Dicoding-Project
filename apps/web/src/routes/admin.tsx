@@ -242,8 +242,54 @@ type OrderCategoryTab =
   | 'ditolak'
 
 
-function formatRupiah(amount: number): string {
-  return `Rp ${Math.round(amount).toLocaleString('id-ID')}`
+function CurrencyToggle({
+  currency,
+  onChange,
+  usdRate,
+}: {
+  currency: DisplayCurrency
+  onChange: (next: DisplayCurrency) => void
+  usdRate: number
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {currency === 'USD' ? (
+        <span className="text-[12px] font-medium tabular-nums text-[var(--ink-muted)]">
+          1 USD ≈ Rp {Math.round(usdRate).toLocaleString('id-ID')}
+        </span>
+      ) : null}
+      <div
+        role="group"
+        aria-label="Pilih mata uang"
+        className="inline-flex items-center rounded-full border border-[var(--border)] bg-[var(--surface)] p-0.5 shadow-[var(--shadow-card)]"
+      >
+        <button
+          type="button"
+          onClick={() => onChange('IDR')}
+          aria-pressed={currency === 'IDR'}
+          className={`inline-flex h-8 min-w-[54px] cursor-pointer items-center justify-center rounded-full px-3 text-[12px] font-semibold transition-colors ${
+            currency === 'IDR'
+              ? 'bg-[var(--ink)] text-white'
+              : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
+          }`}
+        >
+          Rp
+        </button>
+        <button
+          type="button"
+          onClick={() => onChange('USD')}
+          aria-pressed={currency === 'USD'}
+          className={`inline-flex h-8 min-w-[64px] cursor-pointer items-center justify-center rounded-full px-3 text-[12px] font-semibold transition-colors ${
+            currency === 'USD'
+              ? 'bg-[var(--ink)] text-white'
+              : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
+          }`}
+        >
+          $ USD
+        </button>
+      </div>
+    </div>
+  )
 }
 
 const getErrorMessage = (error: unknown) => {
@@ -4032,43 +4078,11 @@ function AdminDashboard() {
             <PageHeader
               title="Stok cabang"
               actions={
-                <div className="flex flex-wrap items-center gap-2">
-                  {displayCurrency === 'USD' ? (
-                    <span className="text-[12px] font-medium tabular-nums text-[var(--ink-muted)]">
-                      1 USD ≈ Rp {Math.round(usdRate).toLocaleString('id-ID')}
-                    </span>
-                  ) : null}
-                  <div
-                    role="group"
-                    aria-label="Pilih mata uang omzet"
-                    className="inline-flex items-center rounded-full border border-[var(--border)] bg-[var(--surface)] p-0.5 shadow-[var(--shadow-card)]"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => setDisplayCurrency('IDR')}
-                      aria-pressed={displayCurrency === 'IDR'}
-                      className={`inline-flex h-8 min-w-[54px] cursor-pointer items-center justify-center rounded-full px-3 text-[12px] font-semibold transition-colors ${
-                        displayCurrency === 'IDR'
-                          ? 'bg-[var(--ink)] text-white'
-                          : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
-                      }`}
-                    >
-                      Rp
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDisplayCurrency('USD')}
-                      aria-pressed={displayCurrency === 'USD'}
-                      className={`inline-flex h-8 min-w-[64px] cursor-pointer items-center justify-center rounded-full px-3 text-[12px] font-semibold transition-colors ${
-                        displayCurrency === 'USD'
-                          ? 'bg-[var(--ink)] text-white'
-                          : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
-                      }`}
-                    >
-                      $ USD
-                    </button>
-                  </div>
-                </div>
+                <CurrencyToggle
+                  currency={displayCurrency}
+                  onChange={setDisplayCurrency}
+                  usdRate={usdRate}
+                />
               }
             />
           ) : null}
@@ -4282,6 +4296,9 @@ function AdminDashboard() {
               onSearch={setSearch}
               onPartner={setPartner}
               onStatus={setStatus}
+              displayCurrency={displayCurrency}
+              onCurrencyChange={setDisplayCurrency}
+              usdRate={usdRate}
             />
           ) : null}
           {tab === 'orders' ? (
@@ -5530,6 +5547,9 @@ function StockPanel({
   onSearch,
   onPartner,
   onStatus,
+  displayCurrency = 'IDR',
+  onCurrencyChange,
+  usdRate = DEFAULT_USD_IDR_RATE,
 }: {
   mode?: 'stocks' | 'recalls'
   query: UseQueryResult<StockItem[]>
@@ -5543,7 +5563,12 @@ function StockPanel({
   onSearch: (value: string) => void
   onPartner: (value: string) => void
   onStatus: (value: StockStatus | 'semua' | 'belum_update') => void
+  displayCurrency?: DisplayCurrency
+  onCurrencyChange?: (next: DisplayCurrency) => void
+  usdRate?: number
 }) {
+  const formatRecallMoney = (amount: number) =>
+    formatMoney(amount, displayCurrency, usdRate)
   const finance = financeQuery.data
   const queryClient = useQueryClient()
   const [selectedPartnerId, setSelectedPartnerId] = useState<string | null>(null)
@@ -6281,16 +6306,25 @@ function StockPanel({
               titleId="pending-recalls-title"
               description="Pantau nilai kerugian, unit ditarik, dan status penjemputan per mitra dan periode."
               actions={
-                <AdminButton
-                  variant="outline"
-                  size="md"
-                  onClick={() => openRecallModal()}
-                  disabled={recallablePartners.length === 0}
-                  className="hover:border-[var(--danger)]/40 hover:bg-[var(--danger-soft)]/50"
-                >
-                  <AlertTriangle className="size-4 shrink-0 text-[var(--danger)]" aria-hidden="true" />
-                  <span>Tarik stok mitra</span>
-                </AdminButton>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  {onCurrencyChange ? (
+                    <CurrencyToggle
+                      currency={displayCurrency}
+                      onChange={onCurrencyChange}
+                      usdRate={usdRate}
+                    />
+                  ) : null}
+                  <AdminButton
+                    variant="outline"
+                    size="md"
+                    onClick={() => openRecallModal()}
+                    disabled={recallablePartners.length === 0}
+                    className="hover:border-[var(--danger)]/40 hover:bg-[var(--danger-soft)]/50"
+                  >
+                    <AlertTriangle className="size-4 shrink-0 text-[var(--danger)]" aria-hidden="true" />
+                    <span>Tarik stok mitra</span>
+                  </AdminButton>
+                </div>
               }
             />
 
@@ -6302,7 +6336,13 @@ function StockPanel({
               {[
                 {
                   label: 'Total kerugian',
-                  value: formatRupiah(totalAllLossRp),
+                  value: (
+                    <CountUpCurrency
+                      value={totalAllLossRp}
+                      currency={displayCurrency}
+                      usdRate={usdRate}
+                    />
+                  ),
                   helper: `${allRecalls.length} penarikan tercatat`,
                   dotClass: 'bg-[var(--danger)]',
                 },
@@ -6314,13 +6354,25 @@ function StockPanel({
                 },
                 {
                   label: 'Menunggu jemput',
-                  value: formatRupiah(pendingLossRp),
+                  value: (
+                    <CountUpCurrency
+                      value={pendingLossRp}
+                      currency={displayCurrency}
+                      usdRate={usdRate}
+                    />
+                  ),
                   helper: `${pendingRecalls.length} penarikan aktif`,
                   dotClass: 'bg-[var(--warning)]',
                 },
                 {
                   label: 'Sudah dijemput',
-                  value: formatRupiah(completedLossRp),
+                  value: (
+                    <CountUpCurrency
+                      value={completedLossRp}
+                      currency={displayCurrency}
+                      usdRate={usdRate}
+                    />
+                  ),
                   helper: `${completedRecalls.length} penarikan selesai`,
                   dotClass: 'bg-[var(--success)]',
                 },
@@ -6393,7 +6445,7 @@ function StockPanel({
                       align: 'right',
                       render: (period) => (
                         <span className="tabular-nums text-[var(--ink-muted)]">
-                          {formatRupiah(period.pendingLossRp)}
+                          {formatRecallMoney(period.pendingLossRp)}
                         </span>
                       ),
                     },
@@ -6403,7 +6455,7 @@ function StockPanel({
                       align: 'right',
                       render: (period) => (
                         <span className="font-medium tabular-nums text-[var(--ink)]">
-                          {formatRupiah(period.completedLossRp)}
+                          {formatRecallMoney(period.completedLossRp)}
                         </span>
                       ),
                     },
@@ -6413,7 +6465,7 @@ function StockPanel({
                       align: 'right',
                       render: (period) => (
                         <span className="font-semibold tabular-nums text-[var(--ink)]">
-                          {formatRupiah(period.totalLossRp)}
+                          {formatRecallMoney(period.totalLossRp)}
                         </span>
                       ),
                     },
@@ -6558,7 +6610,7 @@ function StockPanel({
                             <span>{recall.items.length} produk</span>
                           </>
                         }
-                        rightPrimary={formatRupiah(rowLoss.total_loss_rp)}
+                        rightPrimary={formatRecallMoney(rowLoss.total_loss_rp)}
                         rightSecondary={
                           <span className="tabular-nums">
                             {rowLoss.total_qty.toLocaleString('id-ID')} pcs
@@ -6662,11 +6714,11 @@ function StockPanel({
                                         {item.product_name}
                                       </p>
                                       <p className="mt-0.5 text-xs text-muted tabular-nums">
-                                        {item.quantity.toLocaleString('id-ID')} pcs × {formatRupiah(unitPrice)}/pcs
+                                        {item.quantity.toLocaleString('id-ID')} pcs × {formatRecallMoney(unitPrice)}/pcs
                                       </p>
                                     </div>
                                     <p className="shrink-0 text-sm font-semibold tabular-nums text-ink-900">
-                                      {formatRupiah(item.loss_rp)}
+                                      {formatRecallMoney(item.loss_rp)}
                                     </p>
                                   </div>
                                 )
@@ -6677,7 +6729,7 @@ function StockPanel({
                           <div className="flex items-center justify-between gap-3 rounded-lg bg-crit-bg px-3.5 py-3">
                             <span className="text-sm font-semibold text-crit-fg">Estimasi kerugian</span>
                             <span className="text-base font-bold tabular-nums text-crit-fg">
-                              {formatRupiah(lossSummary.total_loss_rp)}
+                              {formatRecallMoney(lossSummary.total_loss_rp)}
                             </span>
                           </div>
 
@@ -7266,7 +7318,7 @@ function StockPanel({
                               {item.total_qty.toLocaleString('id-ID')} pcs
                             </strong>
                             <span className="ml-1.5 text-muted">
-                              ({formatRupiah(itemLossRp)})
+                              ({formatRecallMoney(itemLossRp)})
                             </span>
                           </span>
                         </label>
@@ -7295,7 +7347,7 @@ function StockPanel({
                           <strong className="tabular-nums">{selectedLoss.total_qty.toLocaleString('id-ID')} pcs</strong>
                         </span>
                         <span className="font-display text-sm font-bold tabular-nums">
-                          {formatRupiah(selectedLoss.total_loss_rp)}
+                          {formatRecallMoney(selectedLoss.total_loss_rp)}
                         </span>
                       </div>
                     )
