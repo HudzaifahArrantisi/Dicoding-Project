@@ -167,6 +167,7 @@ daisuki-inventory/
 ## Catatan Perubahan Harian (Daily Changelog)
 
 ### 2026-12-12
+- **Animasi Ikon Status Pesanan Mitra (`routes/mitra.tsx`, `admin-tokens.css`)**: Menambahkan animasi ikon jam berputar (`Menunggu persetujuan`), ceklis berdenyut lembut (`Disetujui`), dan kardus sedang dikemas (`Dipacking`) di badge status pesanan Mitra dengan dukungan `prefers-reduced-motion`.
 - **Modal Konfirmasi Pengiriman Admin (`apps/web/src/routes/admin.tsx`)**: Memindahkan konfirmasi sebelum barang dikirim (`Tahan dulu (belum siap)` vs `Ya, kirim sekarang`) dari kotak inline di bawah `OrderDetailModal` menjadi `AdminModal` konfirmasi tersendiri.
 - **Animasi Truk Pengiriman & Ikon Barcode di Status Pesanan Mitra (`routes/mitra.tsx`, `styles/admin-tokens.css`)**: Menambahkan animasi ikon truk melaju di jalan menuju ikon toko mitra (`Store`) pada badge status `Dalam pengiriman` (compositor-only + `prefers-reduced-motion`) dan mengganti pill teks `Pindai barcode untuk terima` menjadi ikon `ScanBarcode` saja.
 - **Surat Jalan A4 Ringkas & Cap TTD Otomatis Daisuki (`components/inventory/delivery-receipt-modal.tsx`)**: Merampingkan preview dan template cetak A4 (kop singkat, 2 kolom info tanpa kotak berlebih, tabel 3 kolom `No · Produk · Jumlah`, instruksi QR 1 baris) serta mengganti 3 kolom TTD kosong dengan 1 blok cap stempel resmi SVG `DAISUKI — DOKUMEN RESMI` + tanda tangan vektor otomatis.

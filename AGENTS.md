@@ -169,6 +169,8 @@ Before starting, ask the user when antislop applies: during the work, or after i
 ### Catatan Perubahan Harian (Daily Changelog)
 
 #### 2026-12-12
+- **Animasi Ikon Status Pesanan Mitra (`Menunggu persetujuan`, `Disetujui`, `Dipacking`) (`apps/web/src/routes/mitra.tsx`, `apps/web/src/styles/admin-tokens.css`)**:
+  - Menambahkan animasi CSS GPU-composited (dengan dukungan `prefers-reduced-motion`) pada badge status pesanan di portal Mitra: ikon jam dengan jarum menit berputar (`.status-clock-minute`) untuk `Menunggu persetujuan`, ikon ceklis berdenyut lembut (`.status-check-pop`) untuk `Disetujui`, dan ikon kardus dengan barang masuk & pantulan ringan (`.status-pack-item` + `.status-pack-box`) untuk `Dipacking` (melengkapi animasi truk `Dalam pengiriman`).
 - **Modal Konfirmasi Pengiriman Admin (`apps/web/src/routes/admin.tsx`)**:
   - Memindahkan konfirmasi sebelum pengiriman (`dipacking` ➔ `dalam_pengiriman`: `Tahan dulu (belum siap)` vs `Ya, kirim sekarang`) dari kotak inline di bagian bawah `OrderDetailModal` menjadi `AdminModal` konfirmasi tersendiri (`sm:max-w-md`) agar tidak perlu menggulir ke bawah dan tampil tegas di atas modal detail pesanan.
 - **Animasi Truk Pengiriman & Ikon Barcode Tanpa Teks di Status Pesanan Mitra (`apps/web/src/routes/mitra.tsx`, `apps/web/src/styles/admin-tokens.css`)**:
