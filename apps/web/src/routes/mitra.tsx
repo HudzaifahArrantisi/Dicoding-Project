@@ -8,6 +8,7 @@ import {
   ArrowUp,
   Calendar,
   CameraOff,
+  Check,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
@@ -2195,7 +2196,7 @@ function OrderHistory({
                         title="Selesai"
                         className="inline-grid size-6 shrink-0 place-items-center rounded-full bg-[var(--success-soft)] text-[var(--success)]"
                       >
-                        <CheckCircle2 className="size-3.5" aria-hidden="true" />
+                        <Check className="size-3.5" strokeWidth={2.75} aria-hidden="true" />
                       </span>
                     ) : (
                       <StatusBadge tone={orderBadgeTone(order.status)}>

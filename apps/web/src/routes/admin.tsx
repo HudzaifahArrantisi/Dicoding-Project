@@ -6452,8 +6452,9 @@ function StockPanel({
                                 aria-hidden="true"
                               />
                             ) : (
-                              <CheckCircle2
+                              <Check
                                 className="size-3.5"
+                                strokeWidth={2.75}
                                 aria-hidden="true"
                               />
                             )}
