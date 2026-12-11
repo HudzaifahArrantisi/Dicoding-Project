@@ -3,55 +3,437 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#141b3d" />
-    <title>Koneksi terputus · Daisuki Inventory</title>
+    <meta name="theme-color" content="#FAF6F3" />
+    <title>Server belum menyala · Daisuki Inventory</title>
     <style>
+      :root {
+        --bg: #faf6f3;
+        --surface: #ffffff;
+        --surface-muted: #f6f1ee;
+        --border: #ebe3de;
+        --ink: #1c1a24;
+        --ink-muted: #6a6473;
+        --brand: #d9302a;
+        --brand-hover: #b82520;
+        --ok: #12805c;
+        --ok-soft: #e5f5ee;
+        --err: #b42318;
+        --err-soft: #feecea;
+        --warn: #b25e09;
+        --warn-soft: #fef1dc;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
       body {
         margin: 0;
         min-height: 100dvh;
-        display: grid;
-        place-items: center;
-        background: #f6f7f9;
-        color: #141b3d;
-        font-family: system-ui, sans-serif;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 1.5rem;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+        -webkit-font-smoothing: antialiased;
       }
+
       main {
+        width: 100%;
         max-width: 26rem;
-        padding: 2rem;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
       }
+
+      .mascot {
+        width: 184px;
+        height: 184px;
+        object-fit: contain;
+        user-select: none;
+        -webkit-user-drag: none;
+        pointer-events: none;
+      }
+
       h1 {
-        font-size: 1.7rem;
+        margin: 1rem 0 0;
+        font-size: 1.5rem;
+        line-height: 1.28;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+        color: var(--ink);
       }
-      p {
-        color: #5b6272;
-        line-height: 1.6;
+
+      .subtitle {
+        margin: 0.5rem 0 0;
+        max-width: 34ch;
+        font-size: 0.875rem;
+        line-height: 1.55;
+        color: var(--ink-muted);
       }
-      a {
+
+      .health-card {
+        margin-top: 1.5rem;
+        width: 100%;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        padding: 0.875rem 1rem;
+        box-shadow: 0 1px 3px rgba(28, 26, 36, 0.04);
+        text-align: left;
+      }
+
+      .health-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+        padding-bottom: 0.625rem;
+        border-bottom: 1px solid var(--border);
+        font-size: 0.75rem;
+        font-weight: 600;
+        color: var(--ink-muted);
+      }
+
+      .health-time {
+        font-weight: 500;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .health-list {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+      }
+
+      .health-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        padding: 0.625rem 0;
+      }
+
+      .health-row + .health-row {
+        border-top: 1px solid var(--border);
+      }
+
+      .health-meta {
+        min-width: 0;
+      }
+
+      .health-name {
+        display: block;
+        font-size: 0.875rem;
+        font-weight: 600;
+        color: var(--ink);
+      }
+
+      .health-desc {
+        display: block;
+        margin-top: 0.125rem;
+        font-size: 0.75rem;
+        color: var(--ink-muted);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .badge {
         display: inline-flex;
         align-items: center;
-        min-height: 48px;
-        padding: 0 1.25rem;
-        border-radius: 6px;
-        background: #26336b;
-        color: white;
-        text-decoration: none;
+        gap: 0.375rem;
+        flex-shrink: 0;
+        height: 24px;
+        padding: 0 0.625rem;
+        border-radius: 999px;
+        font-size: 0.75rem;
         font-weight: 600;
+        background: var(--surface-muted);
+        color: var(--ink-muted);
+        white-space: nowrap;
       }
-      a:focus-visible {
-        outline: 2px solid #26336b;
-        outline-offset: 4px;
+
+      .badge[data-state='ok'] {
+        background: var(--ok-soft);
+        color: var(--ok);
+      }
+
+      .badge[data-state='down'] {
+        background: var(--err-soft);
+        color: var(--err);
+      }
+
+      .badge[data-state='checking'] {
+        background: var(--warn-soft);
+        color: var(--warn);
+      }
+
+      .dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 999px;
+        background: currentColor;
+      }
+
+      .badge[data-state='checking'] .dot {
+        animation: pulse 1.2s ease-in-out infinite;
+      }
+
+      @keyframes pulse {
+        0%, 100% { opacity: 1; }
+        50% { opacity: 0.3; }
+      }
+
+      .actions {
+        margin-top: 1.5rem;
+        width: 100%;
+        display: flex;
+        flex-direction: column-reverse;
+        gap: 0.625rem;
+      }
+
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.5rem;
+        min-height: 44px;
+        padding: 0 1.25rem;
+        border-radius: 999px;
+        border: 0;
+        font: inherit;
+        font-size: 0.875rem;
+        font-weight: 600;
+        text-decoration: none;
+        cursor: pointer;
+        transition: background-color 150ms ease-out, transform 120ms ease-out;
+      }
+
+      .btn:active {
+        transform: scale(0.98);
+      }
+
+      .btn:focus-visible {
+        outline: 2px solid var(--brand);
+        outline-offset: 2px;
+      }
+
+      .btn-primary {
+        background: var(--brand);
+        color: #ffffff;
+      }
+
+      .btn-primary:hover {
+        background: var(--brand-hover);
+      }
+
+      .btn-secondary {
+        background: var(--surface-muted);
+        color: var(--ink);
+        border: 1px solid var(--border);
+      }
+
+      .btn-secondary:hover {
+        background: var(--border);
+      }
+
+      @media (min-width: 480px) {
+        .mascot {
+          width: 208px;
+          height: 208px;
+        }
+        h1 {
+          font-size: 1.65rem;
+        }
+        .actions {
+          flex-direction: row;
+          justify-content: center;
+        }
+        .btn {
+          min-width: 140px;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .badge[data-state='checking'] .dot {
+          animation: none;
+        }
+        .btn {
+          transition: none;
+        }
       }
     </style>
   </head>
   <body>
     <main>
-      <strong>Daisuki Inventory</strong>
-      <h1>Sambungkan kembali internet Anda</h1>
-      <p>
-        Laporan stok dan pesanan membutuhkan koneksi internet agar data
-        tersimpan dengan benar.
+      <img
+        src="/icons/404.png"
+        alt="Maskot Daisuki memohon maaf"
+        width="208"
+        height="208"
+        draggable="false"
+        class="mascot"
+      />
+
+      <h1>Maaf, server belum menyala</h1>
+      <p class="subtitle" id="offline-subtitle">
+        Layanan Daisuki Inventory belum dapat dijangkau. Periksa status frontend
+        dan backend di bawah lalu coba lagi.
       </p>
-      <a href="">Coba lagi</a>
+
+      <section class="health-card" aria-label="Status kesehatan layanan">
+        <div class="health-head">
+          <span>Status layanan</span>
+          <span class="health-time" id="health-checked-at">Memeriksa...</span>
+        </div>
+        <ul class="health-list">
+          <li class="health-row">
+            <div class="health-meta">
+              <span class="health-name">Frontend (Web)</span>
+              <span class="health-desc" id="fe-detail">Memeriksa koneksi...</span>
+            </div>
+            <span class="badge" id="fe-badge" data-state="checking">
+              <span class="dot" aria-hidden="true"></span>
+              <span id="fe-label">Memeriksa</span>
+            </span>
+          </li>
+          <li class="health-row">
+            <div class="health-meta">
+              <span class="health-name">Backend (API)</span>
+              <span class="health-desc" id="be-detail">Memeriksa koneksi...</span>
+            </div>
+            <span class="badge" id="be-badge" data-state="checking">
+              <span class="dot" aria-hidden="true"></span>
+              <span id="be-label">Memeriksa</span>
+            </span>
+          </li>
+        </ul>
+      </section>
+
+      <div class="actions">
+        <button type="button" class="btn btn-secondary" id="recheck-btn">
+          Cek status ulang
+        </button>
+        <a href="" class="btn btn-primary" id="retry-btn">Coba lagi</a>
+      </div>
     </main>
+
+    <script>
+      (function () {
+        const feBadge = document.getElementById('fe-badge')
+        const feLabel = document.getElementById('fe-label')
+        const feDetail = document.getElementById('fe-detail')
+        const beBadge = document.getElementById('be-badge')
+        const beLabel = document.getElementById('be-label')
+        const beDetail = document.getElementById('be-detail')
+        const checkedAtEl = document.getElementById('health-checked-at')
+        const subtitleEl = document.getElementById('offline-subtitle')
+        const recheckBtn = document.getElementById('recheck-btn')
+
+        function setStatus(badge, labelEl, detailEl, state, label, detail) {
+          badge.setAttribute('data-state', state)
+          labelEl.textContent = label
+          detailEl.textContent = detail
+        }
+
+        async function probe(url, timeoutMs) {
+          const controller = new AbortController()
+          const timer = setTimeout(() => controller.abort(), timeoutMs)
+          const started = performance.now()
+          try {
+            const res = await fetch(url, {
+              method: 'GET',
+              cache: 'no-store',
+              signal: controller.signal,
+            })
+            const ms = Math.max(1, Math.round(performance.now() - started))
+            return { ok: res.ok, status: res.status, ms }
+          } catch {
+            return { ok: false, status: 0, ms: 0 }
+          } finally {
+            clearTimeout(timer)
+          }
+        }
+
+        function getBackendCandidates() {
+          const host = window.location.hostname
+          if (host === 'localhost' || host === '127.0.0.1') {
+            return [
+              `${window.location.protocol}//${host}:3001/health`,
+              `${window.location.origin}/api/health`,
+            ]
+          }
+          return [`${window.location.origin}/api/health`, `${window.location.origin}/health`]
+        }
+
+        async function checkHealth() {
+          if (recheckBtn) recheckBtn.disabled = true
+          setStatus(feBadge, feLabel, feDetail, 'checking', 'Memeriksa', 'Menghubungi web server...')
+          setStatus(beBadge, beLabel, beDetail, 'checking', 'Memeriksa', 'Menghubungi API server...')
+
+          if (!navigator.onLine) {
+            subtitleEl.textContent =
+              'Koneksi internet perangkat Anda sedang terputus. Sambungkan kembali internet lalu coba lagi.'
+          } else {
+            subtitleEl.textContent =
+              'Layanan Daisuki Inventory belum dapat dijangkau. Periksa status frontend dan backend di bawah lalu coba lagi.'
+          }
+
+          const feUrl = `${window.location.origin}/manifest.webmanifest?_=${Date.now()}`
+          const feRes = await probe(feUrl, 3500)
+          if (feRes.ok) {
+            setStatus(feBadge, feLabel, feDetail, 'ok', 'Aktif', `Merespons dalam ${feRes.ms} ms`)
+          } else {
+            setStatus(feBadge, feLabel, feDetail, 'down', 'Belum nyala', 'Server web tidak merespons')
+          }
+
+          let beRes = { ok: false, status: 0, ms: 0 }
+          for (const candidate of getBackendCandidates()) {
+            const attempt = await probe(`${candidate}?_=${Date.now()}`, 3500)
+            if (attempt.ok) {
+              beRes = attempt
+              break
+            }
+          }
+          if (beRes.ok) {
+            setStatus(beBadge, beLabel, beDetail, 'ok', 'Aktif', `Merespons dalam ${beRes.ms} ms`)
+          } else {
+            setStatus(beBadge, beLabel, beDetail, 'down', 'Belum nyala', 'Server API tidak merespons')
+          }
+
+          const now = new Date()
+          const hh = String(now.getHours()).padStart(2, '0')
+          const mm = String(now.getMinutes()).padStart(2, '0')
+          const ss = String(now.getSeconds()).padStart(2, '0')
+          checkedAtEl.textContent = `Dicek ${hh}.${mm}.${ss}`
+
+          if (feRes.ok && beRes.ok) {
+            subtitleEl.textContent =
+              'Frontend dan backend sudah kembali aktif. Klik Coba lagi untuk melanjutkan.'
+          }
+
+          if (recheckBtn) recheckBtn.disabled = false
+        }
+
+        if (recheckBtn) {
+          recheckBtn.addEventListener('click', () => {
+            void checkHealth()
+          })
+        }
+
+        window.addEventListener('online', () => {
+          void checkHealth()
+        })
+
+        void checkHealth()
+        window.setInterval(() => {
+          if (document.visibilityState === 'visible') {
+            void checkHealth()
+          }
+        }, 12000)
+      })()
+    </script>
   </body>
 </html>
