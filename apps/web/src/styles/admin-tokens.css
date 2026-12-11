@@ -476,6 +476,93 @@
   animation: page-tab-enter-kf 280ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+/* Login -> Mitra mobile hero curtain drop (true damped spring, zero stiff stops) */
+@keyframes mitra-curtain-drop-kf {
+  from {
+    transform: translate3d(0, -104%, 0);
+  }
+  to {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes mitra-curtain-fade-kf {
+  from {
+    opacity: 0.2;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes mitra-curtain-desktop-kf {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -16px, 0) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes mitra-hero-item-in-kf {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.988);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.mitra-curtain-drop {
+  transform-origin: top center;
+  /* Fallback silky spring untuk browser tanpa linear() */
+  animation:
+    mitra-curtain-drop-kf 780ms cubic-bezier(0.34, 1.24, 0.64, 1) both,
+    mitra-curtain-fade-kf 240ms ease-out both;
+  /* True damped spring physics (halus jatuh dari atas -> overshoot lembut -> pantul ringan -> berhenti mulus) */
+  animation-timing-function:
+    linear(
+      0,
+      0.012 1.8%,
+      0.049 3.8%,
+      0.112 6%,
+      0.205 8.6%,
+      0.422 14%,
+      0.645 19.8%,
+      0.832 25.8%,
+      0.961 31.8%,
+      1.036 37.8%,
+      1.064 43.2%,
+      1.059 48.8%,
+      1.036 55.2%,
+      1.01 61.8%,
+      0.993 68.5%,
+      0.988 74.5%,
+      0.993 81.5%,
+      0.999 89.5%,
+      1.001 95.5%,
+      1
+    ),
+    ease-out;
+  will-change: transform, opacity;
+}
+
+@media (min-width: 640px) {
+  .mitra-curtain-drop {
+    animation: mitra-curtain-desktop-kf 380ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+}
+
+.mitra-hero-stagger {
+  animation: mitra-hero-item-in-kf 520ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: var(--hero-delay, 0ms);
+  will-change: transform, opacity;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .admin-skeleton,
   .admin-shell [role='status'] .animate-pulse,
@@ -485,7 +572,9 @@
   .genie-overlay,
   .genie-modal,
   .mitra-tab-fade,
-  .page-tab-enter {
+  .page-tab-enter,
+  .mitra-curtain-drop,
+  .mitra-hero-stagger {
     animation: none !important;
     transition: none !important;
   }

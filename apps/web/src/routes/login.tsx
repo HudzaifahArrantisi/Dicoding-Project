@@ -12,6 +12,7 @@ import {
   Mail,
 } from 'lucide-react'
 import { useAuth } from '@/lib/auth'
+import { setViewState } from '@/lib/cache/view-state-cache'
 import { InstallApp } from '@/components/install-app'
 import { SkeletonLoginCard } from '@/components/ui-app'
 
@@ -126,6 +127,7 @@ function LoginPage() {
     }
 
     if (result.role === 'mitra') {
+      setViewState('mitra_login_entrance', Date.now())
       if (rememberMitra) {
         const nextSaved: SavedMitraLogin = {
           email: submittedEmail,
@@ -171,7 +173,11 @@ function LoginPage() {
           errorShakeKey > 0 && error ? 'login-error-shake' : ''
         }`}
       >
-        <section className="login-reveal flex min-h-dvh w-full flex-col sm:min-h-0 sm:overflow-hidden sm:rounded-3xl sm:border sm:border-[var(--mitra-line)] sm:bg-[var(--mitra-surface)] sm:shadow-[0_14px_40px_-20px_rgba(26,26,46,0.14)] lg:grid lg:min-h-[600px] lg:grid-cols-[0.45fr_0.55fr]">
+        <section
+          className={`login-reveal flex min-h-dvh w-full flex-col sm:min-h-0 sm:overflow-hidden sm:rounded-3xl sm:border sm:border-[var(--mitra-line)] sm:bg-[var(--mitra-surface)] sm:shadow-[0_14px_40px_-20px_rgba(26,26,46,0.14)] lg:grid lg:min-h-[600px] lg:grid-cols-[0.45fr_0.55fr] ${
+            pendingAction === 'success' ? 'login-exit-to-mitra' : ''
+          }`}
+        >
           {/* Panel Brand Kiri (Desktop >=1024px) */}
           <aside className="relative isolate hidden flex-col justify-between overflow-hidden bg-[var(--mitra-brand)] p-10 text-white lg:flex">
             {/* Lingkaran dekoratif halus bergerak pelan (9-10s) */}

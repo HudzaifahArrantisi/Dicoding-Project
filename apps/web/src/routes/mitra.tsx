@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import '@/styles/admin-tokens.css'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   AlertTriangle,
@@ -88,6 +88,7 @@ import {
 import { useInventoryEvents } from '@/lib/inventory-events'
 import { useAuth, type User } from '@/lib/auth'
 import { CACHE_POLICIES, pruneStaleInactiveCache } from '@/lib/cache/query-cache-policy'
+import { deleteViewState, getViewState } from '@/lib/cache/view-state-cache'
 import type { MitraTour } from '@/lib/api/assistant'
 import { getFinanceSummary, type FinanceSummary } from '@/lib/api/orders'
 import type { Order, Product, StockItem, StockLog } from '@/lib/inventory-types'
@@ -155,6 +156,18 @@ function MitraPortal() {
   const queryClient = useQueryClient()
   useInventoryEvents(user?.role === 'mitra', 'mitra')
   const [activeTab, setActiveTab] = useState<PortalTab>(chat ? 'chat' : 'stocks')
+  const [animateLoginEntrance, setAnimateLoginEntrance] = useState<boolean>(() => {
+    const marker = getViewState<number>('mitra_login_entrance')
+    return Boolean(marker && Date.now() - marker < 15_000)
+  })
+  useEffect(() => {
+    if (!animateLoginEntrance) return
+    deleteViewState('mitra_login_entrance')
+    const timer = window.setTimeout(() => {
+      setAnimateLoginEntrance(false)
+    }, 1_850)
+    return () => window.clearTimeout(timer)
+  }, [animateLoginEntrance])
   const [lastChatId, setLastChatId] = useState<string | null>(chat ?? null)
   useEffect(() => { if (chat) { setActiveTab('chat'); setLastChatId(chat) } }, [chat])
   const [activeTour, setActiveTour] = useState<MitraTour | null>(null)
@@ -696,6 +709,7 @@ function MitraPortal() {
             onSave={() => updateStocks.mutate()}
             isSaving={updateStocks.isPending}
             onOpenLogs={() => setActiveTab('logs')}
+            animateLoginEntrance={animateLoginEntrance}
           />
         ) : null}
         </div>
@@ -1004,6 +1018,7 @@ interface StocksPanelProps {
   onSave: () => void
   isSaving: boolean
   onOpenLogs?: () => void
+  animateLoginEntrance?: boolean
 }
 
 function stockStatusToBadge(status: 'aman' | 'waspada' | 'kritis') {
@@ -1038,6 +1053,7 @@ function StocksPanel({
   onQtyChange,
   onSave,
   isSaving,
+  animateLoginEntrance = false,
 }: StocksPanelProps) {
   const [confirmSaveOpen, setConfirmSaveOpen] = useState(false)
   const stockList = query.data ?? []
@@ -1045,8 +1061,12 @@ function StocksPanel({
 
   return (
     <section aria-labelledby="stock-heading" className="space-y-6 pb-20 lg:space-y-8 lg:pb-0">
-      {/* Hero Header: Gradasi merah Daisuki bersih — angka estimasi langsung di atas header tanpa kotak/border */}
-      <div className="relative -mx-4 -mt-5 overflow-hidden rounded-b-[28px] bg-gradient-to-br from-[#D9302A] via-[#C32520] to-[#981A16] px-5 pt-6 pb-7 text-white sm:mx-0 sm:mt-0 sm:rounded-[24px] sm:px-7 sm:py-7">
+      {/* Hero Header: Gradasi merah Daisuki bersih — animasi tirai jatuh & memantul saat masuk dari /login */}
+      <div
+        className={`relative -mx-4 -mt-5 overflow-hidden rounded-b-[28px] bg-gradient-to-br from-[#D9302A] via-[#C32520] to-[#981A16] px-5 pt-6 pb-7 text-white sm:mx-0 sm:mt-0 sm:rounded-[24px] sm:px-7 sm:py-7 ${
+          animateLoginEntrance ? 'mitra-curtain-drop' : ''
+        }`}
+      >
         {/* Aksen cahaya lembut dekoratif & pudar halus di tepi bawah */}
         <div
           aria-hidden="true"
@@ -1058,20 +1078,33 @@ function StocksPanel({
         />
 
         <div className="relative z-10 space-y-6 font-[var(--font-admin)]">
-          <div className="min-w-0 space-y-1">
+          <div
+            className={`min-w-0 space-y-1 ${animateLoginEntrance ? 'mitra-hero-stagger' : ''}`}
+            style={
+              animateLoginEntrance
+                ? ({ ['--hero-delay' as string]: '220ms' } as CSSProperties)
+                : undefined
+            }
+          >
             <h1
               id="stock-heading"
               className="text-[20px] leading-[26px] font-normal tracking-[-0.015em] text-white sm:text-[22px] sm:leading-[28px]"
             >
               Laporan omset, stok toko anda dan Pusat
             </h1>
-      
           </div>
 
-          {/* 1. Estimasi Penjualan Harian & Mingguan langsung di atas header (tanpa kotak/border, tipografi tipis Plus Jakarta Sans) */}
+          {/* 1. Estimasi Penjualan Harian & Mingguan muncul berurutan satu per satu */}
           {financeData ? (
             <div className="grid grid-cols-1 gap-4 border-t border-white/15 pt-5 sm:grid-cols-2 sm:gap-0 sm:divide-x sm:divide-white/15">
-              <div className="min-w-0 sm:pr-6">
+              <div
+                className={`min-w-0 sm:pr-6 ${animateLoginEntrance ? 'mitra-hero-stagger' : ''}`}
+                style={
+                  animateLoginEntrance
+                    ? ({ ['--hero-delay' as string]: '350ms' } as CSSProperties)
+                    : undefined
+                }
+              >
                 <p className="text-[13px] leading-[18px] font-light text-white/80">
                   Estimasi penjualan hari ini (WIB)
                 </p>
@@ -1083,7 +1116,16 @@ function StocksPanel({
                 </p>
               </div>
 
-              <div className="min-w-0 border-t border-white/15 pt-4 sm:border-t-0 sm:pt-0 sm:pl-6">
+              <div
+                className={`min-w-0 border-t border-white/15 pt-4 sm:border-t-0 sm:pt-0 sm:pl-6 ${
+                  animateLoginEntrance ? 'mitra-hero-stagger' : ''
+                }`}
+                style={
+                  animateLoginEntrance
+                    ? ({ ['--hero-delay' as string]: '490ms' } as CSSProperties)
+                    : undefined
+                }
+              >
                 <p className="text-[13px] leading-[18px] font-light text-white/80">
                   Estimasi minggu ini (minggu {financeData.current_week})
                 </p>
@@ -1103,7 +1145,15 @@ function StocksPanel({
       </div>
 
       {/* 2. Stok Gudang Pusat Daisuki (1 Kartu Putih Netral) */}
-      <SurfaceCard data-tour="central-stock-card" className="p-4 sm:p-5">
+      <SurfaceCard
+        data-tour="central-stock-card"
+        className={`p-4 sm:p-5 ${animateLoginEntrance ? 'mitra-hero-stagger' : ''}`}
+        style={
+          animateLoginEntrance
+            ? ({ ['--hero-delay' as string]: '560ms' } as CSSProperties)
+            : undefined
+        }
+      >
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-[15px] leading-[22px] font-semibold text-[var(--ink)]">
             Stok gudang pusat Daisuki
@@ -1156,7 +1206,15 @@ function StocksPanel({
       </SurfaceCard>
 
       {/* 3. Section Stok Saya (Grid ProductCard) */}
-      <div className="space-y-4" data-tour="daily-report-card">
+      <div
+        className={`space-y-4 ${animateLoginEntrance ? 'mitra-hero-stagger' : ''}`}
+        style={
+          animateLoginEntrance
+            ? ({ ['--hero-delay' as string]: '660ms' } as CSSProperties)
+            : undefined
+        }
+        data-tour="daily-report-card"
+      >
         <SectionHeader
           title="Stok saya"
           description="Sesuaikan angka dengan sisa fisik di rak toko, lalu simpan laporan harian."

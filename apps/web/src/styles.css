@@ -521,10 +521,28 @@
   will-change: transform;
 }
 
+@keyframes login-exit-to-mitra-kf {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, -14px, 0) scale(0.985);
+  }
+}
+
+.login-exit-to-mitra {
+  animation: login-exit-to-mitra-kf 230ms cubic-bezier(0.4, 0, 1, 1) forwards;
+  will-change: transform, opacity;
+  pointer-events: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .sk-shimmer::after,
   .sk-reveal,
-  .sk-refresh-bar::after {
+  .sk-refresh-bar::after,
+  .login-exit-to-mitra {
     animation: none !important;
   }
   .sk-shimmer::after {
