@@ -90,7 +90,7 @@ export function InstallApp() {
   if (installed) return null
 
   return (
-    <div className="mt-5 border-t border-[#EBE3DE] pt-4">
+    <div className="mt-6 border-t border-[var(--mitra-line)] pt-5">
       <button
         type="button"
         onClick={() => void install()}
@@ -98,7 +98,7 @@ export function InstallApp() {
         aria-describedby="install-app-description"
         aria-expanded={showIosGuide ? true : undefined}
         aria-controls={showIosGuide ? 'install-ios-guide' : undefined}
-        className="flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-[12px] border border-[#EBE3DE] bg-[#FAF6F3]/60 px-4 text-[13px] font-semibold text-[#1C1A24] transition-all duration-150 hover:border-[#D5C9C0] hover:bg-[#F6F1EE] active:scale-[0.985] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D9302A] disabled:cursor-wait disabled:opacity-60"
+        className="flex h-12 min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-[12px] border border-[var(--mitra-line)] bg-[var(--mitra-surface)] px-4 text-[14px] font-semibold text-[var(--mitra-ink)] transition-all duration-200 hover:border-[var(--mitra-brand)]/40 hover:bg-[var(--mitra-surface-2)] active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--mitra-brand)] disabled:cursor-wait disabled:opacity-60"
       >
         {pending ? (
           <Loader2 className="size-4 animate-spin" aria-hidden="true" />

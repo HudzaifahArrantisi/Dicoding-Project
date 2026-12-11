@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   AlertCircle,
   ArrowRight,
@@ -25,10 +25,11 @@ const DEMO_ACCOUNTS = [
 function LoginPage() {
   const { user, login, isLoading } = useAuth()
   const navigate = useNavigate()
+  const emailInputRef = useRef<HTMLInputElement>(null)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
-  const [pendingAction, setPendingAction] = useState<'form' | null>(null)
+  const [pendingAction, setPendingAction] = useState<'form' | 'success' | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [errorShakeKey, setErrorShakeKey] = useState(0)
   const [autofillPulseKey, setAutofillPulseKey] = useState(0)
@@ -46,6 +47,14 @@ function LoginPage() {
     }
   }, [isLoading, navigate, user])
 
+  // Auto-focus email di desktop saja agar keyboard mobile tidak langsung muncul
+  useEffect(() => {
+    if (isLoading || user) return
+    if (typeof window !== 'undefined' && window.matchMedia('(min-width: 1024px)').matches) {
+      emailInputRef.current?.focus()
+    }
+  }, [isLoading, user])
+
   async function finishLogin(result: Awaited<ReturnType<typeof login>>) {
     if (!result.success || !result.role) {
       const msg = result.error?.trim()
@@ -55,9 +64,13 @@ function LoginPage() {
           : 'Email atau password salah'
       setError(displayMessage)
       setErrorShakeKey((k) => k + 1)
+      setPendingAction(null)
+      emailInputRef.current?.focus()
       return
     }
 
+    setPendingAction('success')
+    await new Promise((resolve) => setTimeout(resolve, 260))
     await navigate({
       to:
         result.role === 'admin'
@@ -73,17 +86,19 @@ function LoginPage() {
     setError(null)
     setPendingAction('form')
     await finishLogin(await login(email.trim(), password))
-    setPendingAction(null)
   }
 
   if (isLoading) {
     return (
       <main className="mitra-login-page grid min-h-dvh place-items-center px-6">
         <div
-          className="flex items-center gap-3 text-sm font-medium text-[#6A6473]"
+          className="flex items-center gap-3 text-sm font-medium text-[var(--mitra-ink-muted)]"
           role="status"
         >
-          <Loader2 className="size-5 animate-spin text-[#D9302A]" aria-hidden="true" />
+          <Loader2
+            className="size-5 animate-spin text-[var(--mitra-brand)]"
+            aria-hidden="true"
+          />
           Memeriksa sesi login...
         </div>
       </main>
@@ -91,323 +106,348 @@ function LoginPage() {
   }
 
   return (
-    <main className="mitra-login-page flex min-h-dvh flex-col justify-between overflow-x-hidden px-4 py-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-8 lg:grid lg:place-items-center lg:px-8 lg:py-10">
-      {/* Header Ringkas Mobile (< 1024px) */}
-      <header className="login-reveal mx-auto mb-5 flex w-full max-w-[440px] items-center justify-between gap-3 lg:hidden">
-        <div className="flex items-center gap-2.5">
-          <div className="grid size-9 shrink-0 place-items-center rounded-[12px] border border-[#EBE3DE] bg-white p-1 shadow-[0_1px_2px_rgba(28,26,36,0.04)]">
+    <main className="mitra-login-page flex min-h-dvh flex-col overflow-x-hidden bg-[var(--mitra-surface)] sm:grid sm:place-items-center sm:bg-[var(--mitra-bg-app)] sm:px-6 sm:py-8 lg:px-8 lg:py-10">
+      <div
+        key={`card-shake-${errorShakeKey}`}
+        className={`w-full sm:max-w-[460px] lg:max-w-[960px] ${
+          errorShakeKey > 0 && error ? 'login-error-shake' : ''
+        }`}
+      >
+        <section className="login-reveal flex min-h-dvh w-full flex-col sm:min-h-0 sm:overflow-hidden sm:rounded-3xl sm:border sm:border-[var(--mitra-line)] sm:bg-[var(--mitra-surface)] sm:shadow-[0_14px_40px_-20px_rgba(26,26,46,0.14)] lg:grid lg:min-h-[600px] lg:grid-cols-[0.45fr_0.55fr]">
+          {/* Panel Brand Kiri (Desktop >=1024px) */}
+          <aside className="relative isolate hidden flex-col justify-between overflow-hidden bg-[var(--mitra-brand)] p-10 text-white lg:flex">
+            {/* Lingkaran dekoratif halus bergerak pelan (9-10s) */}
+            <div
+              aria-hidden="true"
+              className="login-circle-slow pointer-events-none absolute -right-14 -top-14 -z-10 size-56 rounded-full bg-white/[0.07]"
+            />
+            <div
+              aria-hidden="true"
+              className="login-circle-slow-alt pointer-events-none absolute -bottom-16 -left-16 -z-10 size-52 rounded-full bg-white/[0.06]"
+            />
+
+            {/* Logo */}
+            <div className="flex items-center gap-2.5">
+              <span className="text-[20px] font-bold tracking-[-0.02em] text-white">
+                Daisuki
+              </span>
+              <span className="rounded-full border border-white/30 px-2.5 py-0.5 text-[12px] font-semibold text-white">
+                Inventory
+              </span>
+            </div>
+
+            {/* Tagline di atas, ruang jelas sebelum maskot */}
+            <div className="mt-8 space-y-3">
+              <h1 className="text-[32px] leading-[1.15] font-bold tracking-[-0.025em] text-white">
+                Stok cabang dan restock, lebih mudah diikuti.
+              </h1>
+              <p className="text-[14px] leading-[1.55] text-white/85">
+                Pantau stok harian cabang, gudang pusat, dan persetujuan dalam satu sistem.
+              </p>
+            </div>
+
+            {/* Maskot di area bawah tersendiri (tidak menimpa tagline) */}
+            <div className="mt-6 flex items-end justify-center pt-2">
+              <img
+                src="/icons/Maskot%20Camilan%20Daisuki%20Ceria.png"
+                alt="Maskot Daisuki Inventory"
+                className="mitra-login-float size-[188px] object-contain"
+              />
+            </div>
+          </aside>
+
+          {/* Header Brand Ringkas Tablet (640px - 1023px) */}
+          <div className="relative isolate hidden items-center justify-between gap-4 overflow-hidden bg-[var(--mitra-brand)] px-7 py-5 text-white sm:flex lg:hidden">
+            <div
+              aria-hidden="true"
+              className="login-circle-slow pointer-events-none absolute -right-10 -top-12 -z-10 size-36 rounded-full bg-white/[0.08]"
+            />
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <span className="text-[17px] font-bold tracking-[-0.02em] text-white">
+                  Daisuki
+                </span>
+                <span className="rounded-full border border-white/30 px-2 py-0.5 text-[11px] font-semibold text-white">
+                  Inventory
+                </span>
+              </div>
+              <p className="mt-1 truncate text-[13px] text-white/90">
+                Stok cabang dan restock, lebih mudah diikuti.
+              </p>
+            </div>
             <img
               src="/icons/Maskot%20Camilan%20Daisuki%20Ceria.png"
               alt=""
               aria-hidden="true"
-              className="size-full object-contain"
+              className="mitra-login-float size-14 shrink-0 object-contain"
             />
           </div>
-          <div className="min-w-0">
-            <p className="truncate text-[15px] leading-tight font-bold tracking-[-0.015em] text-[#1C1A24]">
-              Daisuki
-            </p>
-            <p className="truncate text-[12px] leading-tight font-medium text-[#6A6473]">
-              Inventory B2B
-            </p>
-          </div>
-        </div>
-        <Link
-          to="/"
-          search={{ tour: true }}
-          className="inline-flex min-h-10 items-center gap-1 rounded-full border border-[#EBE3DE] bg-white px-3.5 text-[12px] font-semibold text-[#1C1A24] transition-colors hover:border-[#D9302A]/40 hover:text-[#D9302A]"
-        >
-          <span>Panduan</span>
-          <ArrowUpRight className="size-3.5 shrink-0" aria-hidden="true" />
-        </Link>
-      </header>
 
-      {/* Kartu Utama (Single Clean Card di Mobile, Editorial Split Card di Desktop) */}
-      <section className="login-reveal mx-auto w-full max-w-[440px] overflow-hidden rounded-[22px] border border-[#EBE3DE] bg-white shadow-[0_12px_36px_-18px_rgba(28,26,36,0.12)] lg:grid lg:min-h-[600px] lg:max-w-[940px] lg:grid-cols-[0.44fr_0.56fr] lg:rounded-[26px]">
-        {/* Panel Kiri Editorial (Desktop >= 1024px) */}
-        <aside className="hidden flex-col justify-between border-r border-[#EBE3DE] bg-[#F6F1EE] p-10 lg:flex">
-          {/* Brand Mark */}
-          <div className="flex items-center gap-3">
-            <div className="grid size-10 shrink-0 place-items-center rounded-[12px] border border-[#EBE3DE] bg-white p-1.5 shadow-[0_1px_2px_rgba(28,26,36,0.05)]">
-              <img
-                src="/icons/Maskot%20Camilan%20Daisuki%20Ceria.png"
-                alt=""
-                aria-hidden="true"
-                className="size-full object-contain"
-              />
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="text-[18px] font-bold tracking-[-0.02em] text-[#1C1A24]">
-                Daisuki
-              </span>
-              <span className="rounded-full border border-[#EBE3DE] bg-white px-2.5 py-0.5 text-[12px] font-semibold text-[#6A6473]">
-                Inventory
-              </span>
-            </div>
-          </div>
+          {/* Panel Form (Full-width tanpa border card di <640px, di dalam card di >=640px) */}
+          <div className="flex flex-1 flex-col justify-center bg-[var(--mitra-surface)] px-5 py-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:px-8 sm:py-8 lg:px-11 lg:py-10">
+            <div className="mx-auto w-full max-w-[392px]">
+              {/* Logo kecil mobile (<640px) */}
+              <div className="login-reveal mb-6 flex items-center gap-2.5 sm:hidden">
+                <div className="grid size-9 shrink-0 place-items-center rounded-[10px] border border-[var(--mitra-line)] bg-[var(--mitra-surface-2)] p-1">
+                  <img
+                    src="/icons/Maskot%20Camilan%20Daisuki%20Ceria.png"
+                    alt=""
+                    aria-hidden="true"
+                    className="size-full object-contain"
+                  />
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="text-[16px] font-bold tracking-[-0.02em] text-[var(--mitra-ink)]">
+                    Daisuki
+                  </span>
+                  <span className="rounded-full border border-[var(--mitra-line)] bg-[var(--mitra-surface-2)] px-2 py-0.5 text-[11px] font-semibold text-[var(--mitra-ink-muted)]">
+                    Inventory
+                  </span>
+                </div>
+              </div>
 
-          {/* Copy + Ilustrasi Maskot Rapi Tanpa Overlap */}
-          <div className="my-auto py-8">
-            <h1 className="text-[28px] leading-[1.22] font-bold tracking-[-0.025em] text-[#1C1A24]">
-              Stok cabang dan restock, lebih mudah diikuti.
-            </h1>
-            <p className="mt-3 text-[14px] leading-[1.6] text-[#6A6473]">
-              Catat stok fisik harian, pantau gudang pusat, dan kelola persetujuan restock dalam satu ruang kerja.
-            </p>
-
-            <div className="mt-7 flex items-center justify-center rounded-[20px] border border-[#EBE3DE] bg-white/80 px-6 py-6">
-              <img
-                src="/icons/Maskot%20Camilan%20Daisuki%20Ceria.png"
-                alt="Maskot Daisuki Inventory"
-                className="mitra-login-float size-[156px] object-contain"
-              />
-            </div>
-          </div>
-
-          {/* Footer Meta Ringkas */}
-          <div className="flex items-center gap-2 text-[12px] font-medium text-[#6A6473]">
-            <span className="size-1.5 rounded-full bg-[#12805C]" aria-hidden="true" />
-            <span>4 produk resmi</span>
-            <span aria-hidden="true">·</span>
-            <span>Realtime WIB</span>
-            <span aria-hidden="true">·</span>
-            <span>Admin &amp; Mitra</span>
-          </div>
-        </aside>
-
-        {/* Panel Form Login */}
-        <div className="flex flex-col justify-center bg-white p-5 sm:p-8 lg:p-11">
-          <div className="mx-auto w-full max-w-[380px]">
-            {/* Header Judul */}
-            <div className="login-reveal login-delay-1">
-              <div className="flex items-baseline justify-between gap-3">
-                <h2 className="text-[24px] leading-[32px] font-bold tracking-[-0.02em] text-[#1C1A24] sm:text-[26px]">
+              {/* 1. Judul + Subteks 1 baris + Lihat Panduan Sistem */}
+              <div className="login-reveal login-delay-1">
+                <h2 className="text-[26px] leading-[32px] font-bold tracking-[-0.02em] text-[var(--mitra-ink)] sm:text-[28px]">
                   Masuk
                 </h2>
+                <p className="mt-1 text-[14px] leading-[20px] text-[var(--mitra-ink-muted)]">
+                  Gunakan akun Admin pusat atau Mitra cabang Anda.
+                </p>
                 <Link
                   to="/"
                   search={{ tour: true }}
-                  className="hidden items-center gap-1 text-[13px] font-medium text-[#6A6473] transition-colors hover:text-[#D9302A] lg:inline-flex"
+                  className="mt-2 inline-flex min-h-10 items-center gap-1 text-[13px] font-medium text-[var(--mitra-ink-muted)] transition-colors duration-200 hover:text-[var(--mitra-brand)]"
                 >
-                  <span>Panduan sistem</span>
+                  <span>Lihat Panduan Sistem</span>
                   <ArrowUpRight className="size-3.5 shrink-0" aria-hidden="true" />
                 </Link>
               </div>
-              <p className="mt-1 text-[14px] leading-[20px] text-[#6A6473]">
-                Gunakan akun Admin pusat atau Mitra cabang Anda.
-              </p>
-            </div>
 
-            <form
-              className="mt-6 space-y-4"
-              onSubmit={handleSubmit}
-            >
-              {/* Akun Demo Cepat */}
-              <div className="login-reveal login-delay-2">
-                <p className="mb-2 text-[12px] font-medium text-[#6A6473]">
-                  Akun demo cepat
-                </p>
-                <div className="mitra-no-scrollbar -mx-1 flex flex-nowrap gap-2 overflow-x-auto px-1 py-0.5 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
-                  {DEMO_ACCOUNTS.map((account) => {
-                    const isSelected = email.trim() === account.username
-                    return (
-                      <button
-                        key={account.username}
-                        type="button"
-                        onClick={() => {
-                          setEmail(account.username)
-                          setPassword(account.password)
-                          setError(null)
-                          setAutofillPulseKey((k) => k + 1)
-                        }}
-                        aria-pressed={isSelected}
-                        className={`inline-flex min-h-10 shrink-0 cursor-pointer items-center gap-2 rounded-full border px-3 py-1.5 text-[12px] font-semibold transition-all duration-150 ease-out active:scale-[0.97] ${
-                          isSelected
-                            ? 'border-[#1C1A24] bg-[#1C1A24] text-white shadow-[0_4px_12px_-6px_rgba(28,26,36,0.45)]'
-                            : 'border-[#EBE3DE] bg-[#FAF6F3] text-[#1C1A24] hover:border-[#D5C9C0] hover:bg-[#F6F1EE]'
-                        }`}
-                      >
-                        <span
-                          className={`grid size-5 shrink-0 place-items-center rounded-full text-[10px] font-bold transition-colors ${
+              <form className="mt-5 space-y-4" onSubmit={handleSubmit}>
+                {/* 2. Akun Demo Cepat */}
+                <div className="login-reveal login-delay-2">
+                  <p className="mb-2 text-[12px] font-semibold text-[var(--mitra-ink-muted)]">
+                    Akun demo cepat
+                  </p>
+                  <div className="mitra-no-scrollbar -mx-1 flex flex-nowrap gap-2 overflow-x-auto px-1 py-0.5 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
+                    {DEMO_ACCOUNTS.map((account) => {
+                      const isSelected = email.trim() === account.username
+                      return (
+                        <button
+                          key={account.username}
+                          type="button"
+                          onClick={() => {
+                            setEmail(account.username)
+                            setPassword(account.password)
+                            setError(null)
+                            setAutofillPulseKey((k) => k + 1)
+                          }}
+                          aria-pressed={isSelected}
+                          className={`inline-flex min-h-10 shrink-0 cursor-pointer items-center gap-2 rounded-full border px-3 py-1.5 text-[12px] font-semibold transition-all duration-200 hover:-translate-y-px hover:border-[var(--mitra-brand)] active:scale-[0.97] ${
                             isSelected
-                              ? 'bg-white/20 text-white'
-                              : 'bg-white text-[#D9302A]'
+                              ? 'border-[var(--mitra-brand)] bg-[#fdecec] text-[var(--mitra-brand-deep)]'
+                              : 'border-[var(--mitra-line)] bg-[var(--mitra-surface-2)] text-[var(--mitra-ink)]'
+                          }`}
+                        >
+                          <span
+                            className={`grid size-5 shrink-0 place-items-center rounded-full text-[10px] font-bold ${
+                              isSelected
+                                ? 'bg-[var(--mitra-brand)] text-white'
+                                : 'bg-white text-[var(--mitra-brand)]'
+                            }`}
+                            aria-hidden="true"
+                          >
+                            {account.initials}
+                          </span>
+                          <span className="whitespace-nowrap">{account.label}</span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+
+                {/* 3. Email */}
+                <div className="login-reveal login-delay-3">
+                  <label
+                    htmlFor="email"
+                    className="mb-1.5 block text-[13px] font-medium text-[var(--mitra-ink)]"
+                  >
+                    Email atau username
+                  </label>
+                  <div className="group relative">
+                    <Mail
+                      className={`login-field-icon pointer-events-none absolute left-3.5 top-1/2 size-[18px] -translate-y-1/2 ${
+                        error
+                          ? 'text-[var(--mitra-brand-deep)]'
+                          : 'text-[var(--mitra-ink-muted)] group-focus-within:text-[var(--mitra-brand)]'
+                      }`}
+                      aria-hidden="true"
+                    />
+                    <input
+                      ref={emailInputRef}
+                      key={`email-input-${autofillPulseKey}`}
+                      id="email"
+                      name="email"
+                      type="text"
+                      inputMode="email"
+                      autoComplete="email"
+                      value={email}
+                      onChange={(event) => {
+                        setEmail(event.target.value)
+                        if (error) setError(null)
+                      }}
+                      placeholder="nama@daisuki.test"
+                      className={`mitra-login-input h-12 w-full rounded-[12px] border bg-[var(--mitra-surface)] pl-11 pr-4 text-[16px] text-[var(--mitra-ink)] placeholder:text-[var(--mitra-ink-muted)]/60 sm:text-[14px] ${
+                        autofillPulseKey > 0 ? 'login-input-flash' : ''
+                      } ${
+                        error
+                          ? 'border-[var(--mitra-brand-deep)]'
+                          : 'border-[var(--mitra-line)]'
+                      }`}
+                      required
+                      aria-invalid={Boolean(error)}
+                      aria-describedby={error ? 'login-error' : undefined}
+                    />
+                  </div>
+                </div>
+
+                {/* 4. Kata Sandi */}
+                <div className="login-reveal login-delay-4">
+                  <label
+                    htmlFor="password"
+                    className="mb-1.5 block text-[13px] font-medium text-[var(--mitra-ink)]"
+                  >
+                    Kata sandi
+                  </label>
+                  <div className="group relative">
+                    <Lock
+                      className={`login-field-icon pointer-events-none absolute left-3.5 top-1/2 size-[18px] -translate-y-1/2 ${
+                        error
+                          ? 'text-[var(--mitra-brand-deep)]'
+                          : 'text-[var(--mitra-ink-muted)] group-focus-within:text-[var(--mitra-brand)]'
+                      }`}
+                      aria-hidden="true"
+                    />
+                    <input
+                      key={`password-input-${autofillPulseKey}`}
+                      id="password"
+                      name="password"
+                      type={showPassword ? 'text' : 'password'}
+                      autoComplete="current-password"
+                      value={password}
+                      onChange={(event) => {
+                        setPassword(event.target.value)
+                        if (error) setError(null)
+                      }}
+                      placeholder="Masukkan kata sandi"
+                      className={`mitra-login-input h-12 w-full rounded-[12px] border bg-[var(--mitra-surface)] pl-11 pr-12 text-[16px] text-[var(--mitra-ink)] placeholder:text-[var(--mitra-ink-muted)]/60 sm:text-[14px] ${
+                        autofillPulseKey > 0 ? 'login-input-flash' : ''
+                      } ${
+                        error
+                          ? 'border-[var(--mitra-brand-deep)]'
+                          : 'border-[var(--mitra-line)]'
+                      }`}
+                      required
+                      aria-invalid={Boolean(error)}
+                      aria-describedby={error ? 'login-error' : undefined}
+                    />
+                    {/* Toggle mata dengan cross-fade icon */}
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((current) => !current)}
+                      className="absolute right-1 top-1/2 grid size-10 -translate-y-1/2 cursor-pointer place-items-center rounded-[10px] text-[var(--mitra-ink-muted)] transition-colors duration-200 hover:bg-[var(--mitra-surface-2)] hover:text-[var(--mitra-ink)] active:scale-95"
+                      aria-label={
+                        showPassword
+                          ? 'Sembunyikan kata sandi'
+                          : 'Tampilkan kata sandi'
+                      }
+                      aria-pressed={showPassword}
+                    >
+                      <span className="relative grid size-[18px] place-items-center">
+                        <Eye
+                          className={`absolute size-[18px] transition-all duration-200 ${
+                            showPassword
+                              ? 'scale-75 opacity-0'
+                              : 'scale-100 opacity-100'
                           }`}
                           aria-hidden="true"
-                        >
-                          {isSelected ? (
-                            <Check className="size-3" strokeWidth={2.75} />
-                          ) : (
-                            account.initials
-                          )}
-                        </span>
-                        <span className="whitespace-nowrap">{account.label}</span>
-                      </button>
-                    )
-                  })}
+                        />
+                        <EyeOff
+                          className={`absolute size-[18px] transition-all duration-200 ${
+                            showPassword
+                              ? 'scale-100 opacity-100'
+                              : 'scale-75 opacity-0'
+                          }`}
+                          aria-hidden="true"
+                        />
+                      </span>
+                    </button>
+                  </div>
                 </div>
-              </div>
 
-              <div className="border-t border-[#EBE3DE]" aria-hidden="true" />
-
-              {/* Input Email */}
-              <div className="login-reveal login-delay-3">
-                <label
-                  htmlFor="email"
-                  className="mb-1.5 block text-[13px] font-medium text-[#1C1A24]"
-                >
-                  Email atau username
-                </label>
-                <div
-                  key={`email-wrap-${autofillPulseKey}`}
-                  className={`login-field-wrap group relative ${
-                    error ? 'login-error-shake' : ''
-                  }`}
-                >
-                  <Mail
-                    className={`login-field-icon pointer-events-none absolute left-3.5 top-1/2 size-[18px] -translate-y-1/2 ${
-                      error
-                        ? 'text-[#B42318]'
-                        : 'text-[#6A6473] group-focus-within:text-[#D9302A]'
-                    }`}
-                    aria-hidden="true"
-                  />
-                  <input
-                    id="email"
-                    type="text"
-                    autoComplete="username"
-                    value={email}
-                    onChange={(event) => {
-                      setEmail(event.target.value)
-                      if (error) setError(null)
-                    }}
-                    placeholder="nama@daisuki.test"
-                    className={`mitra-login-input h-12 w-full rounded-[12px] border bg-[#FAF6F3]/45 pl-11 pr-4 text-[16px] text-[#1C1A24] placeholder:text-[#6A6473]/65 sm:text-[14px] ${
-                      autofillPulseKey > 0 ? 'login-input-flash' : ''
-                    } ${
-                      error
-                        ? 'border-[#B42318] bg-[#FEECEA]/30'
-                        : 'border-[#EBE3DE]'
-                    }`}
-                    required
-                    aria-invalid={Boolean(error)}
-                    aria-describedby={error ? 'login-error' : undefined}
-                  />
+                {/* Pesan Error (aria-live polite + slide-down fade) */}
+                <div aria-live="polite">
+                  {error ? (
+                    <p
+                      key={errorShakeKey}
+                      id="login-error"
+                      role="alert"
+                      className="login-error-reveal flex items-center gap-2 rounded-[12px] border border-[var(--mitra-brand-deep)]/25 bg-[#fdecec] px-3.5 py-2.5 text-[12px] leading-5 font-medium text-[var(--mitra-brand-deep)]"
+                    >
+                      <AlertCircle className="size-4 shrink-0" aria-hidden="true" />
+                      <span>{error}</span>
+                    </p>
+                  ) : null}
                 </div>
-              </div>
 
-              {/* Input Kata Sandi */}
-              <div className="login-reveal login-delay-4">
-                <label
-                  htmlFor="password"
-                  className="mb-1.5 block text-[13px] font-medium text-[#1C1A24]"
-                >
-                  Kata sandi
-                </label>
-                <div
-                  key={`pass-wrap-${autofillPulseKey}`}
-                  className={`login-field-wrap group relative ${
-                    error ? 'login-error-shake' : ''
-                  }`}
-                >
-                  <Lock
-                    className={`login-field-icon pointer-events-none absolute left-3.5 top-1/2 size-[18px] -translate-y-1/2 ${
-                      error
-                        ? 'text-[#B42318]'
-                        : 'text-[#6A6473] group-focus-within:text-[#D9302A]'
-                    }`}
-                    aria-hidden="true"
-                  />
-                  <input
-                    id="password"
-                    type={showPassword ? 'text' : 'password'}
-                    autoComplete="current-password"
-                    value={password}
-                    onChange={(event) => {
-                      setPassword(event.target.value)
-                      if (error) setError(null)
-                    }}
-                    placeholder="Masukkan kata sandi"
-                    className={`mitra-login-input h-12 w-full rounded-[12px] border bg-[#FAF6F3]/45 pl-11 pr-12 text-[16px] text-[#1C1A24] placeholder:text-[#6A6473]/65 sm:text-[14px] ${
-                      autofillPulseKey > 0 ? 'login-input-flash' : ''
-                    } ${
-                      error
-                        ? 'border-[#B42318] bg-[#FEECEA]/30'
-                        : 'border-[#EBE3DE]'
-                    }`}
-                    required
-                    aria-invalid={Boolean(error)}
-                    aria-describedby={error ? 'login-error' : undefined}
-                  />
+                {/* 5. Tombol Masuk */}
+                <div className="login-reveal login-delay-5 pt-1">
                   <button
-                    type="button"
-                    onClick={() => setShowPassword((current) => !current)}
-                    className="absolute right-1.5 top-1/2 grid size-10 -translate-y-1/2 cursor-pointer place-items-center rounded-[10px] text-[#6A6473] transition-all duration-150 hover:bg-[#F6F1EE] hover:text-[#1C1A24] active:scale-90"
-                    aria-label={
-                      showPassword
-                        ? 'Sembunyikan kata sandi'
-                        : 'Tampilkan kata sandi'
-                    }
-                    aria-pressed={showPassword}
+                    key={`submit-shake-${errorShakeKey}`}
+                    type="submit"
+                    disabled={pendingAction !== null}
+                    aria-busy={pendingAction === 'form'}
+                    className={`login-submit-btn group inline-flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-[12px] px-5 text-[14px] font-semibold text-white focus-visible:ring-2 focus-visible:ring-[var(--mitra-brand)] focus-visible:ring-offset-2 disabled:cursor-wait ${
+                      pendingAction === 'success'
+                        ? 'bg-[#12805c]'
+                        : 'bg-[var(--mitra-brand)] disabled:opacity-75'
+                    } ${errorShakeKey > 0 && error ? 'login-error-shake' : ''}`}
                   >
-                    {showPassword ? (
-                      <EyeOff className="size-[18px]" aria-hidden="true" />
+                    {pendingAction === 'form' ? (
+                      <>
+                        <Loader2
+                          className="size-4 animate-spin"
+                          aria-hidden="true"
+                        />
+                        <span>Memproses…</span>
+                      </>
+                    ) : pendingAction === 'success' ? (
+                      <>
+                        <Check className="size-4" strokeWidth={2.75} aria-hidden="true" />
+                        <span>Berhasil masuk</span>
+                      </>
                     ) : (
-                      <Eye className="size-[18px]" aria-hidden="true" />
+                      <>
+                        <span>Masuk</span>
+                        <ArrowRight
+                          className="size-4 transition-transform duration-200 ease-out group-hover:translate-x-1"
+                          aria-hidden="true"
+                        />
+                      </>
                     )}
                   </button>
                 </div>
+              </form>
+
+              {/* 6. Divider + Instal aplikasi PWA */}
+              <div className="login-reveal login-delay-6">
+                <InstallApp />
               </div>
-
-              {error ? (
-                <p
-                  key={errorShakeKey}
-                  id="login-error"
-                  role="alert"
-                  className="login-error-shake flex items-center gap-2 rounded-[12px] border border-[#B42318]/20 bg-[#FEECEA] px-3.5 py-2.5 text-[12px] leading-5 font-medium text-[#B42318]"
-                >
-                  <AlertCircle className="size-4 shrink-0" aria-hidden="true" />
-                  <span>{error}</span>
-                </p>
-              ) : null}
-
-              {/* Tombol Masuk dengan Animasi Smooth */}
-              <div className="login-reveal login-delay-5 pt-1">
-                <button
-                  type="submit"
-                  disabled={pendingAction !== null}
-                  className="login-submit-btn group inline-flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-[12px] bg-[#D9302A] px-5 text-[14px] font-semibold text-white shadow-[0_6px_16px_-8px_rgba(217,48,42,0.5)] disabled:cursor-wait disabled:opacity-65"
-                >
-                  {pendingAction === 'form' ? (
-                    <>
-                      <Loader2
-                        className="size-4 animate-spin"
-                        aria-hidden="true"
-                      />
-                      <span>Sedang masuk...</span>
-                    </>
-                  ) : (
-                    <>
-                      <span>Masuk</span>
-                      <ArrowRight
-                        className="size-4 transition-transform duration-200 ease-out group-hover:translate-x-1"
-                        aria-hidden="true"
-                      />
-                    </>
-                  )}
-                </button>
-              </div>
-            </form>
-
-            <InstallApp />
+            </div>
           </div>
-        </div>
-      </section>
-
-      {/* Footer Ringkas Mobile */}
-      <p className="mx-auto mt-5 text-center text-[12px] text-[#6A6473] lg:hidden">
-        Daisuki Inventory · Sistem stok &amp; restock B2B
-      </p>
+        </section>
+      </div>
     </main>
   )
 }
