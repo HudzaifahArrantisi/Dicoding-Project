@@ -3712,31 +3712,9 @@ function MitraLogsPanel({ query, partnerName }: MitraLogsPanelProps) {
         />
       ) : viewMode === 'calendar' ? (
         <SurfaceCard className="space-y-5 p-4 sm:p-6">
-          {/* Header Navigasi Minggu */}
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-[15px] leading-[22px] font-semibold tabular-nums text-[var(--ink)]">
-              {weekOffset === 0
-                ? 'Minggu ini'
-                : weekOffset === -1
-                  ? 'Minggu kemarin'
-                  : `${Math.abs(weekOffset)} minggu lalu`}{' '}
-              · {formatWeekDateRange(weekDays)}
-            </p>
-
-            <div className="flex items-center gap-2">
-              {weekOffset !== 0 ? (
-                <AdminButton
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    setWeekOffset(0)
-                    setSelectedDateStr(todayStr)
-                    setSelectedBatch(null)
-                  }}
-                >
-                  Hari ini
-                </AdminButton>
-              ) : null}
+          {/* Header Navigasi Minggu (simetris & tidak menumpuk di mobile maupun desktop) */}
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
               <AdminButton
                 variant="outline"
                 size="icon"
@@ -3746,9 +3724,24 @@ function MitraLogsPanel({ query, partnerName }: MitraLogsPanelProps) {
                 }}
                 aria-label="Minggu sebelumnya"
                 title="Minggu sebelumnya"
+                className="shrink-0 rounded-full"
               >
                 <ChevronLeft className="size-4" aria-hidden="true" />
               </AdminButton>
+
+              <div className="min-w-0 flex-1 text-center">
+                <p className="truncate text-[15px] leading-[22px] font-semibold tabular-nums text-[var(--ink)]">
+                  {formatWeekDateRange(weekDays)}
+                </p>
+                <p className="text-[12px] leading-[16px] font-medium text-[var(--ink-muted)]">
+                  {weekOffset === 0
+                    ? 'Minggu ini'
+                    : weekOffset === -1
+                      ? 'Minggu kemarin'
+                      : `${Math.abs(weekOffset)} minggu lalu`}
+                </p>
+              </div>
+
               <AdminButton
                 variant="outline"
                 size="icon"
@@ -3759,10 +3752,27 @@ function MitraLogsPanel({ query, partnerName }: MitraLogsPanelProps) {
                 disabled={weekOffset >= 0}
                 aria-label="Minggu berikutnya"
                 title={weekOffset >= 0 ? 'Sudah berada di minggu ini' : 'Minggu berikutnya'}
+                className="shrink-0 rounded-full"
               >
                 <ChevronRight className="size-4" aria-hidden="true" />
               </AdminButton>
             </div>
+
+            {weekOffset !== 0 ? (
+              <div className="flex justify-center">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setWeekOffset(0)
+                    setSelectedDateStr(todayStr)
+                    setSelectedBatch(null)
+                  }}
+                  className="inline-flex h-8 cursor-pointer items-center rounded-full bg-[var(--brand-soft)] px-3.5 text-[12px] leading-[16px] font-semibold text-[var(--brand)] transition-colors hover:bg-[var(--brand)] hover:text-white"
+                >
+                  Kembali ke hari ini
+                </button>
+              </div>
+            ) : null}
           </div>
 
           <DayStrip
