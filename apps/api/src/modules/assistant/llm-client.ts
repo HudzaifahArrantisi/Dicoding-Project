@@ -1477,6 +1477,7 @@ async function invokeProvider(params: {
               routingMode: params.routingMode,
             });
           }
+          if (attemptTimeout >= innerRemaining) break;
         }
       }
       markProviderFailure(provider.id, multiProvider);
