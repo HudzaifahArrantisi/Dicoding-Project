@@ -4281,7 +4281,10 @@ function AdminDashboard() {
             <AdminErrorState message={getErrorMessage(finance.error)} onRetry={() => void finance.refetch()} />
           ) : null}
           {tab === 'stocks' ? (
-            <section aria-labelledby="summary-title">
+            <section
+              aria-labelledby="summary-title"
+              className="rounded-[var(--r-card)] border border-[var(--border)] bg-[var(--surface)] p-4 shadow-[var(--shadow-card)] sm:p-6"
+            >
               <SectionHeader
                 title="Kondisi Operasional Seluruh Cabang"
                 titleId="summary-title"
@@ -6073,7 +6076,10 @@ function StockPanel({
   return (
     <div className="flex flex-col gap-6 lg:gap-8">
       {mode === 'stocks' ? (
-      <section aria-labelledby="central-stock-admin-title">
+      <section
+        aria-labelledby="central-stock-admin-title"
+        className="rounded-[var(--r-card)] border border-[var(--border)] bg-[var(--surface)] p-4 shadow-[var(--shadow-card)] sm:p-6"
+      >
         <SectionHeader
           title="Stok gudang pusat Daisuki Inventory"
           titleId="central-stock-admin-title"
@@ -6436,7 +6442,10 @@ function StockPanel({
 
             {/* Ringkasan per periode sebagai DataTable */}
             {periodList.length > 0 ? (
-              <section aria-label="Detail kerugian per periode penarikan">
+              <section
+                aria-label="Detail kerugian per periode penarikan"
+                className="rounded-[var(--r-card)] border border-[var(--border)] bg-[var(--surface)] p-4 shadow-[var(--shadow-card)] sm:p-6"
+              >
                 <SectionHeader
                   title="Ringkasan per periode"
                   description="Akumulasi kerugian dan unit ditarik tiap bulan."
@@ -6509,7 +6518,10 @@ function StockPanel({
             ) : null}
 
             {/* Riwayat penarikan */}
-            <section aria-label="Daftar dan jadwal penarikan">
+            <section
+              aria-label="Daftar dan jadwal penarikan"
+              className="rounded-[var(--r-card)] border border-[var(--border)] bg-[var(--surface)] p-4 shadow-[var(--shadow-card)] sm:p-6"
+            >
               <SectionHeader
                 title="Riwayat penarikan"
                 description={`${filteredRecalls.length} data penarikan ditampilkan.`}
@@ -6972,7 +6984,10 @@ function StockPanel({
       })() : null}
 
       {mode === 'stocks' ? (
-      <section aria-labelledby="stocks-title">
+      <section
+        aria-labelledby="stocks-title"
+        className="rounded-[var(--r-card)] border border-[var(--border)] bg-[var(--surface)] p-4 shadow-[var(--shadow-card)] sm:p-6"
+      >
         <SectionHeader
           title="Stok cabang mitra"
           titleId="stocks-title"

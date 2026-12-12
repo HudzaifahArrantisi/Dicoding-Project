@@ -705,6 +705,21 @@
   will-change: transform;
 }
 
+@keyframes modal-auto-close-bar-kf {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+.modal-auto-close-bar {
+  transform-origin: left center;
+  animation: modal-auto-close-bar-kf 10s linear forwards;
+  will-change: transform;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .admin-skeleton,
   .admin-shell [role='status'] .animate-pulse,

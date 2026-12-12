@@ -11,6 +11,7 @@ export const LOCAL_STORAGE_ALLOWLIST = new Set<string>([
   'daisuki_mitra_last_login',
   'daisuki_intro_seen',
   'daisuki_exchange_rate_usd_idr',
+  'daisuki_seen_completed_recalls',
 ])
 
 const AUTH_SYNC_CHANNEL = 'daisuki_auth_sync'

@@ -169,6 +169,10 @@ Before starting, ask the user when antislop applies: during the work, or after i
 ### Catatan Perubahan Harian (Daily Changelog)
 
 #### 2026-12-12
+- **Skala Angka & Sparkline KPI Responsif Berbasis Container Query untuk iPad/Tablet (`apps/web/src/components/ui-app/primitives.tsx`, `apps/web/src/components/ui-app/sales-area-chart.tsx`)**:
+  - Menambahkan `[container-type:inline-size]` pada `StatCard`, mengganti `break-words` pada nominal KPI menjadi `whitespace-nowrap` dengan ukuran font fluid berbasis lebar kartu (`text-[clamp(14px,7.2cqw,24px)]` / `text-[clamp(22px,11cqw,28px)]`), serta membuat `SalesSparkline` berskala fluid (`w-[clamp(54px,26cqw,96px)] aspect-[108/40]`) agar nominal Rupiah di halaman utama Admin tidak pernah terpotong ke baris kedua saat lebar layar berubah di iPad/tablet.
+- **Penyatuan Judul Section & Elemen ke Dalam Border Card Section di Semua Halaman Admin & Mitra (`apps/web/src/routes/admin.tsx`, `apps/web/src/routes/mitra.tsx`)**:
+  - Membungkus seluruh `<SectionHeader>` beserta grid/elemen isinya ke dalam satu wadah kartu ber-border (`SurfaceCard` / `rounded-[var(--r-card)] border border-[var(--border)] bg-[var(--surface)]`) di seluruh portal Admin (`Kondisi Operasional Seluruh Cabang`, `Stok gudang pusat Daisuki Inventory`, `Stok cabang mitra`, `Ringkasan per periode`, `Riwayat penarikan`) dan portal Mitra (`Stok saya`, `Foto profil`, `Data mitra`, `Wilayah`, `Akun`) agar judul tidak lagi terpisah di luar border section.
 - **Penghapusan Latar Merah pada Semua Judul Halaman & Judul Section Admin & Mitra (`apps/web/src/components/ui-app/layout.tsx`)**:
   - Menghapus latar gradasi merah (`from-[#D9302A] to-[#B7211C]`) dari `PageHeader` (`<h1>`) dan `SectionHeader` (`<h2>`) sehingga seluruh judul halaman dan judul section (termasuk `Stok gudang pusat Daisuki`, `Stok saya`, `Status pesanan`, `Stok cabang mitra`, dll.) tampil bersih dengan tipografi warna `var(--ink)`.
 - **Hero Estimasi 1-Nominal (`Day` / `Week`) + Brand `Daisuki Inventory` di Portal Mitra (`apps/web/src/routes/mitra.tsx`)**:

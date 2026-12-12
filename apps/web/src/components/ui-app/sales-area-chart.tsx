@@ -302,7 +302,7 @@ export function SalesSparkline({
       <svg
         viewBox={`0 0 ${width} ${height}`}
         aria-hidden="true"
-        className="h-[34px] w-[88px] shrink-0 sm:h-[38px] sm:w-[98px]"
+        className="aspect-[108/40] h-auto w-[clamp(54px,26cqw,96px)] shrink-0"
       >
         <line
           x1={padX}
@@ -350,7 +350,7 @@ export function SalesSparkline({
       viewBox={`0 0 ${width} ${height}`}
       role="img"
       aria-label={ariaLabel}
-      className="h-[34px] w-[88px] shrink-0 overflow-visible sm:h-[38px] sm:w-[98px]"
+      className="aspect-[108/40] h-auto w-[clamp(54px,26cqw,96px)] shrink-0 overflow-visible"
     >
       <defs>
         <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">

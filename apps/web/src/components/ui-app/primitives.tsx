@@ -163,7 +163,7 @@ export function StatCard({
   const isSuccess = tone === 'success'
 
   const containerClass = cn(
-    'flex min-w-0 flex-col justify-between rounded-[var(--r-card)] border p-4 shadow-[var(--shadow-card)] transition-colors duration-150 ease-out sm:p-5',
+    'flex min-w-0 flex-col justify-between rounded-[var(--r-card)] border p-4 shadow-[var(--shadow-card)] transition-colors duration-150 ease-out [container-type:inline-size] sm:p-5',
     isDanger
       ? 'border-[var(--danger)]/20 bg-[var(--danger-soft)]/55'
       : 'border-[var(--border)] bg-[var(--surface)]',
@@ -205,10 +205,10 @@ export function StatCard({
       </div>
 
       {trailingVisual ? (
-        <div className="mt-3 flex items-end justify-between gap-2.5">
+        <div className="mt-3 flex items-end justify-between gap-2">
           <div
             className={cn(
-              'min-w-0 break-words text-[22px] leading-[30px] font-bold tabular-nums tracking-[-0.02em] sm:text-[24px] sm:leading-[32px]',
+              'min-w-0 whitespace-nowrap text-[clamp(14px,7.2cqw,24px)] leading-[1.25] font-bold tabular-nums tracking-[-0.02em]',
               valueClass,
             )}
           >
@@ -219,7 +219,7 @@ export function StatCard({
       ) : (
         <div
           className={cn(
-            'mt-3 break-words text-[28px] leading-[36px] font-bold tabular-nums tracking-[-0.02em]',
+            'mt-3 whitespace-nowrap text-[clamp(22px,11cqw,28px)] leading-[1.25] font-bold tabular-nums tracking-[-0.02em]',
             valueClass,
           )}
         >

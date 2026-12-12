@@ -34,6 +34,7 @@ describe('purgeClientMemoryOnLogout', () => {
       daisuki_mitra_last_login: '{"email":"mitra1"}',
       daisuki_intro_seen: 'true',
       daisuki_exchange_rate_usd_idr: '{"rate":16500}',
+      daisuki_seen_completed_recalls: '["recall-1"]',
       daisuki_ai_model_choice: 'openrouter:qwen',
       daisuki_temp_filter: 'pending',
     })

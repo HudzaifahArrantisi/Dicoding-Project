@@ -167,6 +167,8 @@ daisuki-inventory/
 ## Catatan Perubahan Harian (Daily Changelog)
 
 ### 2026-12-12
+- **Skala Nominal KPI & Sparkline Responsif iPad/Tablet (`ui-app/primitives.tsx`, `ui-app/sales-area-chart.tsx`)**: Menerapkan CSS container query (`[container-type:inline-size]`), `whitespace-nowrap`, dan ukuran fluid `clamp(..., cqw, ...)` pada nominal `StatCard` serta lebar `SalesSparkline` agar angka penjualan di halaman utama Admin selalu tampil 1 baris rapi di semua ukuran layar iPad/tablet/desktop.
+- **Penyatuan Judul Section ke Dalam Border Card Section (`routes/admin.tsx`, `routes/mitra.tsx`)**: Membungkus semua `SectionHeader` beserta grid/elemen isinya di dalam 1 wadah kartu ber-border di seluruh halaman Admin & Mitra (`Kondisi Operasional Seluruh Cabang`, `Stok gudang pusat`, `Stok cabang mitra`, `Ringkasan per periode`, `Riwayat penarikan`, `Stok saya`, `Foto profil`, `Data mitra`, `Wilayah`, `Akun`).
 - **Penghapusan Latar Merah Judul Halaman & Section (`components/ui-app/layout.tsx`)**: Menghapus latar gradasi merah pada `PageHeader` dan `SectionHeader` agar semua judul halaman dan section (seperti `Stok gudang pusat Daisuki`, `Stok saya`, dll.) tampil bersih dengan teks `var(--ink)`.
 - **Hero Estimasi `Day` / `Week` & Brand `Daisuki Inventory` Mitra (`apps/web/src/routes/mitra.tsx`)**: Mengganti judul hero merah Mitra menjadi ikon + tulisan **Daisuki Inventory** dan menampilkan 1 baris saldo estimasi dengan 2 tombol pilihan **`Day`** / **`Week`**.
 - **Penyederhanaan Daftar Stok Cabang Mitra Admin (`apps/web/src/routes/admin.tsx`)**: Merampingkan kartu daftar **Stok cabang mitra** menjadi 1 baris bersih yang hanya menampilkan **nama mitra** dan **pemasukan** (omzet kotor) saja agar lebih ringkas di mobile dan desktop.

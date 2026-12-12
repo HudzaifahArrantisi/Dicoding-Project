@@ -17,7 +17,6 @@ import {
   History,
   ImagePlus,
   Loader2,
-  LogOut,
   MessageSquare,
   Minus,
   PackagePlus,
@@ -255,14 +254,38 @@ function MitraPortal() {
     () => (recallsQuery.data ?? []).filter((recall) => recall.status === 'pending'),
     [recallsQuery.data],
   )
-  const [dismissedFullRecallKey, setDismissedFullRecallKey] = useState<string | null>(null)
+  const [seenRecallKeys, setSeenRecallKeys] = useState<string[]>(() => {
+    try {
+      const raw = window.localStorage.getItem('daisuki_seen_completed_recalls')
+      const parsed: unknown = raw ? JSON.parse(raw) : []
+      return Array.isArray(parsed)
+        ? parsed.filter((item): item is string => typeof item === 'string')
+        : []
+    } catch {
+      return []
+    }
+  })
+  const markRecallSeen = useCallback((key: string) => {
+    setSeenRecallKeys((prev) => {
+      if (prev.includes(key)) return prev
+      const next = [...prev, key].slice(-30)
+      try {
+        window.localStorage.setItem('daisuki_seen_completed_recalls', JSON.stringify(next))
+      } catch {
+        // Abaikan jika localStorage diblokir browser.
+      }
+      return next
+    })
+  }, [])
   const [manualRecallModalOpen, setManualRecallModalOpen] = useState(false)
   const fullRecallAlert = useMemo(
     () => selectFullWarehouseRecallAlert(recallsQuery.data ?? [], stocksQuery.data ?? []),
     [recallsQuery.data, stocksQuery.data],
   )
   const isFullRecallAutoOpen =
-    Boolean(fullRecallAlert) && dismissedFullRecallKey !== fullRecallAlert?.key
+    Boolean(fullRecallAlert) &&
+    fullRecallAlert?.status === 'completed' &&
+    !seenRecallKeys.includes(fullRecallAlert.key)
 
   const pendingRecallSummary = useMemo(() => {
     const mergedMap = new Map<string, { product_id: string; product_name: string; quantity: number }>()
@@ -315,6 +338,24 @@ function MitraPortal() {
   ])
 
   const isRecallModalOpen = Boolean(recallModalData)
+  const [recallCountdown, setRecallCountdown] = useState(10)
+
+  useEffect(() => {
+    if (!isRecallModalOpen || recallModalData?.status !== 'completed') return
+    setRecallCountdown(10)
+    const keyToMark = fullRecallAlert?.key ?? null
+    const interval = window.setInterval(() => {
+      setRecallCountdown((prev) => (prev > 1 ? prev - 1 : 0))
+    }, 1_000)
+    const timer = window.setTimeout(() => {
+      if (keyToMark) markRecallSeen(keyToMark)
+      setManualRecallModalOpen(false)
+    }, 10_000)
+    return () => {
+      window.clearInterval(interval)
+      window.clearTimeout(timer)
+    }
+  }, [isRecallModalOpen, recallModalData?.status, fullRecallAlert?.key, markRecallSeen])
 
 
   const previousOrderStatusesRef = useRef<Map<string, OrderStatus> | null>(null)
@@ -798,10 +839,7 @@ function MitraPortal() {
         ) : null}
 
         {activeTab === 'profile' ? (
-          <ProfilePanel
-            user={user}
-            onLogout={handleLogout}
-          />
+          <ProfilePanel user={user} />
         ) : null}
           </PageShell>
         )}
@@ -823,79 +861,95 @@ function MitraPortal() {
           if (!open) {
             setManualRecallModalOpen(false)
             if (isFullRecallAutoOpen && fullRecallAlert) {
-              setDismissedFullRecallKey(fullRecallAlert.key)
+              markRecallSeen(fullRecallAlert.key)
             }
           }
         }}
         title={
-          recallModalData
-            ? recallModalData.status === 'pending'
-              ? 'Penarikan stok'
-              : 'Stok sudah ditarik'
-            : 'Penarikan stok'
+          recallModalData?.status === 'completed' ? (
+            <span className="sr-only">Stok sudah ditarik</span>
+          ) : (
+            'Penarikan stok'
+          )
         }
         headerExtra={
-          recallModalData ? (
-            recallModalData.status === 'pending' ? (
-              <span
-                role="img"
-                aria-label="Mobil box penjemputan sedang berjalan"
-                title="Penjemputan stok"
-                className="inline-flex items-center gap-0.5 rounded-full bg-[var(--warning-soft)] px-2.5 py-0.5 text-[var(--warning)]"
-              >
-                <span className="relative inline-flex h-4 w-12 items-center overflow-hidden">
-                  <span className="delivery-road-dash absolute bottom-0.5 left-0 h-[1.5px] w-[calc(100%+12px)] opacity-45" />
-                  <Truck
-                    className="delivery-truck-drive relative z-10 size-3.5 shrink-0"
-                    strokeWidth={2.2}
-                    aria-hidden="true"
-                  />
-                </span>
-                <Store className="size-3.5 shrink-0 opacity-90" strokeWidth={2.2} aria-hidden="true" />
+          recallModalData?.status === 'pending' ? (
+            <span
+              role="img"
+              aria-label="Mobil box penjemputan sedang berjalan"
+              title="Penjemputan stok"
+              className="inline-flex items-center gap-0.5 rounded-full bg-[var(--warning-soft)] px-2.5 py-0.5 text-[var(--warning)]"
+            >
+              <span className="relative inline-flex h-4 w-12 items-center overflow-hidden">
+                <span className="delivery-road-dash absolute bottom-0.5 left-0 h-[1.5px] w-[calc(100%+12px)] opacity-45" />
+                <Truck
+                  className="delivery-truck-drive relative z-10 size-3.5 shrink-0"
+                  strokeWidth={2.2}
+                  aria-hidden="true"
+                />
               </span>
-            ) : (
-              <StatusBadge tone="success">Selesai</StatusBadge>
-            )
+              <Store className="size-3.5 shrink-0 opacity-90" strokeWidth={2.2} aria-hidden="true" />
+            </span>
           ) : undefined
         }
-        maxWidthClass="sm:max-w-md"
+        maxWidthClass={recallModalData?.status === 'completed' ? 'sm:max-w-xs' : 'sm:max-w-md'}
         footer={
-          recallModalData ? (
+          recallModalData?.status === 'pending' ? (
             <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-              {recallModalData.status === 'completed' ? (
-                <AdminButton
-                  type="button"
-                  variant="outline"
-                  className="w-full sm:w-auto"
-                  onClick={() => {
-                    setManualRecallModalOpen(false)
-                    if (isFullRecallAutoOpen && fullRecallAlert) {
-                      setDismissedFullRecallKey(fullRecallAlert.key)
-                    }
-                    openTab('order')
-                  }}
-                >
-                  Ajukan restock
-                </AdminButton>
-              ) : null}
               <AdminButton
                 type="button"
                 variant="primary"
                 className="w-full sm:w-auto"
-                onClick={() => {
-                  setManualRecallModalOpen(false)
-                  if (isFullRecallAutoOpen && fullRecallAlert) {
-                    setDismissedFullRecallKey(fullRecallAlert.key)
-                  }
-                }}
+                onClick={() => setManualRecallModalOpen(false)}
               >
                 Tutup
               </AdminButton>
             </div>
-          ) : null
+          ) : undefined
         }
       >
-        {recallModalData ? (
+        {recallModalData?.status === 'completed' ? (
+          <div className="sk-reveal flex flex-col items-center justify-center py-2 text-center">
+            <span className="grid size-14 place-items-center rounded-full bg-[var(--success-soft)] text-[var(--success)]">
+              <CheckCircle2 className="status-check-pop size-8" strokeWidth={2.2} aria-hidden="true" />
+            </span>
+            <p className="mt-3 text-[16px] leading-[22px] font-bold text-[var(--ink)]">
+              Stok sudah ditarik
+            </p>
+            <div className="mt-4 grid w-full grid-cols-2 gap-2">
+              <AdminButton
+                type="button"
+                variant="outline"
+                size="sm"
+                className="w-full tabular-nums"
+                onClick={() => {
+                  setManualRecallModalOpen(false)
+                  if (fullRecallAlert) markRecallSeen(fullRecallAlert.key)
+                }}
+              >
+                Close ({recallCountdown}d)
+              </AdminButton>
+              <AdminButton
+                type="button"
+                variant="primary"
+                size="sm"
+                className="w-full"
+                onClick={() => {
+                  setManualRecallModalOpen(false)
+                  if (fullRecallAlert) markRecallSeen(fullRecallAlert.key)
+                }}
+              >
+                Oke
+              </AdminButton>
+            </div>
+            <div
+              aria-hidden="true"
+              className="mt-3.5 h-1 w-full overflow-hidden rounded-full bg-[var(--surface-muted)]"
+            >
+              <div className="modal-auto-close-bar h-full w-full rounded-full bg-[var(--success)]/70" />
+            </div>
+          </div>
+        ) : recallModalData ? (
           <div className="space-y-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-[12px] bg-[var(--surface-muted)] px-3.5 py-2.5 text-[13px] tabular-nums">
               <strong className="font-bold text-[var(--danger)]">
@@ -928,11 +982,9 @@ function MitraPortal() {
               ))}
             </div>
 
-            {recallModalData.status === 'pending' ? (
-              <p className="rounded-[10px] bg-[var(--warning-soft)] px-3 py-2 text-[12.5px] leading-[18px] text-[var(--warning)]">
-                Pengajuan restock dikunci sementara selama penarikan.
-              </p>
-            ) : null}
+            <p className="rounded-[10px] bg-[var(--warning-soft)] px-3 py-2 text-[12.5px] leading-[18px] text-[var(--warning)]">
+              Pengajuan restock dikunci sementara selama penarikan.
+            </p>
           </div>
         ) : null}
       </AdminModal>
@@ -1281,9 +1333,9 @@ function StocksPanel({
         </div>
       ) : null}
 
-      {/* 3. Section Stok Saya (Grid ProductCard) */}
+      {/* 3. Section Stok Saya (Grid ProductCard dalam satu border section) */}
       <div
-        className={`space-y-4 ${animateLoginEntrance ? 'mitra-hero-stagger' : ''}`}
+        className={`space-y-4 rounded-[var(--r-card)] border border-[var(--border)] bg-[var(--surface)] p-4 shadow-[var(--shadow-card)] sm:p-6 ${animateLoginEntrance ? 'mitra-hero-stagger' : ''}`}
         style={
           animateLoginEntrance
             ? ({ '--hero-delay': '660ms' } as CSSProperties)
@@ -3136,10 +3188,8 @@ async function prepareProfilePhoto(file: File): Promise<string> {
 
 function ProfilePanel({
   user,
-  onLogout,
 }: {
   user: User
-  onLogout: () => void
 }) {
   const { refreshUser } = useAuth()
   const [name, setName] = useState(user.partner_name ?? '')
@@ -3212,9 +3262,9 @@ function ProfilePanel({
         }}
       >
         {/* Section 1: Foto profil */}
-        <section className="space-y-4">
-          <SectionHeader title="Foto profil" />
+        <section>
           <SurfaceCard className="p-4 sm:p-6">
+            <SectionHeader title="Foto profil" />
             <div className="flex flex-wrap items-center gap-4">
               {photo ? (
                 <img
@@ -3292,9 +3342,9 @@ function ProfilePanel({
         </section>
 
         {/* Section 2: Data mitra */}
-        <section className="space-y-4">
-          <SectionHeader title="Data mitra" />
+        <section>
           <SurfaceCard className="p-4 sm:p-6">
+            <SectionHeader title="Data mitra" />
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
               <div data-tour="profile-section" className="space-y-1.5">
                 <label
@@ -3376,9 +3426,9 @@ function ProfilePanel({
         </section>
 
         {/* Section 3: Wilayah */}
-        <section className="space-y-4">
-          <SectionHeader title="Wilayah" />
+        <section>
           <SurfaceCard className="p-4 sm:p-6">
+            <SectionHeader title="Wilayah" />
             <RegionPicker
               idPrefix="profile-region"
               value={region}
@@ -3430,35 +3480,6 @@ function ProfilePanel({
           />
         </div>
       </form>
-
-      {/* Section 4: Akun */}
-      <section className="space-y-4">
-        <SectionHeader
-          title="Akun"
-          description="Keluar dari sesi portal mitra pada perangkat ini."
-        />
-        <SurfaceCard className="p-4 sm:p-6">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="min-w-0">
-              <p className="text-[14px] leading-[20px] font-semibold text-[var(--ink)]">
-                Keluar dari akun
-              </p>
-              <p className="text-[13px] leading-[18px] text-[var(--ink-muted)]">
-                Anda perlu masuk kembali untuk mengakses data stok dan pesanan.
-              </p>
-            </div>
-            <AdminButton
-              type="button"
-              variant="danger-soft"
-              onClick={onLogout}
-              className="w-full sm:w-auto shrink-0"
-            >
-              <LogOut className="size-4" aria-hidden="true" />
-              <span>Keluar dari akun</span>
-            </AdminButton>
-          </div>
-        </SurfaceCard>
-      </section>
     </section>
   )
 }
