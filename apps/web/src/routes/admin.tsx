@@ -9200,9 +9200,7 @@ function NotificationModal({
         </span>
       }
       description={
-        allAlerts.length > 0
-          ? `${unreadCount} belum dibaca dari ${allAlerts.length} notifikasi terbaru`
-          : 'Permohonan restock, barang diterima, dan peringatan stok kritis.'
+        unreadCount > 0 ? `${unreadCount} belum dibaca` : undefined
       }
       headerExtra={
         unreadCount > 0 && onReadAll ? (
@@ -9211,15 +9209,14 @@ function NotificationModal({
             size="sm"
             disabled={isMarkingAll || marking}
             onClick={() => onReadAll()}
-            title="Tandai semua notifikasi yang belum dibaca menjadi sudah dibaca"
+            title="Tandai semua sudah dibaca"
           >
             {isMarkingAll ? (
               <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
             ) : (
               <CheckCheck className="size-3.5 text-[var(--success)]" aria-hidden="true" />
             )}
-            <span className="hidden sm:inline">Tandai semua dibaca</span>
-            <span className="sm:hidden">Baca semua</span>
+            <span>Baca semua</span>
           </AdminButton>
         ) : undefined
       }
@@ -9235,12 +9232,12 @@ function NotificationModal({
         <AdminEmptyState
           icon={<Bell className="size-5" />}
           title="Belum ada notifikasi"
-          description="Peringatan stok kritis dan permohonan baru dari mitra akan muncul di sini."
+          description="Notifikasi terbaru akan muncul di sini."
         />
       ) : null}
 
       {parsedAlerts.length > 0 ? (
-        <div className="-mx-4 -my-4 divide-y divide-[var(--border)] sm:-mx-6 sm:-my-5">
+        <div className="-mx-4 -my-4 divide-y divide-[var(--border)]/70 sm:-mx-6 sm:-my-5">
           {parsedAlerts.map(({ item, parsed }) => {
             const isUnread = !item.read_at
             const iconToneClass =
@@ -9251,15 +9248,6 @@ function NotificationModal({
                   : parsed.type === 'order_received' || parsed.type === 'receipt_proof_uploaded'
                     ? 'bg-[var(--success-soft)] text-[var(--success)]'
                     : 'bg-[var(--surface-muted)] text-[var(--ink-muted)]'
-
-            const statusTone =
-              parsed.type === 'low_stock'
-                ? ('danger' as const)
-                : parsed.type === 'new_order' || parsed.type === 'receipt_missing_proof'
-                  ? ('warning' as const)
-                  : parsed.type === 'order_received' || parsed.type === 'receipt_proof_uploaded'
-                    ? ('success' as const)
-                    : ('neutral' as const)
 
             const handlePrimaryAction =
               parsed.type === 'new_order'
@@ -9294,107 +9282,79 @@ function NotificationModal({
                         )
                     : null
 
-            const primaryActionLabel =
-              parsed.type === 'new_order'
-                ? 'Detail pesan'
-                : parsed.type === 'receipt_missing_proof'
-                  ? 'Minta bukti'
-                  : parsed.type === 'order_received' ||
-                      parsed.type === 'receipt_proof_uploaded'
-                    ? 'Detail pesan'
-                    : parsed.type === 'low_stock'
-                      ? 'Periksa stok'
-                      : null
+            const headline = parsed.partnerName || parsed.title
+            const subInfo = [
+              parsed.typeLabel,
+              parsed.matchedOrder?.order_no,
+              parsed.productName,
+            ]
+              .filter(Boolean)
+              .join(' · ')
+
+            const handleRowClick = () => {
+              if (isUnread && !marking) {
+                onRead(item.id)
+              }
+              handlePrimaryAction?.()
+            }
 
             return (
-              <article
+              <button
                 key={item.id}
-                className={`px-4 py-4 transition-colors duration-150 sm:px-6 ${
+                type="button"
+                onClick={handleRowClick}
+                className={`flex w-full cursor-pointer items-center gap-3 px-4 py-3 text-left transition-colors duration-150 sm:px-6 ${
                   isUnread
-                    ? 'bg-[var(--surface-muted)]/60'
-                    : 'bg-[var(--surface)] hover:bg-[var(--surface-muted)]/35'
+                    ? 'bg-[var(--surface-muted)]/65 hover:bg-[var(--surface-muted)]'
+                    : 'bg-[var(--surface)] hover:bg-[var(--surface-muted)]/45'
                 }`}
               >
-                <div className="flex items-start gap-3">
-                  <span
-                    className={`mt-0.5 grid size-9 shrink-0 place-items-center rounded-[var(--r-control)] ${iconToneClass}`}
-                    aria-hidden="true"
-                  >
-                    {parsed.type === 'new_order' ? (
-                      <Clock className="size-4" />
-                    ) : parsed.type === 'receipt_missing_proof' ? (
-                      <AlertTriangle className="size-4" />
-                    ) : parsed.type === 'order_received' || parsed.type === 'receipt_proof_uploaded' ? (
-                      <CheckCircle2 className="size-4" />
-                    ) : parsed.type === 'low_stock' ? (
-                      <AlertOctagon className="size-4" />
-                    ) : (
-                      <Bell className="size-4" />
-                    )}
-                  </span>
+                <span
+                  className={`grid size-8 shrink-0 place-items-center rounded-full ${iconToneClass}`}
+                  aria-hidden="true"
+                >
+                  {parsed.type === 'new_order' ? (
+                    <Clock className="size-4" />
+                  ) : parsed.type === 'receipt_missing_proof' ? (
+                    <AlertTriangle className="size-4" />
+                  ) : parsed.type === 'order_received' || parsed.type === 'receipt_proof_uploaded' ? (
+                    <CheckCircle2 className="size-4" />
+                  ) : parsed.type === 'low_stock' ? (
+                    <AlertOctagon className="size-4" />
+                  ) : (
+                    <Bell className="size-4" />
+                  )}
+                </span>
 
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-start justify-between gap-2">
-                      <h3 className="flex min-w-0 items-center gap-1.5 break-words [overflow-wrap:anywhere] text-sm font-semibold leading-5 text-[var(--ink)]">
-                        {isUnread ? (
-                          <span
-                            className="size-2 shrink-0 rounded-full bg-[var(--brand)]"
-                            aria-label="Belum dibaca"
-                          />
-                        ) : null}
-                        <span>{parsed.title}</span>
-                      </h3>
-                      <time
-                        title={formatDetailedDateTime(item.created_at)}
-                        className="shrink-0 pt-0.5 text-xs font-medium tabular-nums text-[var(--ink-muted)]"
-                      >
-                        {formatCompactTime(item.created_at)}
-                      </time>
-                    </div>
-
-                    <p className="mt-1 line-clamp-2 break-words [overflow-wrap:anywhere] text-[13px] leading-[18px] text-[var(--ink-muted)]">
-                      {parsed.body}
-                    </p>
-
-                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex min-w-0 flex-wrap items-center gap-2">
-                        <StatusBadge tone={statusTone}>{parsed.typeLabel}</StatusBadge>
-                        {parsed.partnerName ? (
-                          <span className="truncate text-xs font-medium text-[var(--ink-muted)]">
-                            {parsed.partnerName}
-                          </span>
-                        ) : null}
-                      </div>
-
-                      <div className="flex shrink-0 items-center gap-1.5">
-                        {isUnread ? (
-                          <AdminButton
-                            variant="ghost"
-                            size="sm"
-                            disabled={marking}
-                            onClick={() => onRead(item.id)}
-                            title="Tandai sudah dibaca"
-                          >
-                            <Check className="size-3.5 text-[var(--success)]" aria-hidden="true" />
-                            <span>Tandai dibaca</span>
-                          </AdminButton>
-                        ) : null}
-
-                        {handlePrimaryAction && primaryActionLabel ? (
-                          <AdminButton
-                            variant="outline"
-                            size="sm"
-                            onClick={handlePrimaryAction}
-                          >
-                            <span>{primaryActionLabel}</span>
-                            <ChevronRight className="size-3.5" aria-hidden="true" />
-                          </AdminButton>
-                        ) : null}
-                      </div>
-                    </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5">
+                    {isUnread ? (
+                      <span
+                        className="size-1.5 shrink-0 rounded-full bg-[var(--brand)]"
+                        aria-label="Belum dibaca"
+                      />
+                    ) : null}
+                    <span className="truncate text-[13.5px] font-semibold leading-[18px] text-[var(--ink)]">
+                      {headline}
+                    </span>
                   </div>
+                  <p className="mt-0.5 truncate text-[12px] leading-[16px] text-[var(--ink-muted)]">
+                    {subInfo || parsed.title}
+                  </p>
                 </div>
-              </article>
+
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <time
+                    title={formatDetailedDateTime(item.created_at)}
+                    className="text-[11.5px] font-medium tabular-nums text-[var(--ink-muted)]"
+                  >
+                    {formatCompactTime(item.created_at)}
+                  </time>
+                  {handlePrimaryAction ? (
+                    <ChevronRight className="size-4 text-[var(--ink-muted)]/70" aria-hidden="true" />
+                  ) : null}
+                </div>
+              </button>
             )
           })}
         </div>
