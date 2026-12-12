@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import '@/styles/admin-tokens.css'
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   AlertTriangle,
@@ -657,63 +657,86 @@ function MitraPortal() {
           </div>
         ) : (
           <PageShell key={activeTab} variant="mitra" className="page-tab-enter">
-        <div>
-        {pendingRecalls.length > 0 ? (
-          <section
-            role="alert"
-            aria-labelledby="mitra-recall-alert-title"
-            className="mb-4 overflow-hidden rounded-[var(--r-card)] border border-[var(--danger)]/25 bg-[var(--danger-soft)]/50 px-4 py-3.5"
-          >
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex min-w-0 items-center gap-3">
-                <span className="grid size-10 shrink-0 place-items-center rounded-[var(--r-control)] bg-[var(--danger-soft)] text-[var(--danger)]">
-                  <AlertTriangle className="size-5" aria-hidden="true" />
-                </span>
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h2
-                      id="mitra-recall-alert-title"
-                      className="truncate text-[15px] leading-[22px] font-semibold text-[var(--ink)]"
-                    >
-                      Stok ditarik admin
-                    </h2>
-                    <StatusBadge tone="warning">Menunggu penjemputan</StatusBadge>
-                  </div>
-                  <p className="mt-0.5 truncate text-[13px] leading-[18px] text-[var(--ink-muted)]">
-                    <strong className="font-semibold tabular-nums text-[var(--danger)]">
-                      {pendingRecallSummary.totalQty.toLocaleString('id-ID')} pcs
-                    </strong>{' '}
-                    · {pendingRecallSummary.items.length} produk · Restock dikunci sementara
-                  </p>
-                </div>
-              </div>
-
-              <AdminButton
-                variant="outline"
-                size="sm"
-                onClick={() => setManualRecallModalOpen(true)}
+        {(() => {
+          const recallBanner =
+            pendingRecalls.length > 0 ? (
+              <section
+                role="alert"
+                aria-labelledby="mitra-recall-alert-title"
+                className="overflow-hidden rounded-[var(--r-card)] border border-[var(--danger)]/25 bg-[var(--danger-soft)]/55 px-4 py-3.5"
               >
-                <span>Detail</span>
-                <ChevronRight className="size-4" aria-hidden="true" />
-              </AdminButton>
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex min-w-0 flex-1 items-start gap-3 sm:items-center">
+                    <span className="grid size-10 shrink-0 place-items-center rounded-[var(--r-control)] bg-[var(--danger-soft)] text-[var(--danger)]">
+                      <AlertTriangle className="size-5" aria-hidden="true" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h2
+                          id="mitra-recall-alert-title"
+                          className="text-[14.5px] leading-[20px] font-semibold text-[var(--ink)] sm:text-[15px]"
+                        >
+                          Stok ditarik admin
+                        </h2>
+                        <span
+                          role="img"
+                          aria-label="Mobil box penjemputan sedang berjalan"
+                          title="Penjemputan stok"
+                          className="inline-flex items-center gap-0.5 rounded-full bg-[var(--warning-soft)] px-2.5 py-0.5 text-[var(--warning)]"
+                        >
+                          <span className="relative inline-flex h-4 w-12 items-center overflow-hidden">
+                            <span className="delivery-road-dash absolute bottom-0.5 left-0 h-[1.5px] w-[calc(100%+12px)] opacity-45" />
+                            <Truck
+                              className="delivery-truck-drive relative z-10 size-3.5 shrink-0"
+                              strokeWidth={2.2}
+                              aria-hidden="true"
+                            />
+                          </span>
+                          <Store className="size-3.5 shrink-0 opacity-90" strokeWidth={2.2} aria-hidden="true" />
+                        </span>
+                      </div>
+                      <p className="mt-1 text-[12.5px] leading-[18px] text-[var(--ink-muted)] sm:text-[13px]">
+                        <strong className="font-semibold tabular-nums text-[var(--danger)]">
+                          {pendingRecallSummary.totalQty.toLocaleString('id-ID')} pcs
+                        </strong>{' '}
+                        · {pendingRecallSummary.items.length} produk · Restock dikunci sementara
+                      </p>
+                    </div>
+                  </div>
+
+                  <AdminButton
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setManualRecallModalOpen(true)}
+                    className="shrink-0"
+                  >
+                    <span>Detail</span>
+                    <ChevronRight className="size-4" aria-hidden="true" />
+                  </AdminButton>
+                </div>
+              </section>
+            ) : null
+
+          return (
+            <div>
+              {activeTab === 'stocks' ? (
+                <StocksPanel
+                  query={stocksQuery}
+                  centralProductsQuery={centralProductsQuery}
+                  financeData={financeQuery.data}
+                  editedStocks={editedStocks}
+                  changedIds={new Set(changedStocks.map((stock) => stock.product_id))}
+                  onQtyChange={setStockQty}
+                  onSave={() => updateStocks.mutate()}
+                  isSaving={updateStocks.isPending}
+                  onOpenLogs={() => setActiveTab('logs')}
+                  animateLoginEntrance={animateLoginEntrance}
+                  recallBanner={recallBanner}
+                />
+              ) : null}
             </div>
-          </section>
-        ) : null}
-        {activeTab === 'stocks' ? (
-          <StocksPanel
-            query={stocksQuery}
-            centralProductsQuery={centralProductsQuery}
-            financeData={financeQuery.data}
-            editedStocks={editedStocks}
-            changedIds={new Set(changedStocks.map((stock) => stock.product_id))}
-            onQtyChange={setStockQty}
-            onSave={() => updateStocks.mutate()}
-            isSaving={updateStocks.isPending}
-            onOpenLogs={() => setActiveTab('logs')}
-            animateLoginEntrance={animateLoginEntrance}
-          />
-        ) : null}
-        </div>
+          )
+        })()}
 
         {activeTab === 'order' ? (
           <OrderForm
@@ -807,21 +830,32 @@ function MitraPortal() {
         title={
           recallModalData
             ? recallModalData.status === 'pending'
-              ? recallModalData.isFullScope
-                ? 'Seluruh stok gudang Anda sedang ditarik'
-                : 'Stok cabang Anda sedang ditarik admin'
-              : 'Stok penarikan sudah diterima di gudang'
-            : 'Detail penarikan stok'
+              ? 'Penarikan stok'
+              : 'Stok sudah ditarik'
+            : 'Penarikan stok'
         }
         headerExtra={
           recallModalData ? (
-            <StatusBadge
-              tone={recallModalData.status === 'pending' ? 'warning' : 'success'}
-            >
-              {recallModalData.status === 'pending'
-                ? 'Menunggu penjemputan'
-                : 'Sudah ditarik ke gudang'}
-            </StatusBadge>
+            recallModalData.status === 'pending' ? (
+              <span
+                role="img"
+                aria-label="Mobil box penjemputan sedang berjalan"
+                title="Penjemputan stok"
+                className="inline-flex items-center gap-0.5 rounded-full bg-[var(--warning-soft)] px-2.5 py-0.5 text-[var(--warning)]"
+              >
+                <span className="relative inline-flex h-4 w-12 items-center overflow-hidden">
+                  <span className="delivery-road-dash absolute bottom-0.5 left-0 h-[1.5px] w-[calc(100%+12px)] opacity-45" />
+                  <Truck
+                    className="delivery-truck-drive relative z-10 size-3.5 shrink-0"
+                    strokeWidth={2.2}
+                    aria-hidden="true"
+                  />
+                </span>
+                <Store className="size-3.5 shrink-0 opacity-90" strokeWidth={2.2} aria-hidden="true" />
+              </span>
+            ) : (
+              <StatusBadge tone="success">Selesai</StatusBadge>
+            )
           ) : undefined
         }
         maxWidthClass="sm:max-w-md"
@@ -855,69 +889,49 @@ function MitraPortal() {
                   }
                 }}
               >
-                Saya mengerti
+                Tutup
               </AdminButton>
             </div>
           ) : null
         }
       >
         {recallModalData ? (
-          <div className="space-y-4">
-            <div className="grid grid-cols-2 gap-3 rounded-[12px] bg-[var(--surface-muted)] p-3.5">
-              <div>
-                <p className="text-[12px] leading-[16px] font-medium text-[var(--ink-muted)]">
-                  Total ditarik
-                </p>
-                <p className="num mt-0.5 text-[15px] leading-[22px] font-bold text-[var(--danger)]">
-                  {recallModalData.totalQty.toLocaleString('id-ID')} pcs ➔ 0
-                </p>
-              </div>
-              <div>
-                <p className="text-[12px] leading-[16px] font-medium text-[var(--ink-muted)]">
-                  Tanggal
-                </p>
-                <p className="num mt-0.5 text-[14px] leading-[20px] font-semibold text-[var(--ink)]">
-                  {formatRecallScheduleLabel(recallModalData.latestDateIso)}
-                </p>
-              </div>
+          <div className="space-y-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-[12px] bg-[var(--surface-muted)] px-3.5 py-2.5 text-[13px] tabular-nums">
+              <strong className="font-bold text-[var(--danger)]">
+                {recallModalData.totalQty.toLocaleString('id-ID')} pcs ditarik
+              </strong>
+              <span className="text-[var(--ink-muted)]">
+                {formatRecallScheduleLabel(recallModalData.latestDateIso)}
+              </span>
             </div>
 
             {recallModalData.reasons.length > 0 ? (
-              <div className="rounded-[12px] border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2.5">
-                <p className="text-[12px] leading-[16px] font-medium text-[var(--ink-muted)]">
-                  Alasan penarikan
-                </p>
-                <p className="mt-0.5 text-[13px] leading-[18px] text-[var(--ink)]">
-                  {recallModalData.reasons.join(' · ')}
-                </p>
-              </div>
+              <p className="px-0.5 text-[13px] leading-[18px] text-[var(--ink-muted)]">
+                {recallModalData.reasons.join(' · ')}
+              </p>
             ) : null}
 
-            <div>
-              <p className="mb-2 text-[13px] leading-[18px] font-semibold text-[var(--ink-muted)]">
-                Rincian produk ({recallModalData.items.length})
-              </p>
-              <div className="divide-y divide-[var(--border)] rounded-[12px] border border-[var(--border)] bg-[var(--surface-muted)]">
-                {recallModalData.items.map((item) => (
-                  <div
-                    key={item.product_id}
-                    className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-[13px]"
-                  >
-                    <span className="truncate font-medium text-[var(--ink)]">
-                      {item.product_name}
-                    </span>
-                    <StatusBadge tone="danger">
-                      {item.quantity.toLocaleString('id-ID')} pcs ➔ 0
-                    </StatusBadge>
-                  </div>
-                ))}
-              </div>
+            <div className="divide-y divide-[var(--border)]/70">
+              {recallModalData.items.map((item) => (
+                <div
+                  key={item.product_id}
+                  className="flex items-center justify-between gap-3 py-2.5 text-[13.5px]"
+                >
+                  <span className="truncate font-medium text-[var(--ink)]">
+                    {item.product_name}
+                  </span>
+                  <span className="shrink-0 font-semibold tabular-nums text-[var(--danger)]">
+                    -{item.quantity.toLocaleString('id-ID')} pcs
+                  </span>
+                </div>
+              ))}
             </div>
 
             {recallModalData.status === 'pending' ? (
-              <div className="rounded-[12px] border border-[var(--warning)]/25 bg-[var(--warning-soft)] px-3.5 py-2.5 text-[13px] leading-[18px] text-[var(--warning)]">
-                Barang sedang dalam status penarikan, mohon maaf untuk sementara waktu tidak bisa mengajukan barang terlebih dahulu.
-              </div>
+              <p className="rounded-[10px] bg-[var(--warning-soft)] px-3 py-2 text-[12.5px] leading-[18px] text-[var(--warning)]">
+                Pengajuan restock dikunci sementara selama penarikan.
+              </p>
             ) : null}
           </div>
         ) : null}
@@ -1020,6 +1034,7 @@ interface StocksPanelProps {
   isSaving: boolean
   onOpenLogs?: () => void
   animateLoginEntrance?: boolean
+  recallBanner?: ReactNode
 }
 
 function stockStatusToBadge(status: 'aman' | 'waspada' | 'kritis') {
@@ -1055,6 +1070,7 @@ function StocksPanel({
   onSave,
   isSaving,
   animateLoginEntrance = false,
+  recallBanner,
 }: StocksPanelProps) {
   const [confirmSaveOpen, setConfirmSaveOpen] = useState(false)
   const stockList = query.data ?? []
@@ -1062,145 +1078,164 @@ function StocksPanel({
 
   return (
     <section aria-labelledby="stock-heading" className="space-y-6 pb-20 lg:space-y-8 lg:pb-0">
-      {/* Hero Header: Gradasi merah Daisuki bersih — animasi tirai jatuh & memantul saat masuk dari /login */}
-      <div
-        className={`relative -mx-4 -mt-5 overflow-hidden rounded-b-[28px] bg-gradient-to-br from-[#D9302A] via-[#C32520] to-[#981A16] px-5 pt-6 pb-7 text-white sm:mx-0 sm:mt-0 sm:rounded-[24px] sm:px-7 sm:py-7 ${
-          animateLoginEntrance ? 'mitra-curtain-drop' : ''
-        }`}
-      >
-        {/* Aksen cahaya lembut dekoratif & pudar halus di tepi bawah */}
+      {/* Wrapper Hero Merah + Stok Gudang Pusat: meniban full-bleed di mobile (<640px), kartu terpisah rapi di desktop (>=640px) */}
+      <div className="sm:space-y-6">
+        {/* Hero Header: Gradasi merah Daisuki bersih — animasi tirai jatuh & memantul saat masuk dari /login */}
         <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -right-12 -top-16 size-64 rounded-full bg-white/12 blur-3xl"
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -bottom-20 -left-12 size-56 rounded-full bg-[#FF9A8B]/15 blur-3xl"
-        />
-
-        <div className="relative z-10 space-y-6 font-[var(--font-admin)]">
+          className={`relative z-10 -mx-4 -mt-5 overflow-hidden rounded-none bg-gradient-to-br from-[#D9302A] via-[#C32520] to-[#981A16] px-5 pt-6 pb-12 text-white sm:mx-0 sm:mt-0 sm:rounded-[24px] sm:px-7 sm:py-7 sm:shadow-[0_14px_34px_-18px_rgba(152,26,22,0.5)] ${
+            animateLoginEntrance ? 'mitra-curtain-drop' : ''
+          }`}
+        >
+          {/* Aksen cahaya lembut dekoratif & pudar halus di tepi bawah */}
           <div
-            className={`min-w-0 space-y-1 ${animateLoginEntrance ? 'mitra-hero-stagger' : ''}`}
-            style={
-              animateLoginEntrance
-                ? ({ '--hero-delay': '220ms' } as CSSProperties)
-                : undefined
-            }
-          >
-            <h1
-              id="stock-heading"
-              className="text-[20px] leading-[26px] font-normal tracking-[-0.015em] text-white sm:text-[22px] sm:leading-[28px]"
+            aria-hidden="true"
+            className="pointer-events-none absolute -right-12 -top-16 size-64 rounded-full bg-white/12 blur-3xl"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -bottom-20 -left-12 size-56 rounded-full bg-[#FF9A8B]/15 blur-3xl"
+          />
+
+          <div className="relative z-10 space-y-6 font-[var(--font-admin)]">
+            <div
+              className={`min-w-0 space-y-1 ${animateLoginEntrance ? 'mitra-hero-stagger' : ''}`}
+              style={
+                animateLoginEntrance
+                  ? ({ '--hero-delay': '220ms' } as CSSProperties)
+                  : undefined
+              }
             >
-              Laporan omset, stok toko anda dan Pusat
-            </h1>
-          </div>
-
-          {/* 1. Estimasi Penjualan Harian & Mingguan muncul berurutan satu per satu */}
-          {financeData ? (
-            <div className="grid grid-cols-1 gap-4 border-t border-white/15 pt-5 sm:grid-cols-2 sm:gap-0 sm:divide-x sm:divide-white/15">
-              <div
-                className={`min-w-0 sm:pr-6 ${animateLoginEntrance ? 'mitra-hero-stagger' : ''}`}
-                style={
-                  animateLoginEntrance
-                    ? ({ '--hero-delay': '350ms' } as CSSProperties)
-                    : undefined
-                }
+              <h1
+                id="stock-heading"
+                className="text-[20px] leading-[26px] font-normal tracking-[-0.015em] text-white sm:text-[22px] sm:leading-[28px]"
               >
-                <p className="text-[13px] leading-[18px] font-light text-white/80">
-                  Estimasi penjualan hari ini (WIB)
-                </p>
-                <p className="mt-1.5 text-[32px] leading-[38px] font-light tracking-[-0.025em] tabular-nums text-white sm:text-[36px] sm:leading-[42px]">
-                  <CountUpCurrency value={Number(financeData.sales_estimate_today)} />
-                </p>
-                <p className="mt-1.5 text-[13px] leading-[18px] font-light text-white/75 tabular-nums">
-                  {financeData.stock_outflow_units_today.toLocaleString('id-ID')} pcs keluar hari ini
-                </p>
-              </div>
-
-              <div
-                className={`min-w-0 border-t border-white/15 pt-4 sm:border-t-0 sm:pt-0 sm:pl-6 ${
-                  animateLoginEntrance ? 'mitra-hero-stagger' : ''
-                }`}
-                style={
-                  animateLoginEntrance
-                    ? ({ '--hero-delay': '490ms' } as CSSProperties)
-                    : undefined
-                }
-              >
-                <p className="text-[13px] leading-[18px] font-light text-white/80">
-                  Estimasi minggu ini (minggu {financeData.current_week})
-                </p>
-                <p className="mt-1.5 text-[28px] leading-[34px] font-light tracking-[-0.025em] tabular-nums text-white sm:text-[36px] sm:leading-[42px]">
-                  <CountUpCurrency value={Number(financeData.sales_estimate_current_week)} />
-                </p>
-                <p className="mt-1.5 text-[13px] leading-[18px] font-light text-white/75 tabular-nums">
-                  {financeData.stock_outflow_units_current_week.toLocaleString('id-ID')} pcs keluar ·{' '}
-                  {Number(financeData.current_week_start_date.slice(8))}–
-                  {Number(financeData.current_week_end_date.slice(8))}{' '}
-                  {financeData.current_month_label}
-                </p>
-              </div>
+                Laporan omset, stok toko anda dan Pusat
+              </h1>
             </div>
-          ) : null}
+
+            {/* 1. Estimasi Penjualan Harian & Mingguan muncul berurutan satu per satu */}
+            {financeData ? (
+              <div className="grid grid-cols-1 gap-4 border-t border-white/15 pt-5 sm:grid-cols-2 sm:gap-0 sm:divide-x sm:divide-white/15">
+                <div
+                  className={`min-w-0 sm:pr-6 ${animateLoginEntrance ? 'mitra-hero-stagger' : ''}`}
+                  style={
+                    animateLoginEntrance
+                      ? ({ '--hero-delay': '350ms' } as CSSProperties)
+                      : undefined
+                  }
+                >
+                  <p className="text-[13px] leading-[18px] font-light text-white/80">
+                    Estimasi penjualan hari ini (WIB)
+                  </p>
+                  <p className="mt-1.5 text-[32px] leading-[38px] font-light tracking-[-0.025em] tabular-nums text-white sm:text-[36px] sm:leading-[42px]">
+                    <CountUpCurrency value={Number(financeData.sales_estimate_today)} />
+                  </p>
+                  <p className="mt-1.5 text-[13px] leading-[18px] font-light text-white/75 tabular-nums">
+                    {financeData.stock_outflow_units_today.toLocaleString('id-ID')} pcs keluar hari ini
+                  </p>
+                </div>
+
+                <div
+                  className={`min-w-0 border-t border-white/15 pt-4 sm:border-t-0 sm:pt-0 sm:pl-6 ${
+                    animateLoginEntrance ? 'mitra-hero-stagger' : ''
+                  }`}
+                  style={
+                    animateLoginEntrance
+                      ? ({ '--hero-delay': '490ms' } as CSSProperties)
+                      : undefined
+                  }
+                >
+                  <p className="text-[13px] leading-[18px] font-light text-white/80">
+                    Estimasi minggu ini (minggu {financeData.current_week})
+                  </p>
+                  <p className="mt-1.5 text-[28px] leading-[34px] font-light tracking-[-0.025em] tabular-nums text-white sm:text-[36px] sm:leading-[42px]">
+                    <CountUpCurrency value={Number(financeData.sales_estimate_current_week)} />
+                  </p>
+                  <p className="mt-1.5 text-[13px] leading-[18px] font-light text-white/75 tabular-nums">
+                    {financeData.stock_outflow_units_current_week.toLocaleString('id-ID')} pcs keluar ·{' '}
+                    {Number(financeData.current_week_start_date.slice(8))}–
+                    {Number(financeData.current_week_end_date.slice(8))}{' '}
+                    {financeData.current_month_label}
+                  </p>
+                </div>
+              </div>
+            ) : null}
+          </div>
         </div>
+
+        {/* 2. Stok Gudang Pusat Daisuki — mobile: full-bleed sheet meniban hero merah; desktop: kartu lega proporsional */}
+        <SurfaceCard
+          data-tour="central-stock-card"
+          className={`relative z-20 -mx-4 -mt-7 rounded-t-[26px] rounded-b-none border-x-0 border-t border-b border-[var(--border)] bg-[var(--surface)] px-4 pt-5 pb-5 shadow-[0_-10px_28px_-14px_rgba(28,26,36,0.22)] sm:mx-0 sm:mt-0 sm:rounded-[20px] sm:border sm:px-6 sm:py-6 sm:shadow-[var(--shadow-card)] ${
+            animateLoginEntrance ? 'mitra-hero-stagger' : ''
+          }`}
+          style={
+            animateLoginEntrance
+              ? ({ '--hero-delay': '560ms' } as CSSProperties)
+              : undefined
+          }
+        >
+          <SectionHeader title="Stok gudang pusat Daisuki" className="mb-4" />
+
+          {centralProductsQuery.isLoading ? (
+            <SkeletonProductGrid count={4} label="Memuat stok gudang pusat..." />
+          ) : centralProductsQuery.isError ? (
+            <AdminErrorState
+              message={errorMessage(centralProductsQuery.error)}
+              onRetry={() => void centralProductsQuery.refetch()}
+            />
+          ) : centralProductsQuery.data?.length === 0 ? (
+            <AdminEmptyState
+              icon={<Store className="size-5" />}
+              title="Stok pusat belum tersedia"
+              description="Admin belum mengaktifkan produk untuk gudang pusat."
+            />
+          ) : (
+            <div className="grid grid-cols-2 gap-3 sm:gap-3.5 lg:grid-cols-4 lg:gap-4">
+              {centralProductsQuery.data?.map((product) => (
+                <div
+                  key={product.id}
+                  className="flex min-w-0 flex-col justify-between rounded-[var(--r-control)] border border-[var(--border)]/60 bg-[var(--surface-muted)]/85 px-3.5 py-3 sm:px-4 sm:py-3.5"
+                >
+                  <p
+                    className="line-clamp-2 text-[13px] leading-[18px] font-medium text-[var(--ink-muted)]"
+                    title={product.name}
+                  >
+                    {product.name}
+                  </p>
+                  <div className="mt-2 flex items-baseline gap-1">
+                    <strong className="text-[20px] leading-[26px] font-bold tabular-nums text-[var(--ink)] sm:text-[22px]">
+                      {product.central_stock.toLocaleString('id-ID')}
+                    </strong>
+                    <span className="text-[13px] leading-[18px] font-medium text-[var(--ink-muted)]">
+                      {product.unit}
+                    </span>
+                  </div>
+                  {product.central_stock <= 0 ? (
+                    <p className="mt-1 text-[12px] leading-[16px] font-semibold text-[var(--danger)]">
+                      Stok habis
+                    </p>
+                  ) : null}
+                </div>
+              ))}
+            </div>
+          )}
+        </SurfaceCard>
       </div>
 
-      {/* 2. Stok Gudang Pusat Daisuki (1 Kartu Putih Netral) */}
-      <SurfaceCard
-        data-tour="central-stock-card"
-        className={`p-4 sm:p-5 ${animateLoginEntrance ? 'mitra-hero-stagger' : ''}`}
-        style={
-          animateLoginEntrance
-            ? ({ '--hero-delay': '560ms' } as CSSProperties)
-            : undefined
-        }
-      >
-        <SectionHeader title="Stok gudang pusat Daisuki" className="mb-4" />
-
-        {centralProductsQuery.isLoading ? (
-          <SkeletonProductGrid count={4} label="Memuat stok gudang pusat..." />
-        ) : centralProductsQuery.isError ? (
-          <AdminErrorState
-            message={errorMessage(centralProductsQuery.error)}
-            onRetry={() => void centralProductsQuery.refetch()}
-          />
-        ) : centralProductsQuery.data?.length === 0 ? (
-          <AdminEmptyState
-            icon={<Store className="size-5" />}
-            title="Stok pusat belum tersedia"
-            description="Admin belum mengaktifkan produk untuk gudang pusat."
-          />
-        ) : (
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-4">
-            {centralProductsQuery.data?.map((product) => (
-              <div
-                key={product.id}
-                className="min-w-0 rounded-[var(--r-control)] bg-[var(--surface-muted)] px-3.5 py-3"
-              >
-                <p
-                  className="truncate text-[13px] leading-[18px] font-medium text-[var(--ink-muted)]"
-                  title={product.name}
-                >
-                  {product.name}
-                </p>
-                <div className="mt-1 flex items-baseline gap-1">
-                  <strong className="text-[20px] leading-[26px] font-bold tabular-nums text-[var(--ink)]">
-                    {product.central_stock.toLocaleString('id-ID')}
-                  </strong>
-                  <span className="text-[13px] leading-[18px] font-medium text-[var(--ink-muted)]">
-                    {product.unit}
-                  </span>
-                </div>
-                {product.central_stock <= 0 ? (
-                  <p className="mt-1 text-[12px] leading-[16px] font-semibold text-[var(--danger)]">
-                    Stok habis
-                  </p>
-                ) : null}
-              </div>
-            ))}
-          </div>
-        )}
-      </SurfaceCard>
+      {/* Notifikasi penarikan stok (berada di bawah hero & stok pusat agar tidak menabrak header atas) */}
+      {recallBanner ? (
+        <div
+          className={animateLoginEntrance ? 'mitra-hero-stagger' : undefined}
+          style={
+            animateLoginEntrance
+              ? ({ '--hero-delay': '610ms' } as CSSProperties)
+              : undefined
+          }
+        >
+          {recallBanner}
+        </div>
+      ) : null}
 
       {/* 3. Section Stok Saya (Grid ProductCard) */}
       <div

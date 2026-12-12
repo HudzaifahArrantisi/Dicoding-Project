@@ -169,6 +169,14 @@ Before starting, ask the user when antislop applies: during the work, or after i
 ### Catatan Perubahan Harian (Daily Changelog)
 
 #### 2026-12-12
+- **Penyederhanaan Kartu Daftar Stok Cabang Mitra Admin (`apps/web/src/routes/admin.tsx`)**:
+  - Merampingkan setiap kartu pada seksi **Stok cabang mitra** menjadi 1 baris bersih (`min-h-[56px]`) yang hanya menampilkan **nama mitra** di kiri dan **pemasukan (omzet kotor)** di kanan beserta ikon chevron (menghapus nomor urut, titik status, meta tipe/jumlah produk/belum update, teks `pcs keluar`, dan garis pemisah dalam kartu); detail stok lengkap tetap dapat dibuka lewat modal saat kartu diklik.
+- **Perbaikan Posisi & Animasi Notifikasi Penarikan Stok Mitra (`apps/web/src/routes/mitra.tsx`)**:
+  - Memindahkan kartu notifikasi **Stok ditarik admin** dari posisi atas hero merah ke area konten di bawah **Stok gudang pusat Daisuki** (tepat di atas **Stok saya**) agar tidak menabrak header merah di mode mobile.
+  - Mengganti badge teks `Menunggu penjemputan` (baik di kartu notifikasi maupun di modal detail penarikan) dengan animasi ikon mobil box berjalan menuju toko (`.delivery-truck-drive` + `.delivery-road-dash` + `Store`) seperti pada halaman Status Pesanan Mitra, serta memperbaiki teks ringkasan agar tidak terpotong.
+- **Penyesuaian Layout Overlapping Sheet Mobile & Desktop Stok Mitra + Penghapusan Tab `Menunggu stok` (`apps/web/src/routes/mitra.tsx`)**:
+  - Menyesuaikan section kedua (**Stok gudang pusat Daisuki**) pada tab Stok Mitra agar di mode mobile (`<640px`) tampil *full-bleed* (`-mx-4 rounded-t-[26px] border-x-0`) yang naik meniban bagian bawah hero merah (`-mt-7 z-20`) sehingga ruang terasa jauh lebih luas, sedangkan di desktop (`>=640px`) tetap berupa kartu terpisah yang proporsional dengan nama produk 2 baris (`line-clamp-2`) agar tidak terpotong.
+  - Menghapus tab filter `Menunggu stok` (`ditunda`) yang tidak terpakai dari bar filter Status Pesanan Mitra.
 - **Default Tab Status Pesanan Mitra (`selesai` jika tidak ada pesanan aktif) (`apps/web/src/lib/mitra-order-tracking.ts`, `mitra-order-tracking.test.ts`, `apps/web/src/routes/mitra.tsx`)**:
   - Memperbarui `pickDefaultOrderStatusFilter()` agar secara otomatis memilih tab status pesanan yang sedang aktif (prioritas: `dalam_pengiriman` ➔ `dipacking` ➔ `disetujui` ➔ `diproses` ➔ `ditunda`), dan jika tidak ada pesanan aktif maka default langsung masuk ke tab **`Selesai`** (bukan `Semua` atau `Ditolak`).
   - Menambahkan auto-scroll pill filter aktif ke tengah strip horizontal agar tab `Selesai` atau tab aktif langsung terlihat di layar mobile/desktop.

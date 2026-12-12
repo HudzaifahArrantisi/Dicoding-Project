@@ -5605,6 +5605,7 @@ function StockPanel({
   const queryClient = useQueryClient()
   const [selectedPartnerId, setSelectedPartnerId] = useState<string | null>(null)
   const [selectedRecall, setSelectedRecall] = useState<StockRecall | null>(null)
+  const [recallConfirmOpen, setRecallConfirmOpen] = useState(false)
   const [recallModalOpen, setRecallModalOpen] = useState(false)
   const [recallSelectedPartnerIds, setRecallSelectedPartnerIds] = useState<string[]>([])
   const [recallModalRegion, setRecallModalRegion] = useState<string>('semua')
@@ -5855,6 +5856,7 @@ function StockPanel({
       pickup_photo_data_url?: string
     }) => completeStockRecall(id, { pickup_note, pickup_photo_data_url }),
     onSuccess: async () => {
+      setRecallConfirmOpen(false)
       setSelectedRecall(null)
       resetPickupProofDraft()
       await queryClient.invalidateQueries({ queryKey: ['admin-stock-recalls'] })
@@ -6664,6 +6666,7 @@ function StockPanel({
               open={selectedRecall !== null}
               onOpenChange={(open) => {
                 if (!open && !completeRecall.isPending) {
+                  setRecallConfirmOpen(false)
                   setSelectedRecall(null)
                   resetPickupProofDraft()
                 }
@@ -6893,15 +6896,7 @@ function StockPanel({
                             <AdminButton
                               variant="primary"
                               size="md"
-                              onClick={() => {
-                                if (window.confirm(`Konfirmasi barang penarikan ${lossSummary.total_qty.toLocaleString('id-ID')} pcs dari ${selectedRecall.partner_name} sudah diterima fisik di gudang?`)) {
-                                  completeRecall.mutate({
-                                    id: selectedRecall.id,
-                                    pickup_note: pickupNote.trim() || undefined,
-                                    pickup_photo_data_url: pickupPhotoDataUrl ?? undefined,
-                                  })
-                                }
-                              }}
+                              onClick={() => setRecallConfirmOpen(true)}
                               disabled={completeRecall.isPending || isCompressingPickupPhoto}
                             >
                               <CheckCircle2 className="size-4" aria-hidden="true" />
@@ -6915,6 +6910,63 @@ function StockPanel({
                 </Dialog.Content>
               </Dialog.Portal>
             </Dialog.Root>
+
+            <AdminModal
+              open={recallConfirmOpen && selectedRecall !== null}
+              onOpenChange={(nextOpen) => {
+                if (!nextOpen && !completeRecall.isPending) {
+                  setRecallConfirmOpen(false)
+                }
+              }}
+              maxWidthClass="sm:max-w-md"
+              closeLabel="Tutup konfirmasi penerimaan barang"
+              title="Barang sudah diterima di gudang?"
+              description={
+                selectedRecall
+                  ? `${selectedRecall.partner_name} · ${calculateRecallLoss(selectedRecall.items).total_qty.toLocaleString('id-ID')} pcs`
+                  : undefined
+              }
+              footer={
+                <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:items-center sm:justify-end">
+                  <AdminButton
+                    type="button"
+                    variant="outline"
+                    size="md"
+                    disabled={completeRecall.isPending}
+                    onClick={() => setRecallConfirmOpen(false)}
+                    className="w-full sm:w-auto"
+                  >
+                    Belum diterima
+                  </AdminButton>
+                  <AdminButton
+                    type="button"
+                    variant="primary"
+                    size="md"
+                    disabled={completeRecall.isPending || !selectedRecall}
+                    onClick={() => {
+                      if (!selectedRecall) return
+                      completeRecall.mutate({
+                        id: selectedRecall.id,
+                        pickup_note: pickupNote.trim() || undefined,
+                        pickup_photo_data_url: pickupPhotoDataUrl ?? undefined,
+                      })
+                    }}
+                    className="w-full sm:w-auto"
+                  >
+                    {completeRecall.isPending ? (
+                      <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <CheckCircle2 className="size-4" aria-hidden="true" />
+                    )}
+                    <span>{completeRecall.isPending ? 'Menyimpan...' : 'Ya, sudah diterima'}</span>
+                  </AdminButton>
+                </div>
+              }
+            >
+              <p className="text-[13.5px] leading-[20px] text-[var(--ink-muted)]">
+                Pastikan seluruh barang penarikan sudah diterima fisik di gudang pusat sebelum mengonfirmasi. Status penarikan akan berubah menjadi selesai dan restock cabang dibuka kembali.
+              </p>
+            </AdminModal>
           </div>
         )
       })() : null}
@@ -6990,74 +7042,38 @@ function StockPanel({
           />
         ) : null}
 
-        <div className="space-y-3">
-          {branchGroups.slice(0, visibleBranches).map((group, index) => {
-            const statusDotClass =
-              group.overall_status === 'aman'
-                ? 'bg-[var(--success)]'
-                : group.overall_status === 'waspada'
-                  ? 'bg-[var(--warning)]'
-                  : 'bg-[var(--danger)]'
-            const statusLabel =
-              group.overall_status === 'aman'
-                ? 'Aman'
-                : group.overall_status === 'waspada'
-                  ? 'Waspada'
-                  : 'Kritis'
+        <div className="space-y-2">
+          {branchGroups.slice(0, visibleBranches).map((group) => {
+            const revenueLabel = finance
+              ? Number(branchGross.get(group.partner_id)?.gross ?? 0).toLocaleString('id-ID', {
+                  style: 'currency',
+                  currency: 'IDR',
+                  maximumFractionDigits: 0,
+                })
+              : financeQuery.isError
+                ? 'Belum tersedia'
+                : 'Memuat...'
 
             return (
-              <ListRow
+              <button
                 key={group.partner_id}
+                type="button"
                 onClick={() => setSelectedPartnerId(group.partner_id)}
-                leading={
-                  <span className="grid size-8 place-items-center rounded-[var(--r-control)] bg-[var(--surface-muted)] text-[13px] font-semibold tabular-nums text-[var(--ink-muted)]">
-                    {index + 1}
+                className="flex min-h-[56px] w-full cursor-pointer items-center justify-between gap-3 rounded-[var(--r-card)] border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-left shadow-[var(--shadow-card)] transition-colors duration-150 ease-out hover:bg-[var(--surface-muted)]/60 sm:px-5"
+              >
+                <span className="min-w-0 flex-1 truncate text-[15px] leading-[22px] font-semibold text-[var(--ink)]">
+                  {group.partner_name}
+                </span>
+                <span className="flex shrink-0 items-center gap-2">
+                  <span className="text-[15px] leading-[22px] font-bold tabular-nums text-[var(--ink)]">
+                    {revenueLabel}
                   </span>
-                }
-                title={group.partner_name}
-                badge={
-                  <span
-                    role="img"
-                    aria-label={`Status stok: ${statusLabel}`}
-                    title={`Status stok: ${statusLabel}`}
-                    className={`inline-block size-2.5 shrink-0 rounded-full ${statusDotClass}`}
+                  <ChevronRight
+                    className="size-4 shrink-0 text-[var(--ink-muted)]"
+                    aria-hidden="true"
                   />
-                }
-                meta={
-                  <>
-                    <span className="capitalize">{group.partner_type}</span>
-                    <span aria-hidden="true">·</span>
-                    <span>{group.items.length} produk</span>
-                    {group.is_stale ? (
-                      <>
-                        <span aria-hidden="true">·</span>
-                        <span className="inline-flex items-center gap-1">
-                          <Clock className="size-3.5 shrink-0" aria-hidden="true" />
-                          Belum update
-                        </span>
-                      </>
-                    ) : null}
-                  </>
-                }
-                rightPrimary={
-                  finance
-                    ? Number(branchGross.get(group.partner_id)?.gross ?? 0).toLocaleString('id-ID', {
-                        style: 'currency',
-                        currency: 'IDR',
-                        maximumFractionDigits: 0,
-                      })
-                    : financeQuery.isError
-                      ? 'Belum tersedia'
-                      : 'Memuat...'
-                }
-                rightSecondary={
-                  finance ? (
-                    <span className="tabular-nums">
-                      {Number(branchGross.get(group.partner_id)?.units ?? 0).toLocaleString('id-ID')} pcs keluar
-                    </span>
-                  ) : null
-                }
-              />
+                </span>
+              </button>
             )
           })}
 
