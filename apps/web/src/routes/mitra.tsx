@@ -283,8 +283,8 @@ function MitraPortal() {
     [recallsQuery.data, stocksQuery.data],
   )
   const isFullRecallAutoOpen =
-    Boolean(fullRecallAlert) &&
-    fullRecallAlert?.status === 'completed' &&
+    fullRecallAlert !== null &&
+    fullRecallAlert.status === 'completed' &&
     !seenRecallKeys.includes(fullRecallAlert.key)
 
   const pendingRecallSummary = useMemo(() => {
@@ -314,7 +314,7 @@ function MitraPortal() {
   }, [pendingRecalls, stocksQuery.data?.length])
 
   const recallModalData = useMemo(() => {
-    if (isFullRecallAutoOpen && fullRecallAlert) {
+    if (isFullRecallAutoOpen) {
       return fullRecallAlert
     }
     if (manualRecallModalOpen && pendingRecalls.length > 0) {
@@ -860,7 +860,7 @@ function MitraPortal() {
         onOpenChange={(open) => {
           if (!open) {
             setManualRecallModalOpen(false)
-            if (isFullRecallAutoOpen && fullRecallAlert) {
+            if (isFullRecallAutoOpen) {
               markRecallSeen(fullRecallAlert.key)
             }
           }
