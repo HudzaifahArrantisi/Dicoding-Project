@@ -169,6 +169,8 @@ Before starting, ask the user when antislop applies: during the work, or after i
 ### Catatan Perubahan Harian (Daily Changelog)
 
 #### 2026-12-12
+- **Penyederhanaan Kartu Daftar Pesanan di Halaman Persetujuan Pesanan Admin (`apps/web/src/routes/admin.tsx`)**:
+  - Merampingkan setiap kartu pada halaman **Persetujuan pesanan** Admin agar hanya menampilkan **nama mitra**, **hari, tanggal, bulan, dan jam** (`Sabtu, 12 Desember · 05.59`), serta **badge status pesanan** beserta ikon chevron `>` (menghapus pill tipe mitra, jumlah produk, nomor PO, total pcs, dan badge bukti foto dari daftar ringkas; seluruh detail tetap tersedia di modal saat kartu diklik).
 - **Skala Angka & Sparkline KPI Responsif Berbasis Container Query untuk iPad/Tablet (`apps/web/src/components/ui-app/primitives.tsx`, `apps/web/src/components/ui-app/sales-area-chart.tsx`)**:
   - Menambahkan `[container-type:inline-size]` pada `StatCard`, mengganti `break-words` pada nominal KPI menjadi `whitespace-nowrap` dengan ukuran font fluid berbasis lebar kartu (`text-[clamp(14px,7.2cqw,24px)]` / `text-[clamp(22px,11cqw,28px)]`), serta membuat `SalesSparkline` berskala fluid (`w-[clamp(54px,26cqw,96px)] aspect-[108/40]`) agar nominal Rupiah di halaman utama Admin tidak pernah terpotong ke baris kedua saat lebar layar berubah di iPad/tablet.
 - **Penyatuan Judul Section & Elemen ke Dalam Border Card Section di Semua Halaman Admin & Mitra (`apps/web/src/routes/admin.tsx`, `apps/web/src/routes/mitra.tsx`)**:

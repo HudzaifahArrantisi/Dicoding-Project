@@ -167,6 +167,7 @@ daisuki-inventory/
 ## Catatan Perubahan Harian (Daily Changelog)
 
 ### 2026-12-12
+- **Penyederhanaan Kartu Daftar Pesanan Admin (`apps/web/src/routes/admin.tsx`)**: Merampingkan kartu daftar **Persetujuan pesanan** Admin agar hanya menampilkan **nama mitra**, **hari, tanggal, bulan, dan jam** (`Sabtu, 12 Desember · 05.59`), serta **status pesanan** saja.
 - **Skala Nominal KPI & Sparkline Responsif iPad/Tablet (`ui-app/primitives.tsx`, `ui-app/sales-area-chart.tsx`)**: Menerapkan CSS container query (`[container-type:inline-size]`), `whitespace-nowrap`, dan ukuran fluid `clamp(..., cqw, ...)` pada nominal `StatCard` serta lebar `SalesSparkline` agar angka penjualan di halaman utama Admin selalu tampil 1 baris rapi di semua ukuran layar iPad/tablet/desktop.
 - **Penyatuan Judul Section ke Dalam Border Card Section (`routes/admin.tsx`, `routes/mitra.tsx`)**: Membungkus semua `SectionHeader` beserta grid/elemen isinya di dalam 1 wadah kartu ber-border di seluruh halaman Admin & Mitra (`Kondisi Operasional Seluruh Cabang`, `Stok gudang pusat`, `Stok cabang mitra`, `Ringkasan per periode`, `Riwayat penarikan`, `Stok saya`, `Foto profil`, `Data mitra`, `Wilayah`, `Akun`).
 - **Penghapusan Latar Merah Judul Halaman & Section (`components/ui-app/layout.tsx`)**: Menghapus latar gradasi merah pada `PageHeader` dan `SectionHeader` agar semua judul halaman dan section (seperti `Stok gudang pusat Daisuki`, `Stok saya`, dll.) tampil bersih dengan teks `var(--ink)`.

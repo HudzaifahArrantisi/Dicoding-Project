@@ -89,7 +89,6 @@ import {
   MessageSquare,
   Minus,
   Package,
-  Pencil,
   Plus,
   RefreshCw,
   RotateCcw,
@@ -5216,123 +5215,58 @@ function PartnerManagementPanel() {
         </div>
       ) : null}
 
-      {/* Daftar Mitra */}
-      <div className="space-y-2.5">
-        {filteredPartners.slice(0, visiblePartners).map((partner, index) => {
+      {/* Daftar Mitra (ringkas: hanya informasi inti, klik baris untuk detail & aksi) */}
+      <div className="space-y-2">
+        {filteredPartners.slice(0, visiblePartners).map((partner) => {
           const isSelected = selectedPartnerIds.has(partner.id)
-          const regionSummary = [
-            partner.district_name,
-            partner.regency_name,
-            partner.province_name,
-          ]
-            .filter(Boolean)
-            .join(', ')
+          const locationShort =
+            partner.regency_name ||
+            partner.district_name ||
+            partner.province_name ||
+            ''
           const partnerTypeDisplay =
             partner.type === 'lainnya'
               ? partner.type_other || 'Lainnya'
               : partner.type.charAt(0).toUpperCase() + partner.type.slice(1)
+          const subLine = [partnerTypeDisplay, locationShort || partner.pic_name]
+            .filter(Boolean)
+            .join(' · ')
 
           return (
             <article
               key={partner.id}
-              className={`flex flex-col justify-between gap-3 rounded-[var(--r-card)] border bg-[var(--surface)] p-4 shadow-[var(--shadow-card)] transition-colors duration-150 sm:flex-row sm:items-center sm:gap-4 sm:px-5 ${
+              className={`flex items-center gap-3 rounded-[var(--r-card)] border bg-[var(--surface)] px-3.5 py-3 shadow-[var(--shadow-card)] transition-colors duration-150 sm:px-4 ${
                 isSelected
                   ? 'border-[var(--brand)] bg-[var(--brand-soft)]/25'
-                  : 'border-[var(--border)] hover:bg-[var(--surface-muted)]/40'
+                  : 'border-[var(--border)] hover:bg-[var(--surface-muted)]/45'
               }`}
             >
-              <div className="flex min-w-0 flex-1 items-start gap-3">
-                <div className="flex items-center pt-1">
-                  <input
-                    type="checkbox"
-                    id={`select-partner-${partner.id}`}
-                    checked={isSelected}
-                    onChange={() => toggleSelectPartner(partner.id)}
-                    aria-label={`Pilih mitra ${partner.name}`}
-                    className="admin-checkbox"
-                  />
-                </div>
+              <input
+                type="checkbox"
+                id={`select-partner-${partner.id}`}
+                checked={isSelected}
+                onChange={() => toggleSelectPartner(partner.id)}
+                aria-label={`Pilih mitra ${partner.name}`}
+                className="admin-checkbox shrink-0"
+              />
 
-                <span className="grid size-8 shrink-0 place-items-center rounded-[var(--r-control)] bg-[var(--surface-muted)] text-xs font-semibold tabular-nums text-[var(--ink-muted)]">
-                  {index + 1}
-                </span>
-
+              <button
+                type="button"
+                onClick={() => setSelectedDetailPartner(partner)}
+                className="flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-3 text-left"
+              >
                 <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setSelectedDetailPartner(partner)}
-                      className="max-w-full cursor-pointer truncate text-left text-[15px] leading-[22px] font-semibold text-[var(--ink)] hover:text-[var(--brand)]"
-                    >
-                      {partner.name}
-                    </button>
-                    <StatusBadge tone="neutral" hideDot>
-                      {partnerTypeDisplay}
-                    </StatusBadge>
-                    {partner.username ? (
-                      <span className="hidden truncate text-xs text-[var(--ink-muted)] md:inline">
-                        @{partner.username}
-                      </span>
-                    ) : null}
-                  </div>
-
-                  <p className="mt-1 truncate text-[13px] leading-[18px] text-[var(--ink-muted)]">
-                    <span>
-                      PIC:{' '}
-                      <strong className="font-medium text-[var(--ink)]">
-                        {partner.pic_name || '—'}
-                      </strong>
-                    </span>
-                    {partner.pic_phone ? (
-                      <span>
-                        {' '}· Telp:{' '}
-                        <strong className="font-medium tabular-nums text-[var(--ink)]">
-                          {partner.pic_phone}
-                        </strong>
-                      </span>
-                    ) : null}
-                    {regionSummary ? (
-                      <span>
-                        {' '}· Wilayah:{' '}
-                        <span className="font-medium text-[var(--ink)]">
-                          {regionSummary}
-                        </span>
-                      </span>
-                    ) : null}
+                  <p className="truncate text-[14.5px] leading-[20px] font-semibold text-[var(--ink)]">
+                    {partner.name}
                   </p>
+                  {subLine ? (
+                    <p className="mt-0.5 truncate text-[12.5px] leading-[18px] text-[var(--ink-muted)]">
+                      {subLine}
+                    </p>
+                  ) : null}
                 </div>
-              </div>
-
-              <div className="flex shrink-0 items-center gap-2 border-t border-[var(--border)] pt-3 sm:border-t-0 sm:pt-0">
-                <AdminButton
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setSelectedDetailPartner(partner)}
-                  className="flex-1 sm:flex-initial"
-                >
-                  Detail
-                </AdminButton>
-                <AdminButton
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => openEdit(partner)}
-                  aria-label={`Ubah profil ${partner.name}`}
-                  className="flex-1 sm:flex-initial"
-                >
-                  <Pencil className="size-3.5" aria-hidden="true" />
-                  <span>Ubah</span>
-                </AdminButton>
-                <AdminButton
-                  variant="danger-soft"
-                  size="sm"
-                  onClick={() => setPartnerToDelete(partner)}
-                  aria-label={`Nonaktifkan ${partner.name}`}
-                  className="flex-1 sm:flex-initial"
-                >
-                  <Trash2 className="size-3.5" aria-hidden="true" />
-                  <span>Nonaktifkan</span>
-                </AdminButton>
-              </div>
+                <ChevronRight className="size-4 shrink-0 text-[var(--ink-muted)]" aria-hidden="true" />
+              </button>
             </article>
           )
         })}
@@ -7704,49 +7638,37 @@ function OrderPanel({
       ) : null}
 
       {filteredOrders.length > 0 ? (
-        <div className="space-y-2.5">
+        <div className="space-y-2">
           {filteredOrders.slice(0, visibleOrders).map((order) => {
-            const totalRequested = order.items.reduce(
-              (sum, item) => sum + item.qty_requested,
-              0,
-            )
-            const totalApproved = order.items.reduce(
-              (sum, item) => sum + (item.qty_approved ?? item.qty_requested),
-              0,
-            )
-            const partnerTypeLabel =
-              order.partner_type === 'kafe'
-                ? 'Kafe'
-                : order.partner_type === 'hotel'
-                  ? 'Hotel'
-                  : order.partner_type === 'restoran'
-                    ? 'Restoran'
-                    : order.partner_type === 'minimarket'
-                      ? 'Minimarket'
-                      : order.partner_type
+            const createdDate = new Date(order.created_at)
+            const isValidDate = !Number.isNaN(createdDate.getTime())
+            const dayDateMonth = isValidDate
+              ? createdDate.toLocaleDateString('id-ID', {
+                  weekday: 'long',
+                  day: 'numeric',
+                  month: 'long',
+                })
+              : ''
+            const timeLabel = isValidDate
+              ? createdDate.toLocaleTimeString('id-ID', {
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })
+              : ''
+            const dateTimeLabel =
+              dayDateMonth && timeLabel
+                ? `${dayDateMonth} · ${timeLabel}`
+                : dayDateMonth || timeLabel
 
-            const usesApprovedQty =
-              order.status === 'disetujui' ||
-              order.status === 'dipacking' ||
-              order.status === 'dalam_pengiriman' ||
-              order.status === 'selesai'
-            const orderQty = usesApprovedQty ? totalApproved : totalRequested
-
-            const badgeElement =
+            const statusBadge =
               order.status === 'selesai' ? (
-                order.receipt_photo_present ? (
-                  <StatusBadge tone="success">Bukti ada</StatusBadge>
-                ) : (
-                  <StatusBadge tone="warning">
-                    {order.receipt_proof_requested_at ? 'Bukti diminta' : 'Tanpa foto'}
-                  </StatusBadge>
-                )
+                <StatusBadge tone="success">Selesai</StatusBadge>
               ) : order.status === 'dipacking' ? (
-                <StatusBadge tone="neutral">Siap kirim</StatusBadge>
+                <StatusBadge tone="neutral">Dipacking</StatusBadge>
               ) : order.status === 'disetujui' ? (
-                <StatusBadge tone="success">Perlu packing</StatusBadge>
+                <StatusBadge tone="success">Disetujui</StatusBadge>
               ) : order.status === 'dalam_pengiriman' ? (
-                <StatusBadge tone="warning">Dikirim</StatusBadge>
+                <StatusBadge tone="warning">Dalam pengiriman</StatusBadge>
               ) : order.status === 'ditunda' ? (
                 <StatusBadge tone="warning">Menunggu stok</StatusBadge>
               ) : order.status === 'ditolak' ? (
@@ -7754,38 +7676,37 @@ function OrderPanel({
               ) : order.status === 'dibatalkan' ? (
                 <StatusBadge tone="neutral">Dibatalkan</StatusBadge>
               ) : (
-                <StatusBadge tone="neutral">Perlu tinjau</StatusBadge>
+                <StatusBadge tone="neutral">Menunggu persetujuan</StatusBadge>
               )
 
             return (
-              <ListRow
+              <button
                 key={order.id}
-                buttonRef={(element) => {
+                ref={(element) => {
                   orderTriggerRefs.current[order.id] = element
                 }}
-                title={order.partner_name}
-                badge={
-                  partnerTypeLabel ? (
-                    <StatusBadge tone="neutral" hideDot>
-                      {partnerTypeLabel}
-                    </StatusBadge>
-                  ) : undefined
-                }
-                meta={
-                  <span className="tabular-nums">
-                    <span>{order.items.length} produk</span>
-                    {usesApprovedQty && totalApproved !== totalRequested ? (
-                      <span> · diminta {totalRequested}</span>
-                    ) : null}
-                    <span> · {formatDetailedDateTime(order.created_at)}</span>
-                    <span> · </span>
-                    <span className="font-mono text-xs">{order.order_no}</span>
-                  </span>
-                }
-                rightPrimary={`${orderQty.toLocaleString('id-ID')} pcs`}
-                rightSecondary={badgeElement}
+                type="button"
                 onClick={() => setSelectedOrderId(order.id)}
-              />
+                className="flex min-h-[64px] w-full cursor-pointer items-center justify-between gap-3 rounded-[var(--r-card)] border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-left shadow-[var(--shadow-card)] transition-colors duration-150 ease-out hover:bg-[var(--surface-muted)]/60 sm:px-5"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-[15px] leading-[22px] font-semibold text-[var(--ink)]">
+                    {order.partner_name}
+                  </div>
+                  {dateTimeLabel ? (
+                    <div className="mt-0.5 truncate text-[13px] leading-[18px] font-medium tabular-nums text-[var(--ink-muted)]">
+                      {dateTimeLabel}
+                    </div>
+                  ) : null}
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  {statusBadge}
+                  <ChevronRight
+                    className="size-4 shrink-0 text-[var(--ink-muted)]"
+                    aria-hidden="true"
+                  />
+                </div>
+              </button>
             )
           })}
           {filteredOrders.length > visibleOrders ? (
