@@ -5,6 +5,7 @@ type LlmRequest = {
   userMessage: string;
   timeoutMs?: number;
   modelChoice?: string;
+  onStatus?: (stage: string, label: string) => void;
 };
 export type LlmCallStatus = "ok" | "timeout" | "error" | "disabled";
 export type LlmProviderId = "tunnel" | "openrouter" | "cloudflare_ai";
@@ -1627,6 +1628,7 @@ export async function generateLlmReply({
   userMessage,
   timeoutMs,
   modelChoice,
+  onStatus,
 }: LlmRequest): Promise<string | null> {
   lastLlmUsage = null;
   lastLlmProvider = null;
@@ -1678,7 +1680,11 @@ export async function generateLlmReply({
 
     let planResult: Awaited<ReturnType<typeof invokeProvider>> = null;
     if (!shouldBypassPlanner) {
+      onStatus?.("llm_planning", "Menyusun rencana analisis & struktur jawaban...");
       for (const [idx, plannerProvider] of plannerOrder.entries()) {
+        if (idx > 0) {
+          onStatus?.("llm_fallback", "Mengalihkan penyusunan rencana ke model cadangan...");
+        }
         const preferredPlannerModel =
           choice.planner && idx === 0 && plannerProvider.id === choice.planner.provider
             ? choice.planner.model
@@ -1720,7 +1726,14 @@ export async function generateLlmReply({
         ].join("\n")
       : userMessage;
 
+    if (planResult) {
+      onStatus?.("llm_executing", "Menulis jawaban lengkap sesuai rencana analisis...");
+    }
+
     for (const [idx, executorProvider] of executorOrder.entries()) {
+      if (idx > 0) {
+        onStatus?.("llm_fallback", "Mengalihkan ke model AI cadangan...");
+      }
       const preferredExecutorModel =
         choice.executor && idx === 0 && executorProvider.id === choice.executor.provider
           ? choice.executor.model
@@ -1784,6 +1797,9 @@ export async function generateLlmReply({
         : "round_robin";
 
   for (const [idx, provider] of ordered.entries()) {
+    if (idx > 0) {
+      onStatus?.("llm_fallback", "Mengalihkan ke model AI cadangan...");
+    }
     const preferredModel =
       choice.kind === "provider" && idx === 0 && provider.id === choice.provider
         ? choice.model

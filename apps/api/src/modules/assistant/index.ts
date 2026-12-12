@@ -528,6 +528,7 @@ export const assistantModule = new Elysia({ prefix: "/assistant" })
           hasOperationalKeyword
         ),
       );
+      emit("building_context", "Menyusun konteks stok & performa cabang untuk AI...");
       const systemPrompt = needsOperationalFacts
         ? buildMitraRagPrompt(context, model, previousIntent, {
             summary: memory?.summary ?? "",
@@ -547,6 +548,7 @@ export const assistantModule = new Elysia({ prefix: "/assistant" })
             ? `<pesan_pengguna>\nPesan asli: ${message}\nMaksud ternormalisasi: ${standaloneQuery}\n</pesan_pengguna>`
             : `<pesan_pengguna>\n${message}\n</pesan_pengguna>`,
           modelChoice: body.model_choice,
+          onStatus: emit,
         });
         if (llmReply) {
           emit("verifying", "Memverifikasi kesesuaian angka & fakta laporan...");
@@ -975,6 +977,7 @@ export const assistantModule = new Elysia({ prefix: "/assistant" })
     ]);
 
     // 2. Machine Learning model daisuki.pkl
+    emit("model_inference", "Menganalisis pola operasional & arsip data dengan daisuki.pkl...");
     const model: ModelResult = { ...await withinModelBudget(understandAdminMessage(effectiveMessage), 5000, emptyModel) };
     const [monthlySummaries, archived] = await Promise.all([
       loadMonthlyHistoricalSummaries(effectiveMessage, model.monthly_archive),
@@ -1034,6 +1037,7 @@ export const assistantModule = new Elysia({ prefix: "/assistant" })
       .join("\n")
       .slice(-3000);
 
+    emit("building_context", "Menyusun konteks fakta, omset & referensi laporan...");
     const systemPrompt = buildAdminRagPrompt({
       context,
       model,
@@ -1061,7 +1065,11 @@ export const assistantModule = new Elysia({ prefix: "/assistant" })
           systemPrompt,
           userMessage: `<pesan_pengguna>\n${message}\n</pesan_pengguna>`,
           modelChoice: body.model_choice,
+          onStatus: emit,
         });
+        if (llmReply) {
+          emit("verifying", "Memverifikasi kelengkapan data & format jawaban...");
+        }
         grounded = Boolean(llmReply && llmReply.trim().length > 0);
       } catch (error) {
         console.warn("[ADMIN ASSISTANT] 9Router gagal:", error instanceof Error ? error.message : "Error");

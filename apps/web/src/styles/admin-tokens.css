@@ -720,6 +720,116 @@
   will-change: transform;
 }
 
+/* AI Thinking Feed: UX text state swaps & shimmer aktif (compositor-friendly) */
+@keyframes ai-status-swap-in-kf {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 85%, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes ai-status-swap-out-kf {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, -85%, 0);
+  }
+}
+
+@keyframes ai-thinking-shimmer-kf {
+  0% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: -100% 50%;
+  }
+}
+
+@keyframes ai-step-enter-kf {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes ai-step-check-kf {
+  0% {
+    opacity: 0.4;
+    transform: scale(0.7);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(1.12);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes ai-step-ring-kf {
+  0% {
+    opacity: 0.65;
+    transform: scale(0.85);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(2.2);
+  }
+}
+
+.ai-status-swap-in {
+  animation: ai-status-swap-in-kf 260ms cubic-bezier(0.23, 1, 0.32, 1) both;
+  will-change: transform, opacity;
+}
+
+.ai-status-swap-out {
+  animation: ai-status-swap-out-kf 220ms cubic-bezier(0.23, 1, 0.32, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.ai-thinking-shimmer-text {
+  background-image: linear-gradient(
+    90deg,
+    var(--ink) 0%,
+    var(--ink) 38%,
+    var(--ink-muted) 50%,
+    var(--ink) 62%,
+    var(--ink) 100%
+  );
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: ai-thinking-shimmer-kf 1.9s linear infinite;
+}
+
+.ai-step-enter {
+  animation: ai-step-enter-kf 240ms cubic-bezier(0.23, 1, 0.32, 1) both;
+  will-change: transform, opacity;
+}
+
+.ai-step-check {
+  animation: ai-step-check-kf 240ms cubic-bezier(0.23, 1, 0.32, 1) both;
+  will-change: transform, opacity;
+}
+
+.ai-step-dot-ring {
+  animation: ai-step-ring-kf 1.35s cubic-bezier(0.23, 1, 0.32, 1) infinite;
+  will-change: transform, opacity;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .admin-skeleton,
   .admin-shell [role='status'] .animate-pulse,
@@ -736,9 +846,20 @@
   .status-clock-minute,
   .status-check-pop,
   .status-pack-item,
-  .status-pack-box {
+  .status-pack-box,
+  .ai-status-swap-in,
+  .ai-status-swap-out,
+  .ai-step-enter,
+  .ai-step-check,
+  .ai-step-dot-ring {
     animation: none !important;
     transition: none !important;
+  }
+
+  .ai-thinking-shimmer-text {
+    animation: none !important;
+    background-image: none;
+    color: var(--ink);
   }
 
   .delivery-truck-drive {

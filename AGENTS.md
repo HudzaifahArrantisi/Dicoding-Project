@@ -169,6 +169,9 @@ Before starting, ask the user when antislop applies: during the work, or after i
 ### Catatan Perubahan Harian (Daily Changelog)
 
 #### 2026-12-12
+- **Animasi UX Text State Swaps & Tahapan SSE Real pada AI Thinking Feed (`apps/web/src/components/inventory/ai-thinking-feed.tsx`, `apps/web/src/styles/admin-tokens.css`, `apps/api/src/modules/assistant/index.ts`, `apps/api/src/modules/assistant/llm-client.ts`)**:
+  - Menambahkan animasi vertical text state swap (`.ai-status-swap-in` / `.ai-status-swap-out`), teks shimmer aktif (`.ai-thinking-shimmer-text`), transisi masuk tahap (`.ai-step-enter`), pop ceklis selesai (`.ai-step-check`), dan cincin denyut aktif (`.ai-step-dot-ring`) dengan dukungan penuh `prefers-reduced-motion` pada `AiThinkingFeed`.
+  - Menambahkan emisi SSE `event: status` nyata dari backend di setiap tahap sistem sebenarnya (`model_inference` daisuki.pkl Admin, `building_context` RAG Mitra & Admin, `llm_planning` / `llm_executing` / `llm_fallback` di `generateLlmReply`, serta `verifying` pasca-respons LLM Admin).
 - **Penyederhanaan Kartu Daftar Pesanan di Halaman Persetujuan Pesanan Admin (`apps/web/src/routes/admin.tsx`)**:
   - Merampingkan setiap kartu pada halaman **Persetujuan pesanan** Admin agar hanya menampilkan **nama mitra**, **hari, tanggal, bulan, dan jam** (`Sabtu, 12 Desember · 05.59`), serta **badge status pesanan** beserta ikon chevron `>` (menghapus pill tipe mitra, jumlah produk, nomor PO, total pcs, dan badge bukti foto dari daftar ringkas; seluruh detail tetap tersedia di modal saat kartu diklik).
 - **Skala Angka & Sparkline KPI Responsif Berbasis Container Query untuk iPad/Tablet (`apps/web/src/components/ui-app/primitives.tsx`, `apps/web/src/components/ui-app/sales-area-chart.tsx`)**:
