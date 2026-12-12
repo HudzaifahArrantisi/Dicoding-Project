@@ -169,6 +169,8 @@ Before starting, ask the user when antislop applies: during the work, or after i
 ### Catatan Perubahan Harian (Daily Changelog)
 
 #### 2026-12-12
+- **Perbaikan Code checks GitHub Actions (`apps/web/src/routes/mitra.tsx`)**:
+  - Menghapus dua pengecekan truthiness `fullRecallAlert` yang redundan karena kondisi konstan `isFullRecallAutoOpen` sudah menjamin alert tersedia; validasi null dan status disederhanakan agar ESLint lulus tanpa mengubah perilaku modal.
 - **Animasi UX Text State Swaps & Tahapan SSE Real pada AI Thinking Feed (`apps/web/src/components/inventory/ai-thinking-feed.tsx`, `apps/web/src/styles/admin-tokens.css`, `apps/api/src/modules/assistant/index.ts`, `apps/api/src/modules/assistant/llm-client.ts`)**:
   - Menambahkan animasi vertical text state swap (`.ai-status-swap-in` / `.ai-status-swap-out`), teks shimmer aktif (`.ai-thinking-shimmer-text`), transisi masuk tahap (`.ai-step-enter`), pop ceklis selesai (`.ai-step-check`), dan cincin denyut aktif (`.ai-step-dot-ring`) dengan dukungan penuh `prefers-reduced-motion` pada `AiThinkingFeed`.
   - Menambahkan emisi SSE `event: status` nyata dari backend di setiap tahap sistem sebenarnya (`model_inference` daisuki.pkl Admin, `building_context` RAG Mitra & Admin, `llm_planning` / `llm_executing` / `llm_fallback` di `generateLlmReply`, serta `verifying` pasca-respons LLM Admin).

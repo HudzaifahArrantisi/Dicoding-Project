@@ -167,6 +167,7 @@ daisuki-inventory/
 ## Catatan Perubahan Harian (Daily Changelog)
 
 ### 2026-12-12
+- **Perbaikan Code checks GitHub Actions (`apps/web/src/routes/mitra.tsx`)**: Menghapus dua pengecekan truthiness `fullRecallAlert` yang redundan karena kondisi konstan `isFullRecallAutoOpen` sudah menjamin alert tersedia; validasi null dan status disederhanakan tanpa mengubah perilaku modal.
 - **Animasi UX Text State Swaps & SSE Thinking Real (`ai-thinking-feed.tsx`, `admin-tokens.css`, `assistant/index.ts`, `assistant/llm-client.ts`)**: Menambahkan animasi vertical text state swap, shimmer teks aktif, step enter, dan check-pop pada `AiThinkingFeed` (dengan `prefers-reduced-motion`) serta memperkaya emisi SSE nyata dari backend (`model_inference`, `building_context`, `llm_planning`, `llm_executing`, `llm_fallback`, `verifying`).
 - **Penyederhanaan Kartu Daftar Pesanan Admin (`apps/web/src/routes/admin.tsx`)**: Merampingkan kartu daftar **Persetujuan pesanan** Admin agar hanya menampilkan **nama mitra**, **hari, tanggal, bulan, dan jam** (`Sabtu, 12 Desember · 05.59`), serta **status pesanan** saja.
 - **Skala Nominal KPI & Sparkline Responsif iPad/Tablet (`ui-app/primitives.tsx`, `ui-app/sales-area-chart.tsx`)**: Menerapkan CSS container query (`[container-type:inline-size]`), `whitespace-nowrap`, dan ukuran fluid `clamp(..., cqw, ...)` pada nominal `StatCard` serta lebar `SalesSparkline` agar angka penjualan di halaman utama Admin selalu tampil 1 baris rapi di semua ukuran layar iPad/tablet/desktop.
