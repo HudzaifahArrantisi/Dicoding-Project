@@ -1073,6 +1073,7 @@ function StocksPanel({
   recallBanner,
 }: StocksPanelProps) {
   const [confirmSaveOpen, setConfirmSaveOpen] = useState(false)
+  const [estimatePeriod, setEstimatePeriod] = useState<'day' | 'week'>('day')
   const stockList = query.data ?? []
   const changedStocks = stockList.filter((s) => changedIds.has(s.product_id))
 
@@ -1080,13 +1081,13 @@ function StocksPanel({
     <section aria-labelledby="stock-heading" className="space-y-6 pb-20 lg:space-y-8 lg:pb-0">
       {/* Wrapper Hero Merah + Stok Gudang Pusat: meniban full-bleed di mobile (<640px), kartu terpisah rapi di desktop (>=640px) */}
       <div className="sm:space-y-6">
-        {/* Hero Header: Gradasi merah Daisuki bersih — animasi tirai jatuh & memantul saat masuk dari /login */}
+        {/* Hero Header: Brand Daisuki Inventory + 1 baris saldo estimasi dengan toggle Day / Week */}
         <div
-          className={`relative z-10 -mx-4 -mt-5 overflow-hidden rounded-none bg-gradient-to-br from-[#D9302A] via-[#C32520] to-[#981A16] px-5 pt-6 pb-12 text-white sm:mx-0 sm:mt-0 sm:rounded-[24px] sm:px-7 sm:py-7 sm:shadow-[0_14px_34px_-18px_rgba(152,26,22,0.5)] ${
+          className={`relative z-10 -mx-4 -mt-5 overflow-hidden rounded-none bg-gradient-to-br from-[#D9302A] via-[#C32520] to-[#981A16] px-5 pt-5 pb-12 text-white sm:mx-0 sm:mt-0 sm:rounded-[24px] sm:px-7 sm:py-6 sm:shadow-[0_14px_34px_-18px_rgba(152,26,22,0.5)] ${
             animateLoginEntrance ? 'mitra-curtain-drop' : ''
           }`}
         >
-          {/* Aksen cahaya lembut dekoratif & pudar halus di tepi bawah */}
+          {/* Aksen cahaya lembut dekoratif */}
           <div
             aria-hidden="true"
             className="pointer-events-none absolute -right-12 -top-16 size-64 rounded-full bg-white/12 blur-3xl"
@@ -1096,68 +1097,111 @@ function StocksPanel({
             className="pointer-events-none absolute -bottom-20 -left-12 size-56 rounded-full bg-[#FF9A8B]/15 blur-3xl"
           />
 
-          <div className="relative z-10 space-y-6 font-[var(--font-admin)]">
+          <div className="relative z-10 space-y-5 font-[var(--font-admin)]">
+            {/* Baris atas: Ikon & teks Daisuki Inventory + toggle Day / Week */}
             <div
-              className={`min-w-0 space-y-1 ${animateLoginEntrance ? 'mitra-hero-stagger' : ''}`}
+              className={`flex flex-wrap items-center justify-between gap-3 ${
+                animateLoginEntrance ? 'mitra-hero-stagger' : ''
+              }`}
               style={
                 animateLoginEntrance
                   ? ({ '--hero-delay': '220ms' } as CSSProperties)
                   : undefined
               }
             >
-              <h1
-                id="stock-heading"
-                className="text-[20px] leading-[26px] font-normal tracking-[-0.015em] text-white sm:text-[22px] sm:leading-[28px]"
-              >
-                Laporan omset, stok toko anda dan Pusat
-              </h1>
+              <div className="flex min-w-0 items-center gap-2.5">
+                <div className="grid size-9 shrink-0 place-items-center rounded-[12px] bg-white p-1 shadow-[0_4px_14px_-4px_rgba(26,26,46,0.28)]">
+                  <img
+                    src="/icons/Maskot%20Camilan%20Daisuki%20Ceria.png"
+                    alt=""
+                    aria-hidden="true"
+                    className="size-full object-contain"
+                  />
+                </div>
+                <h1
+                  id="stock-heading"
+                  className="flex items-center gap-2 text-[17px] leading-[22px] font-bold tracking-[-0.02em] text-white sm:text-[18px]"
+                >
+                  <span>Daisuki</span>
+                  <span className="rounded-full border border-white/30 bg-white/15 px-2.5 py-0.5 text-[11px] font-semibold tracking-normal text-white">
+                    Inventory
+                  </span>
+                </h1>
+              </div>
+
+              {financeData ? (
+                <div
+                  role="group"
+                  aria-label="Pilih periode estimasi pemasukan"
+                  className="inline-flex shrink-0 items-center rounded-full border border-white/20 bg-black/15 p-0.5 backdrop-blur-xs"
+                >
+                  <button
+                    type="button"
+                    aria-pressed={estimatePeriod === 'day'}
+                    onClick={() => setEstimatePeriod('day')}
+                    className={`min-h-8 cursor-pointer rounded-full px-3.5 text-[12px] font-semibold transition-all duration-150 ${
+                      estimatePeriod === 'day'
+                        ? 'bg-white text-[#B42318] shadow-xs'
+                        : 'text-white/80 hover:text-white'
+                    }`}
+                  >
+                    Day
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={estimatePeriod === 'week'}
+                    onClick={() => setEstimatePeriod('week')}
+                    className={`min-h-8 cursor-pointer rounded-full px-3.5 text-[12px] font-semibold transition-all duration-150 ${
+                      estimatePeriod === 'week'
+                        ? 'bg-white text-[#B42318] shadow-xs'
+                        : 'text-white/80 hover:text-white'
+                    }`}
+                  >
+                    Week
+                  </button>
+                </div>
+              ) : null}
             </div>
 
-            {/* 1. Estimasi Penjualan Harian & Mingguan muncul berurutan satu per satu */}
+            {/* 1 baris tampilan saldo estimasi sesuai periode yang dipilih (Day / Week) */}
             {financeData ? (
-              <div className="grid grid-cols-1 gap-4 border-t border-white/15 pt-5 sm:grid-cols-2 sm:gap-0 sm:divide-x sm:divide-white/15">
-                <div
-                  className={`min-w-0 sm:pr-6 ${animateLoginEntrance ? 'mitra-hero-stagger' : ''}`}
-                  style={
-                    animateLoginEntrance
-                      ? ({ '--hero-delay': '350ms' } as CSSProperties)
-                      : undefined
-                  }
-                >
-                  <p className="text-[13px] leading-[18px] font-light text-white/80">
-                    Estimasi penjualan hari ini (WIB)
-                  </p>
-                  <p className="mt-1.5 text-[32px] leading-[38px] font-light tracking-[-0.025em] tabular-nums text-white sm:text-[36px] sm:leading-[42px]">
-                    <CountUpCurrency value={Number(financeData.sales_estimate_today)} />
-                  </p>
-                  <p className="mt-1.5 text-[13px] leading-[18px] font-light text-white/75 tabular-nums">
-                    {financeData.stock_outflow_units_today.toLocaleString('id-ID')} pcs keluar hari ini
-                  </p>
-                </div>
-
-                <div
-                  className={`min-w-0 border-t border-white/15 pt-4 sm:border-t-0 sm:pt-0 sm:pl-6 ${
-                    animateLoginEntrance ? 'mitra-hero-stagger' : ''
-                  }`}
-                  style={
-                    animateLoginEntrance
-                      ? ({ '--hero-delay': '490ms' } as CSSProperties)
-                      : undefined
-                  }
-                >
-                  <p className="text-[13px] leading-[18px] font-light text-white/80">
-                    Estimasi minggu ini (minggu {financeData.current_week})
-                  </p>
-                  <p className="mt-1.5 text-[28px] leading-[34px] font-light tracking-[-0.025em] tabular-nums text-white sm:text-[36px] sm:leading-[42px]">
-                    <CountUpCurrency value={Number(financeData.sales_estimate_current_week)} />
-                  </p>
-                  <p className="mt-1.5 text-[13px] leading-[18px] font-light text-white/75 tabular-nums">
-                    {financeData.stock_outflow_units_current_week.toLocaleString('id-ID')} pcs keluar ·{' '}
-                    {Number(financeData.current_week_start_date.slice(8))}–
-                    {Number(financeData.current_week_end_date.slice(8))}{' '}
-                    {financeData.current_month_label}
-                  </p>
-                </div>
+              <div
+                key={estimatePeriod}
+                className={`border-t border-white/15 pt-4 ${
+                  animateLoginEntrance ? 'mitra-hero-stagger' : 'sk-reveal'
+                }`}
+                style={
+                  animateLoginEntrance
+                    ? ({ '--hero-delay': '350ms' } as CSSProperties)
+                    : undefined
+                }
+              >
+                <p className="text-[13px] leading-[18px] font-light text-white/80">
+                  {estimatePeriod === 'day'
+                    ? 'Estimasi pemasukan hari ini (WIB)'
+                    : `Estimasi pemasukan minggu ini (minggu ${financeData.current_week})`}
+                </p>
+                <p className="mt-1.5 text-[34px] leading-[40px] font-light tracking-[-0.025em] tabular-nums text-white sm:text-[38px] sm:leading-[44px]">
+                  <CountUpCurrency
+                    value={Number(
+                      estimatePeriod === 'day'
+                        ? financeData.sales_estimate_today
+                        : financeData.sales_estimate_current_week,
+                    )}
+                  />
+                </p>
+                <p className="mt-1.5 text-[13px] leading-[18px] font-light tabular-nums text-white/75">
+                  {estimatePeriod === 'day' ? (
+                    `${financeData.stock_outflow_units_today.toLocaleString('id-ID')} pcs keluar hari ini`
+                  ) : (
+                    <>
+                      {financeData.stock_outflow_units_current_week.toLocaleString('id-ID')} pcs keluar ·{' '}
+                      {Number(financeData.current_week_start_date.slice(8))}–
+                      {Number(financeData.current_week_end_date.slice(8))}{' '}
+                      {financeData.current_month_label}
+                    </>
+                  )}
+                </p>
               </div>
             ) : null}
           </div>

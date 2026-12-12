@@ -169,6 +169,10 @@ Before starting, ask the user when antislop applies: during the work, or after i
 ### Catatan Perubahan Harian (Daily Changelog)
 
 #### 2026-12-12
+- **Penghapusan Latar Merah pada Semua Judul Halaman & Judul Section Admin & Mitra (`apps/web/src/components/ui-app/layout.tsx`)**:
+  - Menghapus latar gradasi merah (`from-[#D9302A] to-[#B7211C]`) dari `PageHeader` (`<h1>`) dan `SectionHeader` (`<h2>`) sehingga seluruh judul halaman dan judul section (termasuk `Stok gudang pusat Daisuki`, `Stok saya`, `Status pesanan`, `Stok cabang mitra`, dll.) tampil bersih dengan tipografi warna `var(--ink)`.
+- **Hero Estimasi 1-Nominal (`Day` / `Week`) + Brand `Daisuki Inventory` di Portal Mitra (`apps/web/src/routes/mitra.tsx`)**:
+  - Mengganti judul `"Laporan omset, stok toko anda dan Pusat"` di header merah Mitra dengan ikon maskot Daisuki + tulisan **Daisuki Inventory**, serta menyederhanakan tampilan estimasi menjadi 1 baris nominal saja yang dapat diganti secara instan melalui 2 tombol toggle **`Day`** / **`Week`** (berlaku di mobile maupun desktop).
 - **Penyederhanaan Kartu Daftar Stok Cabang Mitra Admin (`apps/web/src/routes/admin.tsx`)**:
   - Merampingkan setiap kartu pada seksi **Stok cabang mitra** menjadi 1 baris bersih (`min-h-[56px]`) yang hanya menampilkan **nama mitra** di kiri dan **pemasukan (omzet kotor)** di kanan beserta ikon chevron (menghapus nomor urut, titik status, meta tipe/jumlah produk/belum update, teks `pcs keluar`, dan garis pemisah dalam kartu); detail stok lengkap tetap dapat dibuka lewat modal saat kartu diklik.
 - **Perbaikan Posisi & Animasi Notifikasi Penarikan Stok Mitra (`apps/web/src/routes/mitra.tsx`)**:

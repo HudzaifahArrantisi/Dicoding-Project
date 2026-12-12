@@ -167,6 +167,8 @@ daisuki-inventory/
 ## Catatan Perubahan Harian (Daily Changelog)
 
 ### 2026-12-12
+- **Penghapusan Latar Merah Judul Halaman & Section (`components/ui-app/layout.tsx`)**: Menghapus latar gradasi merah pada `PageHeader` dan `SectionHeader` agar semua judul halaman dan section (seperti `Stok gudang pusat Daisuki`, `Stok saya`, dll.) tampil bersih dengan teks `var(--ink)`.
+- **Hero Estimasi `Day` / `Week` & Brand `Daisuki Inventory` Mitra (`apps/web/src/routes/mitra.tsx`)**: Mengganti judul hero merah Mitra menjadi ikon + tulisan **Daisuki Inventory** dan menampilkan 1 baris saldo estimasi dengan 2 tombol pilihan **`Day`** / **`Week`**.
 - **Penyederhanaan Daftar Stok Cabang Mitra Admin (`apps/web/src/routes/admin.tsx`)**: Merampingkan kartu daftar **Stok cabang mitra** menjadi 1 baris bersih yang hanya menampilkan **nama mitra** dan **pemasukan** (omzet kotor) saja agar lebih ringkas di mobile dan desktop.
 - **Perbaikan Posisi & Animasi Notifikasi Penarikan Stok Mitra (`apps/web/src/routes/mitra.tsx`)**: Memindahkan notifikasi **Stok ditarik admin** ke bawah hero merah & stok gudang pusat (di atas **Stok saya**) agar tidak menabrak hero, serta mengganti badge `Menunggu penjemputan` dengan animasi ikon mobil box berjalan menuju toko (`.delivery-truck-drive`).
 - **Layout Overlapping Sheet Stok Mitra & Hapus Tab `Menunggu stok` (`apps/web/src/routes/mitra.tsx`)**: Membuat section **Stok gudang pusat Daisuki** full-bleed meniban hero merah di mobile (`<640px`) agar lebih luas, menyempurnakan proporsi kartu & teks 2 baris di desktop (`>=640px`), serta menghapus filter tab `Menunggu stok` yang tidak terpakai.
