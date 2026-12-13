@@ -40,9 +40,21 @@ async function publishKv(source: string, key = "daisuki") {
   if (!token || !account || !namespace) throw new Error("Secret Cloudflare KV belum lengkap");
   const content = await readFile(source);
   if (content.byteLength > 25 * 1024 * 1024) throw new Error("JSON model melebihi batas KV 25 MiB");
-  const bundle = JSON.parse(content.toString("utf8")) as { format_version?: number; intent?: unknown; analysis_retrieval?: unknown };
-  if (bundle.format_version !== 1 || (key === "daisuki" ? !bundle.intent : !bundle.analysis_retrieval)) {
-    throw new Error("JSON model tidak valid");
+  const bundle = JSON.parse(content.toString("utf8")) as {
+    format_version?: number;
+    intent?: unknown;
+    analysis_retrieval?: unknown;
+    monthly_summary?: unknown;
+  };
+  const isValid =
+    bundle.format_version === 1 &&
+    (key === "daisuki"
+      ? Boolean(bundle.intent)
+      : key.startsWith("daisuki-month-")
+        ? Boolean(bundle.monthly_summary)
+        : Boolean(bundle.analysis_retrieval));
+  if (!isValid) {
+    throw new Error(`JSON model tidak valid (${key})`);
   }
   const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${account}/storage/kv/namespaces/${namespace}/values/${key}`, {
     method: "PUT",

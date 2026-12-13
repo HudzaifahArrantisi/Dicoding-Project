@@ -168,6 +168,14 @@ Before starting, ask the user when antislop applies: during the work, or after i
 
 ### Catatan Perubahan Harian (Daily Changelog)
 
+#### 2026-12-13
+- **Perbaikan Validasi Publikasi KV Shard Bulanan pada GitHub Actions AI Training (`apps/api/scripts/analysis-actions-runner.ts`)**:
+  - Memperbaiki validasi `publishKv()` yang sebelumnya melempar error `JSON model tidak valid` untuk file shard bulanan `daisuki-month-YYYY-MM.json` (karena hanya memeriksa `bundle.analysis_retrieval`, padahal `export_worker_classifier.py` mengekspor key `monthly_summary` untuk shard bulanan).
+- **Penghapusan Menu Log Pengiriman & Default Tab `Selesai` Pesanan Admin (`apps/web/src/components/admin/navigation.tsx`, `apps/web/src/routes/admin.tsx`)**:
+  - Menghapus menu/halaman `Log pengiriman` (`shipments`) yang tumpang tindih dengan tab Pesanan, mengarahkan pintasan Chat AI `delivery` ke `Pesanan ➔ Dalam pengiriman`, serta menambahkan `pickDefaultAdminOrderCategory()` agar default tab **Persetujuan pesanan** otomatis menuju `Selesai` bila tidak ada pesanan aktif (`Menunggu`, `Disetujui`, `Dalam pengiriman`).
+- **Standarisasi Pembagian 4 Minggu Per Bulan pada Ringkasan Penjualan Mingguan (`apps/api/src/modules/orders/finance-week.ts`, `apps/api/src/modules/orders/index.ts`, `apps/api/src/modules/orders/finance-week.test.ts`)**:
+  - Mengubah `getWibMonthCalendarWeeks()` dan agregasi SQL `/orders/finance/weekly-history` dari pemotongan Senin–Minggu (yang bisa menghasilkan 5–6 minggu per bulan) menjadi tepat **4 minggu per bulan** berbasis blok 7 hari dari tanggal 1: **Minggu 1 (1–7)**, **Minggu 2 (8–14)**, **Minggu 3 (15–21)**, dan **Minggu 4 (22–akhir bulan: 9 hari untuk bulan 30 hari, 10 hari untuk bulan 31 hari, 7/8 hari untuk Februari)**, dengan nama hari kalender asli pada setiap rentang tanggal (mis. November 2026: `1–7 (Min–Sab)` s/d `22–30 (Min–Sen)`; Desember 2026: `1–7 (Sel–Sen)` s/d `22–31 (Sel–Kam)`).
+
 #### 2026-12-12
 - **Perbaikan Code checks GitHub Actions (`apps/web/src/routes/mitra.tsx`)**:
   - Menghapus dua pengecekan truthiness `fullRecallAlert` yang redundan karena kondisi konstan `isFullRecallAutoOpen` sudah menjamin alert tersedia; validasi null dan status disederhanakan agar ESLint lulus tanpa mengubah perilaku modal.

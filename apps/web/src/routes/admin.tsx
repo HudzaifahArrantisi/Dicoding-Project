@@ -71,7 +71,6 @@ import {
   Bell,
   Building2,
   Calendar,
-  Camera,
   Check,
   CheckCheck,
   CheckCircle2,
@@ -151,7 +150,6 @@ import {
   type StockRecall,
   getProducts,
   getOrders,
-  getShipmentLogs,
   getAdminNotifications,
   markNotificationRead,
   markAllNotificationsRead,
@@ -177,7 +175,6 @@ import {
   resolveImageUrl,
   type AlertOrder,
   type NotificationFeed,
-  type ShipmentLogPage,
   type WeeklySummary,
   type LiveWeeklyDetail,
   type AIInsights,
@@ -232,7 +229,6 @@ type AdminTab =
   | 'stocks'
   | 'recalls'
   | 'orders'
-  | 'shipments'
   | 'partners'
   | 'data-science'
   | 'ai-insights'
@@ -243,6 +239,19 @@ type OrderCategoryTab =
   | 'dalam_pengiriman'
   | 'selesai'
   | 'ditolak'
+
+function pickDefaultAdminOrderCategory(orderList: readonly Order[]): OrderCategoryTab {
+  if (orderList.some((o) => o.status === 'diproses' || o.status === 'ditunda')) {
+    return 'menunggu'
+  }
+  if (orderList.some((o) => o.status === 'disetujui' || o.status === 'dipacking')) {
+    return 'disetujui'
+  }
+  if (orderList.some((o) => o.status === 'dalam_pengiriman')) {
+    return 'dalam_pengiriman'
+  }
+  return 'selesai'
+}
 
 
 function CurrencyToggle({
@@ -324,190 +333,6 @@ function formatDetailedDateTime(dateInput: string | Date | null | undefined): st
   const minutes = String(date.getMinutes()).padStart(2, '0')
 
   return `${datePart} jam ${hours}.${minutes}`
-}
-
-function ShipmentLogPanel({
-  page,
-  query,
-  onPageChange,
-  onViewOrder,
-}: {
-  page: number
-  query: UseQueryResult<ShipmentLogPage>
-  onPageChange: (page: number) => void
-  onViewOrder: (id: string, category: OrderCategoryTab) => void
-}) {
-  const result = query.data
-  const totalPages = Math.max(1, Math.ceil((result?.total ?? 0) / (result?.page_size ?? 20)))
-
-  return (
-    <section className="space-y-6" aria-labelledby="shipment-log-title">
-      <PageHeader
-        title="Log pengiriman"
-        titleId="shipment-log-title"
-        description="Pantau riwayat pengiriman barang ke cabang mitra beserta bukti penerimaan."
-        count={result?.total ? `${result.total} kiriman` : undefined}
-        actions={
-          <AdminButton
-            variant="outline"
-            size="md"
-            onClick={() => void query.refetch()}
-            disabled={query.isFetching}
-          >
-            <RotateCcw
-              className={`size-4 ${query.isFetching ? 'animate-spin' : ''}`}
-              aria-hidden="true"
-            />
-            <span>Segarkan</span>
-          </AdminButton>
-        }
-      />
-
-      {query.isError ? (
-        <AdminErrorState
-          message={getErrorMessage(query.error)}
-          onRetry={() => void query.refetch()}
-        />
-      ) : null}
-      {query.isLoading ? <AdminSkeleton label="Memuat log pengiriman..." rows={4} /> : null}
-      {!query.isLoading && !query.isError && result?.data.length === 0 ? (
-        <AdminEmptyState
-          icon={<Truck className="size-5" />}
-          title="Belum ada pengiriman"
-          description="Log pengiriman akan muncul setelah pesanan ditandai dalam pengiriman."
-        />
-      ) : null}
-
-      {result?.data.length ? (
-        <ul className="grid grid-cols-1 gap-3 sm:gap-4 md:grid-cols-2">
-          {result.data.map((entry) => {
-            const sentAt = new Intl.DateTimeFormat('id-ID', {
-              day: 'numeric',
-              month: 'short',
-              hour: '2-digit',
-              minute: '2-digit',
-              timeZone: 'Asia/Jakarta',
-            }).format(new Date(entry.shipped_at))
-            const totalQty = entry.items.reduce(
-              (sum, item) => sum + (item.qty_approved ?? 0),
-              0,
-            )
-            const received = entry.status === 'selesai'
-            const proofUrl =
-              received && entry.receipt_photo_data_url
-                ? resolveImageUrl(entry.receipt_photo_data_url)
-                : null
-
-            const handleOpenOrder = () =>
-              onViewOrder(
-                entry.id,
-                received ? 'selesai' : 'dalam_pengiriman',
-              )
-
-            return (
-              <li key={entry.id} className="min-w-0">
-                <div
-                  role="button"
-                  tabIndex={0}
-                  onClick={handleOpenOrder}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter' || event.key === ' ') {
-                      event.preventDefault()
-                      handleOpenOrder()
-                    }
-                  }}
-                  aria-label={`Lihat pesanan ${entry.partner_name} (${entry.order_no})`}
-                  className="group flex h-full min-w-0 cursor-pointer flex-col justify-between gap-4 rounded-[var(--r-card)] border border-[var(--border)] bg-[var(--surface)] p-4 shadow-[var(--shadow-card)] transition-colors duration-150 hover:bg-[var(--surface-muted)]/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand)] sm:p-5"
-                >
-                  <div className="flex min-w-0 items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <h2 className="truncate text-[15px] font-semibold leading-[22px] text-[var(--ink)]">
-                        {entry.partner_name}
-                      </h2>
-                      <p className="mt-1 truncate text-[13px] leading-[18px] tabular-nums text-[var(--ink-muted)]">
-                        {sentAt} WIB
-                      </p>
-                      <p className="mt-0.5 truncate font-mono text-xs leading-4 text-[var(--ink-muted)]">
-                        {entry.order_no}
-                      </p>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-2">
-                      {!received ? (
-                        <StatusBadge tone="warning">Dikirim</StatusBadge>
-                      ) : null}
-                      <ChevronRight
-                        className="size-4 text-[var(--ink-muted)] transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-[var(--ink)]"
-                        aria-hidden="true"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-between gap-3 border-t border-[var(--border)] pt-3">
-                    <p className="text-sm tabular-nums text-[var(--ink-muted)]">
-                      <span className="font-semibold text-[var(--ink)]">
-                        {totalQty} pcs
-                      </span>
-                      <span> · {entry.items.length} produk</span>
-                    </p>
-                    {proofUrl ? (
-                      <a
-                        href={proofUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        aria-label={`Lihat bukti foto penerimaan ${entry.partner_name}`}
-                        title="Bukti foto"
-                        onClick={(event) => {
-                          event.stopPropagation()
-                          if (!proofUrl.startsWith('data:')) return
-                          event.preventDefault()
-                          const win = window.open('')
-                          if (!win) return
-                          win.document.write(
-                            `<!DOCTYPE html><html><head><title>Bukti ${entry.order_no}</title><meta name="viewport" content="width=device-width, initial-scale=1.0"><style>body{margin:0;background:#0f172a;display:flex;justify-content:center;align-items:center;min-height:100vh;}img{max-width:95vw;max-height:95vh;object-fit:contain;border-radius:8px;}</style></head><body><img src="${proofUrl}" alt="Bukti penerimaan" /></body></html>`,
-                          )
-                          win.document.close()
-                        }}
-                        className="inline-flex size-11 shrink-0 items-center justify-center rounded-[var(--r-control)] border border-[var(--border)] bg-[var(--surface)] text-[var(--ink-muted)] transition-colors duration-150 hover:bg-[var(--surface-muted)] hover:text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand)] sm:size-9"
-                      >
-                        <Camera className="size-4" aria-hidden="true" />
-                      </a>
-                    ) : null}
-                  </div>
-                </div>
-              </li>
-            )
-          })}
-        </ul>
-      ) : null}
-
-      {(result?.total ?? 0) > (result?.page_size ?? 20) ? (
-        <nav
-          className="flex items-center justify-between gap-3 pt-1"
-          aria-label="Halaman log pengiriman"
-        >
-          <AdminButton
-            variant="outline"
-            size="md"
-            disabled={page <= 1}
-            onClick={() => onPageChange(page - 1)}
-          >
-            Sebelumnya
-          </AdminButton>
-          <span className="text-[13px] font-medium tabular-nums text-[var(--ink-muted)]">
-            Halaman {page} dari {totalPages}
-          </span>
-          <AdminButton
-            variant="outline"
-            size="md"
-            disabled={page >= totalPages}
-            onClick={() => onPageChange(page + 1)}
-          >
-            Berikutnya
-          </AdminButton>
-        </nav>
-      ) : null}
-    </section>
-  )
 }
 
 function LiveWeeklyAnalysis({
@@ -3687,7 +3512,6 @@ function AdminDashboard() {
     },
     [chat, lastChatId, navigate],
   )
-  const [shipmentPage, setShipmentPage] = useState(1)
   const [search, setSearch] = useState('')
   const deferredSearch = useDeferredValue(search)
   const [partner, setPartner] = useState('semua')
@@ -3703,13 +3527,20 @@ function AdminDashboard() {
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null)
   const [notificationModalOpen, setNotificationModalOpen] = useState(false)
   const [activeOrderCategory, setActiveOrderCategory] =
-    useState<OrderCategoryTab>('menunggu')
+    useState<OrderCategoryTab>('selesai')
+  const userPickedOrderCategoryRef = useRef(false)
   const dirtyApprovalOrderIds = useRef(new Set<string>())
+
+  const handleSelectOrderCategory = useCallback((category: OrderCategoryTab) => {
+    userPickedOrderCategoryRef.current = true
+    setActiveOrderCategory(category)
+  }, [])
 
   const handleViewOrderDetail = (
     orderId: string,
     category: OrderCategoryTab = 'menunggu',
   ) => {
+    userPickedOrderCategoryRef.current = true
     setActiveOrderCategory(category)
     setSelectedOrderId(orderId)
     setTab('orders')
@@ -3799,14 +3630,10 @@ function AdminDashboard() {
     enabled: user?.role === 'admin',
     staleTime: Infinity,
   })
-  const shipmentLogs = useQuery<ShipmentLogPage>({
-    queryKey: ['admin-shipment-logs', shipmentPage],
-    queryFn: () => getShipmentLogs(shipmentPage),
-    enabled: user?.role === 'admin' && tab === 'shipments',
-    staleTime: CACHE_POLICIES.PARAMETERIZED.staleTime,
-    gcTime: CACHE_POLICIES.PARAMETERIZED.gcTime,
-    placeholderData: keepPreviousData,
-  })
+  useEffect(() => {
+    if (!orders.data || userPickedOrderCategoryRef.current) return
+    setActiveOrderCategory(pickDefaultAdminOrderCategory(orders.data))
+  }, [orders.data])
   const notifications = useQuery<NotificationFeed>({
     queryKey: ['admin-notifications'],
     queryFn: () => getAdminNotifications(),
@@ -4084,7 +3911,8 @@ function AdminDashboard() {
                   if (action.target === 'orders') {
                     setTab('orders')
                   } else if (action.target === 'delivery') {
-                    setTab('shipments')
+                    setActiveOrderCategory('dalam_pengiriman')
+                    setTab('orders')
                   } else if (action.target === 'branches') {
                     handleNavigateToStock(action.partner_name)
                   } else if (action.target === 'warehouse') {
@@ -4388,15 +4216,7 @@ function AdminDashboard() {
               selectedOrderId={selectedOrderId}
               onSelectOrder={setSelectedOrderId}
               activeCategory={activeOrderCategory}
-              onActiveCategoryChange={setActiveOrderCategory}
-            />
-          ) : null}
-          {tab === 'shipments' ? (
-            <ShipmentLogPanel
-              page={shipmentPage}
-              query={shipmentLogs}
-              onPageChange={setShipmentPage}
-              onViewOrder={(id, category) => handleViewOrderDetail(id, category)}
+              onActiveCategoryChange={handleSelectOrderCategory}
             />
           ) : null}
           {tab === 'partners' ? <PartnerManagementPanel /> : null}

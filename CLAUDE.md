@@ -166,6 +166,11 @@ daisuki-inventory/
 
 ## Catatan Perubahan Harian (Daily Changelog)
 
+### 2026-12-13
+- **Perbaikan Error `JSON model tidak valid` pada Training AI Actions (`apps/api/scripts/analysis-actions-runner.ts`)**: Memperbaiki validasi `publishKv()` agar menerima field `monthly_summary` untuk shard `daisuki-month-YYYY-MM.json` yang diekspor `export_worker_classifier.py`.
+- **Hapus Menu Log Pengiriman & Default Tab `Selesai` Admin (`components/admin/navigation.tsx`, `routes/admin.tsx`)**: Menghapus menu `Log pengiriman` yang redundan dengan tab Pesanan dan menambahkan `pickDefaultAdminOrderCategory()` agar default tab otomatis ke `Selesai` bila tidak ada pesanan aktif.
+- **Pembagian Tepat 4 Minggu Per Bulan pada Penjualan Mingguan (`orders/finance-week.ts`, `orders/index.ts`, `finance-week.test.ts`)**: Mengubah perhitungan minggu bulanan menjadi tepat 4 minggu (`1–7`, `8–14`, `15–21`, `22–akhir bulan` 9/10 hari) beserta hari kalender akurat, sehingga tidak ada lagi Minggu 5/6 pada bulan November/Desember.
+
 ### 2026-12-12
 - **Perbaikan Code checks GitHub Actions (`apps/web/src/routes/mitra.tsx`)**: Menghapus dua pengecekan truthiness `fullRecallAlert` yang redundan karena kondisi konstan `isFullRecallAutoOpen` sudah menjamin alert tersedia; validasi null dan status disederhanakan tanpa mengubah perilaku modal.
 - **Animasi UX Text State Swaps & SSE Thinking Real (`ai-thinking-feed.tsx`, `admin-tokens.css`, `assistant/index.ts`, `assistant/llm-client.ts`)**: Menambahkan animasi vertical text state swap, shimmer teks aktif, step enter, dan check-pop pada `AiThinkingFeed` (dengan `prefers-reduced-motion`) serta memperkaya emisi SSE nyata dari backend (`model_inference`, `building_context`, `llm_planning`, `llm_executing`, `llm_fallback`, `verifying`).

@@ -255,13 +255,14 @@ export const ordersModule = new Elysia({ prefix: "/orders" })
     const endIso = `${nextYear}-${String(nextMonthNumber).padStart(2, "0")}-01T00:00:00+07:00`;
 
     const calendarWeeks = getWibMonthCalendarWeeks(year, monthNumber);
-    const week1EndDay = calendarWeeks[0]?.endDay ?? 7;
 
     const rows = await db.execute<{ week: number; units: number; gross: string; partner_count: number }>(sql`
       SELECT
         CASE
-          WHEN EXTRACT(DAY FROM (sl.created_at AT TIME ZONE 'Asia/Jakarta'))::int <= ${week1EndDay} THEN 1
-          ELSE 2 + FLOOR((EXTRACT(DAY FROM (sl.created_at AT TIME ZONE 'Asia/Jakarta'))::int - ${week1EndDay} - 1) / 7.0)::int
+          WHEN EXTRACT(DAY FROM (sl.created_at AT TIME ZONE 'Asia/Jakarta'))::int <= 7 THEN 1
+          WHEN EXTRACT(DAY FROM (sl.created_at AT TIME ZONE 'Asia/Jakarta'))::int <= 14 THEN 2
+          WHEN EXTRACT(DAY FROM (sl.created_at AT TIME ZONE 'Asia/Jakarta'))::int <= 21 THEN 3
+          ELSE 4
         END AS week,
         COALESCE(SUM(sl.qty_before - sl.qty_after), 0)::int AS units,
         COALESCE(SUM((sl.qty_before - sl.qty_after) *

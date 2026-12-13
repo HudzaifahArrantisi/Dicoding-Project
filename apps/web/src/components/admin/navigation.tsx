@@ -10,7 +10,6 @@ import {
   MessageSquare,
   PanelLeftClose,
   RotateCcw,
-  Truck,
   type LucideIcon,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -23,7 +22,6 @@ export type AdminNavTabId =
   | 'stocks'
   | 'recalls'
   | 'orders'
-  | 'shipments'
   | 'partners'
   | 'data-science'
   | 'ai-insights'
@@ -56,7 +54,6 @@ function useNavItems(orderStatusBadges: ReadonlyArray<AdminOrderStatusBadge>) {
       Icon: ClipboardCheck,
       badges: orderStatusBadges,
     },
-    { id: 'shipments', label: 'Log pengiriman', Icon: Truck },
   ]
 
   const analysisNavItems: NavGroupItem[] = [
@@ -440,7 +437,6 @@ export function AdminMobileBottomNav({
       Icon: ClipboardCheck,
       badge: pendingOrdersTotal,
     },
-    { id: 'shipments', label: 'Kirim', fullLabel: 'Log pengiriman', Icon: Truck },
     { id: 'data-science', label: 'Data', fullLabel: 'Log & Data', Icon: Database },
     { id: 'ai-insights', label: 'Insights', fullLabel: 'AI Insights', Icon: BrainCircuit },
     { id: 'chat', label: 'Chat AI', fullLabel: 'Chat AI', Icon: MessageSquare },

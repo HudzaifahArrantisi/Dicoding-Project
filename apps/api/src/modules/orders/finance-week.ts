@@ -15,14 +15,23 @@ export interface WibCalendarWeekWindow extends WibCalendarMonthWeek {
 }
 
 /**
- * Membagi satu bulan kalender ke pekan Senin–Minggu sesuai kalender tahunan,
- * dipotong pada batas bulan (tanggal 1 s/d hari terakhir bulan).
- * Contoh Desember 2026 (1 Des = Selasa):
- * - Minggu 1: 1–6 (Selasa–Minggu)
- * - Minggu 2: 7–13 (Senin–Minggu)
- * - Minggu 3: 14–20 (Senin–Minggu)
- * - Minggu 4: 21–27 (Senin–Minggu)
- * - Minggu 5: 28–31 (Senin–Kamis)
+ * Membagi satu bulan kalender ke tepat 4 minggu berdasarkan blok 7 hari dari tanggal 1:
+ * - Minggu 1: tanggal 1–7 (7 hari)
+ * - Minggu 2: tanggal 8–14 (7 hari)
+ * - Minggu 3: tanggal 15–21 (7 hari)
+ * - Minggu 4: tanggal 22–akhir bulan (9 hari untuk bulan 30 hari, 10 hari untuk bulan 31 hari, 7/8 hari untuk Februari)
+ *
+ * Contoh November 2026 (30 hari, 1 Nov = Minggu):
+ * - Minggu 1: 1–7 (Min–Sab)
+ * - Minggu 2: 8–14 (Min–Sab)
+ * - Minggu 3: 15–21 (Min–Sab)
+ * - Minggu 4: 22–30 (Min–Sen, 9 hari)
+ *
+ * Contoh Desember 2026 (31 hari, 1 Des = Selasa):
+ * - Minggu 1: 1–7 (Sel–Sen)
+ * - Minggu 2: 8–14 (Sel–Sen)
+ * - Minggu 3: 15–21 (Sel–Sen)
+ * - Minggu 4: 22–31 (Sel–Kam, 10 hari)
  */
 export function getWibMonthCalendarWeeks(
   year: number,
@@ -33,20 +42,15 @@ export function getWibMonthCalendarWeeks(
   const nextMonthNumber = monthNumber === 12 ? 1 : monthNumber + 1;
   const lastDay = new Date(Date.UTC(year, monthNumber, 0)).getUTCDate();
 
-  // ISO day of week untuk tanggal 1: Senin = 1, Selasa = 2, ..., Minggu = 7
-  const firstDayDow = new Date(Date.UTC(year, monthNumber - 1, 1)).getUTCDay();
-  const firstDayIsoDow = firstDayDow === 0 ? 7 : firstDayDow;
+  const ranges: ReadonlyArray<readonly [number, number]> = [
+    [1, 7],
+    [8, 14],
+    [15, 21],
+    [22, lastDay],
+  ];
 
-  const weeks: WibCalendarMonthWeek[] = [];
-  let week = 1;
-  let startDay = 1;
-
-  while (startDay <= lastDay) {
-    const endDay =
-      week === 1
-        ? Math.min(lastDay, 1 + (7 - firstDayIsoDow))
-        : Math.min(lastDay, startDay + 6);
-
+  return ranges.map(([startDay, endDay], idx) => {
+    const week = idx + 1;
     const startDate = `${month}-${String(startDay).padStart(2, "0")}`;
     const endDate = `${month}-${String(endDay).padStart(2, "0")}`;
     const startIso = `${startDate}T00:00:00+07:00`;
@@ -55,7 +59,7 @@ export function getWibMonthCalendarWeeks(
         ? `${nextYear}-${String(nextMonthNumber).padStart(2, "0")}-01T00:00:00+07:00`
         : `${month}-${String(endDay + 1).padStart(2, "0")}T00:00:00+07:00`;
 
-    weeks.push({
+    return {
       week,
       startDay,
       endDay,
@@ -63,13 +67,8 @@ export function getWibMonthCalendarWeeks(
       endDate,
       startIso,
       endExclusiveIso,
-    });
-
-    startDay = endDay + 1;
-    week += 1;
-  }
-
-  return weeks;
+    };
+  });
 }
 
 export function getWibCalendarWeekWindow(nowMs: number = Date.now()): WibCalendarWeekWindow {
