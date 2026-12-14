@@ -169,6 +169,9 @@ Before starting, ask the user when antislop applies: during the work, or after i
 ### Catatan Perubahan Harian (Daily Changelog)
 
 #### 2026-12-14
+- **Penyederhanaan Modal Ringkasan Data Training AI agar Ramah Admin Baru (`apps/web/src/components/inventory/analysis-run-preview-modal.tsx`)**:
+  - Merombak `AnalysisRunPreviewModal` dari tampilan file mentah (`JSON`/`CSV`/`Markdown`) menjadi ringkasan operasional yang simpel (`sm:max-w-xl`): periode tanggal format lokal + badge status, 4 metrik cakupan data nyata (produk, mitra, wilayah, catatan stok), penjelasan ringkas dampak training terhadap prediksi stok & Chatbot AI, serta progres tahap saat berjalan.
+  - Menyembunyikan detail teknis (ID Run & pratinjau bertab Laporan/Data mitra/JSON/CSV) ke dalam bagian lipat opsional **Detail teknis untuk tim data** agar tidak membingungkan admin baru.
 - **Penyetelan Hyperparameter (`GridSearchCV`) & Dokumentasi Pengaruh Kinerja Model di `README.md` (`data-science/src/stockout_model.py`, `ai/retraining/train.py`, `README.md`)**:
   - Menambahkan hyperparameter tuning berbasis `GridSearchCV` + `StratifiedKFold`/`KFold` pada `stockout_model.py` (`RandomForestClassifier`, `GaussianNB`, `RandomForestRegressor`) serta `evaluate_pipeline_tuning()` pada `ai/retraining/train.py` (`CountVectorizer` + `MultinomialNB` untuk `daisuki.pkl`), lengkap dengan fallback pembacaan log dari `DATABASE_URL` bila `raw_stock_logs.csv` belum tersedia lokal.
   - Menjalankan evaluasi aktual pada dataset Daisuki dan menuliskan tabel perbandingan sebelum vs sesudah tuning beserta analisis pengaruhnya pada seksi **Penyetelan Hyperparameter & Peningkatan Kinerja Model** di `README.md`.
