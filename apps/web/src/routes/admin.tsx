@@ -3000,7 +3000,12 @@ function AIInsightsPanel({
   }, [runStatus.data, onRetry])
 
   const handleRunAiAnalysis = async () => {
-    if (!selectedAnalysisRun || !['draft', 'approved'].includes(selectedAnalysisRun.status)) {
+    const canRetryFailed =
+      selectedAnalysisRun?.status === 'failed' && Boolean(selectedAnalysisRun.manifest)
+    if (
+      !selectedAnalysisRun ||
+      (!['draft', 'approved'].includes(selectedAnalysisRun.status) && !canRetryFailed)
+    ) {
       toast.info(selectedAnalysisRun?.status === 'creating'
         ? 'Laporan terbaru masih dibuat. Tunggu sampai statusnya siap ditinjau.'
         : selectedAnalysisRun?.status === 'processing'
@@ -3020,7 +3025,7 @@ function AIInsightsPanel({
   }
 
   const handleContinueWithArtifacts = async () => {
-    if (!selectedAnalysisRun || !['draft', 'approved'].includes(selectedAnalysisRun.status)) return
+    if (!selectedAnalysisRun || !['draft', 'approved', 'failed'].includes(selectedAnalysisRun.status)) return
     setStartingAi(true)
     processingRunId.current = selectedAnalysisRun.id
     try {
@@ -3030,6 +3035,7 @@ function AIInsightsPanel({
       toast.success(`Training run ${selectedAnalysisRun.id.slice(0, 8)} dimulai. Hasil aktif tidak berubah sampai proses berhasil.`)
     } catch (err) {
       processingRunId.current = null
+      void analysisRuns.refetch()
       toast.error(getErrorMessage(err))
     } finally {
       setStartingAi(false)
@@ -3048,7 +3054,14 @@ function AIInsightsPanel({
               variant="primary"
               size="md"
               onClick={() => void handleRunAiAnalysis()}
-              disabled={startingAi || runStatus.data?.status === 'running' || loading || !selectedAnalysisRun || !['draft', 'approved'].includes(selectedAnalysisRun.status)}
+              disabled={
+                startingAi ||
+                runStatus.data?.status === 'running' ||
+                loading ||
+                !selectedAnalysisRun ||
+                (!['draft', 'approved'].includes(selectedAnalysisRun.status) &&
+                  !(selectedAnalysisRun.status === 'failed' && Boolean(selectedAnalysisRun.manifest)))
+              }
             >
               {startingAi || runStatus.data?.status === 'running' ? (
                 <>

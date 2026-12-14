@@ -20,10 +20,11 @@ export function AnalysisRunPreviewModal({
   onOpenChange: (open: boolean) => void
   onContinue: () => void
 }) {
+  const isRetryableFailed = run?.status === 'failed' && Boolean(artifacts)
   const canContinue =
     Boolean(artifacts) &&
     !continuing &&
-    ['draft', 'approved'].includes(run?.status ?? '')
+    (['draft', 'approved'].includes(run?.status ?? '') || isRetryableFailed)
 
   return (
     <AdminModal
@@ -71,7 +72,7 @@ export function AnalysisRunPreviewModal({
               ) : (
                 <>
                   <CheckCircle2 className="size-4" aria-hidden="true" />
-                  <span>Mulai analisis &amp; training</span>
+                  <span>{isRetryableFailed ? 'Ulangi analisis & training' : 'Mulai analisis & training'}</span>
                 </>
               )}
             </AdminButton>
@@ -83,6 +84,15 @@ export function AnalysisRunPreviewModal({
         <SkeletonModalBody rows={3} label="Memuat file laporan..." />
       ) : artifacts ? (
         <div className="space-y-4">
+          {run?.status === 'failed' ? (
+            <div
+              role="alert"
+              className="rounded-[12px] border border-[var(--danger)]/30 bg-[var(--danger-soft)] px-3.5 py-2.5 text-[13px] leading-[18px] text-[var(--danger)]"
+            >
+              <strong className="font-semibold">Training sebelumnya gagal:</strong>{' '}
+              {run.error || 'Proses analisis AI terhenti. Anda dapat menekan tombol di bawah untuk mengulangi training dari laporan Data Science yang sudah tersimpan.'}
+            </div>
+          ) : null}
           <div className="grid gap-3 sm:grid-cols-3">
             <FileCard
               icon={<FileJson className="size-4 text-[var(--brand)]" />}

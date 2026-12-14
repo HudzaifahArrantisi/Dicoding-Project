@@ -249,7 +249,13 @@ export async function publishRecommendations(runId: string, actorId: string | nu
 
 export async function processAnalysisRun(id: string, actorId: string, requestedTrainingSource?: "analysis" | "raw_references"): Promise<void> {
   if (typeof Bun === "undefined") {
-    const [claimed] = await db.update(analysisRuns).set({ status: "processing", processed_by: actorId, error: null, steps: [] })
+    const [claimed] = await db.update(analysisRuns).set({
+      status: "processing",
+      processed_by: actorId,
+      error: null,
+      current_step: "Menghubungi GitHub Actions untuk training AI...",
+      steps: [],
+    })
       .where(and(eq(analysisRuns.id, id), eq(analysisRuns.status, "approved"))).returning();
     if (!claimed) return;
     const manifest = claimed.manifest as Record<string, unknown> | null;
@@ -261,7 +267,11 @@ export async function processAnalysisRun(id: string, actorId: string, requestedT
     try {
       await dispatchAnalysisAction("train", id);
     } catch (error) {
-      await db.update(analysisRuns).set({ status: "failed", error: error instanceof Error ? error.message : "Gagal memulai GitHub Actions" })
+      await db.update(analysisRuns).set({
+        status: "failed",
+        current_step: null,
+        error: error instanceof Error ? error.message : "Gagal memulai GitHub Actions",
+      })
         .where(eq(analysisRuns.id, id));
       throw error;
     }

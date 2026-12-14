@@ -194,11 +194,54 @@ export const analysisModule = new Elysia({ prefix: "/analysis" })
     const user = await getAuthUser(headers);
     if (!user) { set.status = 401; return { error: "Unauthorized" }; }
     if (user.role !== "ai_engineer" && user.role !== "admin") { set.status = 403; return { error: "Hanya Admin atau AI Engineer dapat memproses laporan" }; }
-    const [run] = await db.select({ status: analysisRuns.status }).from(analysisRuns).where(eq(analysisRuns.id, params.id)).limit(1);
-    if (run?.status === "draft" && user.role === "admin") {
+    const [run] = await db.select({
+      status: analysisRuns.status,
+      manifest: analysisRuns.manifest,
+      approved_by: analysisRuns.approved_by,
+      error: analysisRuns.error,
+    }).from(analysisRuns).where(eq(analysisRuns.id, params.id)).limit(1);
+    if (!run) { set.status = 404; return { error: "Run analisis tidak ditemukan" }; }
+    if (run.status === "draft") {
+      if (user.role !== "admin") { set.status = 409; return { error: "Run belum disetujui Admin" }; }
       await approveAnalysisRun(params.id, user.userId);
-    } else if (run?.status !== "approved") { set.status = 409; return { error: "Run belum disetujui Admin" }; }
-    await processAnalysisRun(params.id, user.userId, body?.training_source);
+    } else if (run.status === "failed") {
+      if (!run.manifest) {
+        set.status = 409;
+        return { error: run.error ? `Draft Data Science gagal (${run.error}). Buat analisis baru.` : "Draft Data Science gagal. Buat analisis baru." };
+      }
+      if (user.role !== "admin" && !run.approved_by) {
+        set.status = 409;
+        return { error: "Run belum disetujui Admin" };
+      }
+      await db.update(analysisRuns).set({
+        status: "approved",
+        approved_by: run.approved_by ?? user.userId,
+        approved_at: new Date(),
+        error: null,
+        current_step: null,
+      }).where(and(eq(analysisRuns.id, params.id), eq(analysisRuns.status, "failed")));
+    } else if (run.status === "processing") {
+      set.status = 409;
+      return { error: "Analisis AI untuk run ini sedang berjalan" };
+    } else if (run.status === "published") {
+      set.status = 409;
+      return { error: "Run analisis ini sudah selesai dipublikasikan" };
+    } else if (run.status === "creating") {
+      set.status = 409;
+      return { error: "Laporan Data Science masih dibuat. Tunggu hingga selesai." };
+    } else if (run.status === "rejected") {
+      set.status = 409;
+      return { error: "Run analisis ini telah ditolak" };
+    } else if (run.status !== "approved") {
+      set.status = 409;
+      return { error: `Status run (${run.status}) tidak dapat diproses` };
+    }
+    try {
+      await processAnalysisRun(params.id, user.userId, body?.training_source);
+    } catch (error) {
+      set.status = 502;
+      return { error: error instanceof Error ? error.message : "Gagal memulai analisis & training AI" };
+    }
     set.status = 202;
     return { id: params.id, status: "processing" };
   }, { params: t.Object({ id: t.String({ format: "uuid" }) }),

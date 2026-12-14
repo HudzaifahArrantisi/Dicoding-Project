@@ -169,6 +169,9 @@ Before starting, ask the user when antislop applies: during the work, or after i
 ### Catatan Perubahan Harian (Daily Changelog)
 
 #### 2026-12-14
+- **Perbaikan Error 409 `Run belum disetujui Admin` & Retry Training AI pada Analysis Run (`apps/api/src/modules/analysis/index.ts`, `apps/api/src/lib/analysis-runs.ts`, `apps/web/src/components/inventory/analysis-run-preview-modal.tsx`, `apps/web/src/routes/admin.tsx`)**:
+  - Memperbaiki endpoint `POST /v1/analysis/runs/:id/process` yang sebelumnya melempar `409 Conflict: Run belum disetujui Admin` untuk semua status selain `draft`/`approved` (termasuk saat run berstatus `failed` padahal artefak Data Science sudah tersimpan di Neon). Kini run `failed` yang memiliki `manifest` dapat langsung diulang (`retry`) oleh Admin, dan setiap status non-processable mengembalikan pesan error yang akurat.
+  - Memperbarui `processAnalysisRun()` agar mengisi `current_step` yang jelas saat memicu GitHub Actions (`Menghubungi GitHub Actions untuk training AI...`) dan membersihkan `current_step` bila dispatch gagal, serta menampilkan banner error & tombol `Ulangi analisis & training` di `AnalysisRunPreviewModal` disertai `analysisRuns.refetch()` pada blok `catch`.
 - **Perbaikan Test CI & Dependensi `pandas` pada Pipeline GitHub Actions (`apps/api/src/modules/assistant/rag-prompt.test.ts`, `deploy/hf-train/requirements.txt`)**:
   - Memperbarui ekspektasi `computePartnerYearlySummary` pada `rag-prompt.test.ts` agar selaras dengan skema 4 minggu per bulan (`2026-12-07` berada di Minggu 1 `2026-12-01` s/d `2026-12-07`, omset tertinggi `Rp 1.550.000`).
   - Menambahkan `pandas>=2.2.0,<3.0` ke `deploy/hf-train/requirements.txt` agar skrip `data-science/src/partner_clustering.py` dan `weekly_absorption_matrix.py` pada workflow GitHub Actions `analysis-pipeline.yml` tidak gagal dengan `ModuleNotFoundError: No module named 'pandas'`.
