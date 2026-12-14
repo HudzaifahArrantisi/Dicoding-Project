@@ -40,6 +40,7 @@ from sklearn.metrics import (
     precision_score,
     recall_score,
 )
+from sklearn.model_selection import GridSearchCV, KFold, StratifiedKFold
 from sklearn.naive_bayes import GaussianNB
 from sklearn.preprocessing import StandardScaler
 
@@ -101,11 +102,12 @@ def load_split_datasets() -> tuple[list[dict[str, Any]], list[dict[str, Any]], l
     with TEST_INV_PATH.open(newline="", encoding="utf-8-sig") as handle:
         test_inv = list(csv.DictReader(handle))
 
-    if not RAW_LOGS_PATH.exists():
-        raise FileNotFoundError(f"File log {RAW_LOGS_PATH} tidak ditemukan.")
-
-    with RAW_LOGS_PATH.open(newline="", encoding="utf-8-sig") as handle:
-        raw_logs = list(csv.DictReader(handle))
+    if RAW_LOGS_PATH.exists():
+        with RAW_LOGS_PATH.open(newline="", encoding="utf-8-sig") as handle:
+            raw_logs = list(csv.DictReader(handle))
+    else:
+        from clean_logs import read_raw_logs
+        raw_logs = read_raw_logs()
 
     # Filter log valid bertipe manual_update
     valid_logs: list[dict[str, Any]] = []
@@ -363,44 +365,118 @@ def train_and_evaluate() -> dict[str, Any]:
     eval_heur = evaluate_classifier(y_test, y_pred_heur, "Rule-Based Heuristic Baseline")
 
     # ----------------------------------------------------
-    # Model (b): Gaussian Naive Bayes
+    # Model (b): Gaussian Naive Bayes (Default vs Tuned var_smoothing)
     # ----------------------------------------------------
     scaler = StandardScaler()
     X_train_scaled = scaler.fit_transform(X_train)
     X_test_scaled = scaler.transform(X_test)
 
-    gnb = GaussianNB()
-    gnb.fit(X_train_scaled, y_train)
+    gnb_baseline = GaussianNB()
+    gnb_baseline.fit(X_train_scaled, y_train)
+    eval_gnb_baseline = evaluate_classifier(
+        y_test,
+        gnb_baseline.predict(X_test_scaled),
+        "Gaussian Naive Bayes (Default)",
+    )
+
+    min_class_count = int(min(np.bincount([CLASS_LABELS.index(c) for c in y_train if c in CLASS_LABELS]))) if len(y_train) else 0
+    cv_splits = max(2, min(5, min_class_count)) if min_class_count >= 2 else 2
+    skf = StratifiedKFold(n_splits=cv_splits, shuffle=True, random_state=42)
+
+    gnb_grid = GridSearchCV(
+        GaussianNB(),
+        param_grid={"var_smoothing": [1e-9, 1e-7, 1e-5, 1e-3, 1e-1]},
+        cv=skf,
+        scoring="f1_macro",
+        n_jobs=1,
+    )
+    gnb_grid.fit(X_train_scaled, y_train)
+    gnb = gnb_grid.best_estimator_
     y_pred_gnb = gnb.predict(X_test_scaled)
-    eval_gnb = evaluate_classifier(y_test, y_pred_gnb, "Gaussian Naive Bayes")
+    eval_gnb = evaluate_classifier(y_test, y_pred_gnb, "Gaussian Naive Bayes (Tuned)")
 
     # ----------------------------------------------------
-    # Model (c): Random Forest Classifier (Balanced) — Pemenang
+    # Model (c): Random Forest Classifier (Default vs GridSearchCV Tuned)
     # ----------------------------------------------------
-    rf_clf = RandomForestClassifier(
-        n_estimators=100,
-        random_state=42,
-        class_weight="balanced",
-        max_depth=10,
-        min_samples_leaf=2,
+    rf_baseline = RandomForestClassifier(random_state=42)
+    rf_baseline.fit(X_train, y_train)
+    eval_rf_baseline = evaluate_classifier(
+        y_test,
+        rf_baseline.predict(X_test),
+        "Random Forest Classifier (Default Baseline)",
     )
-    rf_clf.fit(X_train, y_train)
+
+    rf_param_grid = {
+        "n_estimators": [100, 200],
+        "max_depth": [6, 10, 14, None],
+        "min_samples_split": [2, 5],
+        "min_samples_leaf": [1, 2, 4],
+        "class_weight": ["balanced", "balanced_subsample"],
+    }
+    rf_grid = GridSearchCV(
+        RandomForestClassifier(random_state=42),
+        param_grid=rf_param_grid,
+        cv=skf,
+        scoring="f1_macro",
+        n_jobs=1,
+    )
+    rf_grid.fit(X_train, y_train)
+    rf_clf = rf_grid.best_estimator_
     y_pred_rf = rf_clf.predict(X_test)
     y_prob_rf = rf_clf.predict_proba(X_test)
-    eval_rf = evaluate_classifier(y_test, y_pred_rf, "Random Forest Classifier (Balanced)")
+    eval_rf = evaluate_classifier(y_test, y_pred_rf, "Random Forest Classifier (Tuned)")
 
     # ----------------------------------------------------
-    # Task B: Regresi Proyeksi Hari Menuju Kehabisan Stok
+    # Task B: Regresi Proyeksi Hari Menuju Kehabisan Stok (Default vs Tuned)
     # ----------------------------------------------------
-    rf_reg = RandomForestRegressor(
-        n_estimators=100,
-        random_state=42,
-        max_depth=12,
-        min_samples_leaf=2,
+    rf_reg_baseline = RandomForestRegressor(random_state=42)
+    rf_reg_baseline.fit(X_train, y_days_train)
+    eval_reg_baseline = evaluate_regressor(y_days_test, rf_reg_baseline.predict(X_test))
+
+    kf = KFold(n_splits=min(5, max(2, len(X_train) // 20)), shuffle=True, random_state=42)
+    reg_grid = GridSearchCV(
+        RandomForestRegressor(random_state=42),
+        param_grid={
+            "n_estimators": [100, 200],
+            "max_depth": [6, 10, 14, None],
+            "min_samples_leaf": [1, 2, 4],
+        },
+        cv=kf,
+        scoring="neg_mean_absolute_error",
+        n_jobs=1,
     )
-    rf_reg.fit(X_train, y_days_train)
+    reg_grid.fit(X_train, y_days_train)
+    rf_reg = reg_grid.best_estimator_
     y_days_pred = rf_reg.predict(X_test)
     eval_reg = evaluate_regressor(y_days_test, y_days_pred)
+
+    tuning_summary = {
+        "cv_folds": cv_splits,
+        "classifier": {
+            "search_space": rf_param_grid,
+            "best_params": rf_grid.best_params_,
+            "best_cv_f1_macro": round(float(rf_grid.best_score_), 4),
+            "baseline_test": eval_rf_baseline,
+            "tuned_test": eval_rf,
+            "delta_accuracy": round(eval_rf["accuracy"] - eval_rf_baseline["accuracy"], 4),
+            "delta_f1_macro": round(eval_rf["f1_macro"] - eval_rf_baseline["f1_macro"], 4),
+            "delta_recall_kritis": round(eval_rf["recall_kritis"] - eval_rf_baseline["recall_kritis"], 4),
+        },
+        "gaussian_nb": {
+            "best_params": gnb_grid.best_params_,
+            "best_cv_f1_macro": round(float(gnb_grid.best_score_), 4),
+            "baseline_test": eval_gnb_baseline,
+            "tuned_test": eval_gnb,
+            "delta_f1_macro": round(eval_gnb["f1_macro"] - eval_gnb_baseline["f1_macro"], 4),
+        },
+        "regressor": {
+            "best_params": reg_grid.best_params_,
+            "best_cv_mae_days": round(float(-reg_grid.best_score_), 4),
+            "baseline_test": eval_reg_baseline,
+            "tuned_test": eval_reg,
+            "delta_mae_days": round(eval_reg["mae_days"] - eval_reg_baseline["mae_days"], 4),
+        },
+    }
 
     # Feature Importance dari Random Forest Classifier
     importances = [
@@ -409,7 +485,7 @@ def train_and_evaluate() -> dict[str, Any]:
     ]
 
     print("\n--- PERBANDINGAN PERFORMA KLASIFIKASI PADA TEST SET ---")
-    for ev in [eval_heur, eval_gnb, eval_rf]:
+    for ev in [eval_heur, eval_gnb_baseline, eval_gnb, eval_rf_baseline, eval_rf]:
         print(f"\nModel: {ev['model_name']}")
         print(f" - Akurasi       : {ev['accuracy'] * 100:.2f}%")
         print(f" - Macro Prec    : {ev['precision_macro']:.4f}")
@@ -417,9 +493,14 @@ def train_and_evaluate() -> dict[str, Any]:
         print(f" - Macro F1-Score: {ev['f1_macro']:.4f}")
         print(f" - Recall Kritis : {ev['recall_kritis'] * 100:.2f}% (Pencegahan False Negative)")
 
+    print("\n--- HASIL HYPERPARAMETER TUNING (GRIDSEARCHCV) ---")
+    print(f"RF Best Params : {rf_grid.best_params_} (CV Macro-F1: {rf_grid.best_score_:.4f})")
+    print(f"GNB Best Params: {gnb_grid.best_params_} (CV Macro-F1: {gnb_grid.best_score_:.4f})")
+    print(f"Reg Best Params: {reg_grid.best_params_} (CV MAE: {-reg_grid.best_score_:.4f} hari)")
+
     print("\n--- PERFORMA REGRESI PROYEKSI SISA HARI (TEST SET) ---")
-    print(f"MAE  : {eval_reg['mae_days']} hari")
-    print(f"WAPE : {eval_reg['wape_percent']}%")
+    print(f"Baseline MAE : {eval_reg_baseline['mae_days']} hari (WAPE: {eval_reg_baseline['wape_percent']}%)")
+    print(f"Tuned MAE    : {eval_reg['mae_days']} hari (WAPE: {eval_reg['wape_percent']}%)")
 
     print("\n--- TOP 5 FEATURE IMPORTANCES (RANDOM FOREST) ---")
     for imp in importances[:5]:
@@ -482,12 +563,13 @@ def train_and_evaluate() -> dict[str, Any]:
         "train_set_size": len(train_inv),
         "test_set_size": len(test_inv),
         "predictor_features": PREDICTOR_FEATURES,
-        "classification_comparison": [eval_heur, eval_gnb, eval_rf],
+        "classification_comparison": [eval_heur, eval_gnb_baseline, eval_gnb, eval_rf_baseline, eval_rf],
         "regression_projection_metrics": eval_reg,
+        "hyperparameter_tuning": tuning_summary,
         "factory_lead_time_days": FACTORY_LEAD_TIME_DAYS,
         "feature_importances": importances,
         "winning_model": {
-            "algorithm": "RandomForestClassifier(n_estimators=100, class_weight='balanced')",
+            "algorithm": f"RandomForestClassifier({rf_grid.best_params_})",
             "macro_f1": eval_rf["f1_macro"],
             "recall_kritis": eval_rf["recall_kritis"],
             "artifact_path": str(MODEL_JOB_PATH),

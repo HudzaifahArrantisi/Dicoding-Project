@@ -10,11 +10,13 @@ import pickle
 import re
 import sys
 import uuid
+from collections import Counter
 from pathlib import Path
 from typing import Any
 import hashlib
 
 from sklearn.feature_extraction.text import CountVectorizer
+from sklearn.model_selection import GridSearchCV, StratifiedKFold, cross_validate
 from sklearn.naive_bayes import MultinomialNB
 from sklearn.pipeline import Pipeline
 from source import build_intent_samples
@@ -46,12 +48,90 @@ with (CORPORATE_DIR / "business_rules.json").open(encoding="utf-8") as source:
     OFFICIAL_PRODUCTS = json.load(source)["official_products"]
 
 
-def train_pipeline(texts: list[str], labels: list[str], *, fit_prior: bool = True) -> Pipeline:
-    model = Pipeline([
-        ("vectorizer", CountVectorizer(ngram_range=(1, 2), lowercase=True, strip_accents="unicode")),
+def evaluate_pipeline_tuning(
+    texts: list[str],
+    labels: list[str],
+    *,
+    fit_prior: bool = True,
+) -> tuple[Pipeline, dict[str, Any]]:
+    """Latih pipeline teks dengan GridSearchCV (StratifiedKFold) dan bandingkan vs baseline default."""
+    baseline = Pipeline([
+        ("vectorizer", CountVectorizer(ngram_range=(1, 1), lowercase=True, strip_accents="unicode")),
         ("classifier", MultinomialNB(alpha=1.0, fit_prior=fit_prior)),
     ])
-    model.fit(texts, labels)
+    class_counts = Counter(labels)
+    min_class_count = min(class_counts.values()) if class_counts else 0
+    if len(class_counts) < 2 or min_class_count < 2:
+        fallback = Pipeline([
+            ("vectorizer", CountVectorizer(ngram_range=(1, 2), lowercase=True, strip_accents="unicode")),
+            ("classifier", MultinomialNB(alpha=1.0, fit_prior=fit_prior)),
+        ])
+        fallback.fit(texts, labels)
+        return fallback, {
+            "tuned": False,
+            "reason": "Jumlah sampel per kelas belum mencukupi untuk cross-validation",
+        }
+
+    cv_splits = max(2, min(5, min_class_count))
+    skf = StratifiedKFold(n_splits=cv_splits, shuffle=True, random_state=42)
+    base_cv = cross_validate(baseline, texts, labels, cv=skf, scoring=["accuracy", "f1_macro"])
+    base_acc = round(float(base_cv["test_accuracy"].mean()), 4)
+    base_f1 = round(float(base_cv["test_f1_macro"].mean()), 4)
+
+    param_grid = {
+        "vectorizer__ngram_range": [(1, 1), (1, 2)],
+        "vectorizer__min_df": [1, 2],
+        "classifier__alpha": [0.05, 0.1, 0.25, 0.5, 1.0, 2.0],
+    }
+    search = GridSearchCV(
+        Pipeline([
+            ("vectorizer", CountVectorizer(lowercase=True, strip_accents="unicode")),
+            ("classifier", MultinomialNB(fit_prior=fit_prior)),
+        ]),
+        param_grid=param_grid,
+        cv=skf,
+        scoring="f1_macro",
+        refit=True,
+        n_jobs=1,
+    )
+    search.fit(texts, labels)
+    best_model: Pipeline = search.best_estimator_
+    tuned_cv = cross_validate(best_model, texts, labels, cv=skf, scoring=["accuracy", "f1_macro"])
+    tuned_acc = round(float(tuned_cv["test_accuracy"].mean()), 4)
+    tuned_f1 = round(float(tuned_cv["test_f1_macro"].mean()), 4)
+
+    summary = {
+        "tuned": True,
+        "samples": len(texts),
+        "classes": len(class_counts),
+        "cv_folds": cv_splits,
+        "baseline_params": {"ngram_range": [1, 1], "min_df": 1, "alpha": 1.0, "fit_prior": fit_prior},
+        "best_params": {
+            "ngram_range": list(search.best_params_["vectorizer__ngram_range"]),
+            "min_df": int(search.best_params_["vectorizer__min_df"]),
+            "alpha": float(search.best_params_["classifier__alpha"]),
+            "fit_prior": fit_prior,
+        },
+        "baseline_cv_accuracy": base_acc,
+        "baseline_cv_f1_macro": base_f1,
+        "tuned_cv_accuracy": tuned_acc,
+        "tuned_cv_f1_macro": tuned_f1,
+        "delta_accuracy": round(tuned_acc - base_acc, 4),
+        "delta_f1_macro": round(tuned_f1 - base_f1, 4),
+    }
+    LOGGER.info(
+        "Hyperparameter tuning selesai (CV=%d): F1-Macro %.4f -> %.4f (alpha=%s, ngram=%s)",
+        cv_splits,
+        base_f1,
+        tuned_f1,
+        summary["best_params"]["alpha"],
+        summary["best_params"]["ngram_range"],
+    )
+    return best_model, summary
+
+
+def train_pipeline(texts: list[str], labels: list[str], *, fit_prior: bool = True) -> Pipeline:
+    model, _ = evaluate_pipeline_tuning(texts, labels, fit_prior=fit_prior)
     LOGGER.info("Training sudah selesesai ")
     return model
 

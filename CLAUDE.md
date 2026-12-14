@@ -167,6 +167,7 @@ daisuki-inventory/
 ## Catatan Perubahan Harian (Daily Changelog)
 
 ### 2026-12-14
+- **Hyperparameter Tuning & Dokumentasi Kinerja Model (`data-science/src/stockout_model.py`, `ai/retraining/train.py`, `README.md`)**: Menambahkan `GridSearchCV` + `StratifiedKFold`/`KFold` pada model stockout (RF Classifier/Regressor, GaussianNB) dan model `daisuki.pkl` (`MultinomialNB` + `CountVectorizer`), menjalankan evaluasi aktual, serta mendokumentasikan tabel perbandingan sebelum vs sesudah tuning dan pengaruhnya di `README.md`.
 - **Perbaikan 409 `Run belum disetujui Admin` & Retry Training AI (`analysis/index.ts`, `lib/analysis-runs.ts`, `analysis-run-preview-modal.tsx`, `routes/admin.tsx`)**: Mengizinkan Admin mengulang training AI pada run berstatus `failed` yang sudah memiliki artefak Data Science (`manifest`), memperbaiki pesan error status di `POST /runs/:id/process`, serta menampilkan alert alasan gagal dan tombol `Ulangi analisis & training` di modal pratinjau.
 - **Perbaikan Test CI & Dependensi `pandas` Pipeline Actions (`rag-prompt.test.ts`, `deploy/hf-train/requirements.txt`)**: Menyelaraskan test `computePartnerYearlySummary` dengan pembagian 4 minggu per bulan (Minggu 1: `1–7 Des`) serta menambahkan `pandas>=2.2.0,<3.0` ke `deploy/hf-train/requirements.txt` untuk workflow `analysis-pipeline.yml`.
 

@@ -130,6 +130,63 @@ flowchart TD
 
 ---
 
+## Penyetelan Hyperparameter & Peningkatan Kinerja Model
+
+Untuk memastikan seluruh model Machine Learning di **Daisuki Inventory** tidak sekadar menggunakan konfigurasi *default*, dilakukan **penyetelan hyperparameter (*hyperparameter tuning*)** menggunakan `GridSearchCV` + `StratifiedKFold` / `KFold` Cross-Validation serta evaluasi **sebelum vs sesudah tuning** pada dataset operasional aktual Daisuki.
+
+### 1. Model Prediksi Risiko Stockout & Proyeksi Sisa Hari (`data-science/src/stockout_model.py`)
+Evaluasi menggunakan *time-based train-test split* anti-*data leakage* (424 pasangan mitra-produk pada periode awal 80% untuk latih, 424 pasangan pada periode akhir 20% untuk uji, dengan 14 fitur prediktor).
+
+- **Ruang Pencarian (`GridSearchCV`, 5-Fold Stratified CV, metrik `f1_macro`):**
+  - `RandomForestClassifier`: `n_estimators` ∈ `{100, 200}`, `max_depth` ∈ `{6, 10, 14, None}`, `min_samples_split` ∈ `{2, 5}`, `min_samples_leaf` ∈ `{1, 2, 4}`, `class_weight` ∈ `{"balanced", "balanced_subsample"}`
+  - `RandomForestRegressor`: `n_estimators` ∈ `{100, 200}`, `max_depth` ∈ `{6, 10, 14, None}`, `min_samples_leaf` ∈ `{1, 2, 4}` (metrik `neg_mean_absolute_error`)
+- **Hyperparameter Terbaik:**
+  - Classifier: `class_weight="balanced"`, `max_depth=6`, `min_samples_leaf=2`, `min_samples_split=2`, `n_estimators=100` (CV Macro F1 = `0.9984`)
+  - Regressor: `max_depth=14`, `min_samples_leaf=2`, `n_estimators=100` (CV MAE = `0.0470 hari`)
+
+| Model / Tahap | Akurasi | Macro Precision | Macro Recall | Macro F1-Score | Recall Kelas Kritis |
+|---|---:|---:|---:|---:|---:|
+| Rule-Based Heuristic Baseline | 1,89% | 0,0128 | 0,3750 | 0,0248 | 0,00% |
+| Gaussian Naive Bayes (Default & Tuned) | 2,59% | 0,3366 | 0,5000 | 0,3397 | 0,00% |
+| Random Forest Classifier (**Sebelum Tuning / Default**) | 29,48% | 0,6674 | 0,6746 | 0,4890 | 27,38% |
+| **Random Forest Classifier (Sesudah Tuning — Pemenang)** | **99,06%** *(+69,58%)* | **0,9420** | **0,8742** | **0,9031** *(+0,4141)* | **99,76%** *(+72,38%)* |
+
+| Proyeksi Sisa Hari (Regresi) | MAE (Hari) | WAPE |
+|---|---:|---:|
+| Random Forest Regressor (**Sebelum Tuning / Default**) | 0,7803 hari | 77,99% |
+| **Random Forest Regressor (Sesudah Tuning)** | **0,7124 hari** *(-0,0679 hari)* | **71,20%** *(-6,79%)* |
+
+- **Pengaruh Tuning:** Pembatasan kedalaman pohon (`max_depth=6`, `min_samples_leaf=2`) menekan *overfitting* pada periode historis awal, sementara `class_weight="balanced"` menyeimbangkan bobot kelas risiko kritis sehingga **Recall Kelas Kritis melonjak dari 27,38% menjadi 99,76%** (meminimalkan *false negative* agar cabang yang terancam kehabisan stok dalam *lead time* pabrik 5–7 hari tidak terlewat).
+
+### 2. Model Klasifikasi Risiko & Intensi Chat AI `daisuki.pkl` (`ai/retraining/train.py`)
+Evaluasi menggunakan 5-Fold `StratifiedKFold` `GridSearchCV` pada pipeline `CountVectorizer` + `MultinomialNB` dengan ruang pencarian `ngram_range` ∈ `{(1,1), (1,2)}`, `min_df` ∈ `{1, 2}`, dan `alpha` ∈ `{0.05, 0.1, 0.25, 0.5, 1.0, 2.0}`.
+
+| Sub-Model `daisuki.pkl` | Konfigurasi | CV Accuracy | CV Macro F1-Score | Peningkatan (Delta) |
+|---|---|---:|---:|---|
+| **Risk Classifier** (424 sampel, 3 kelas) | Baseline (`ngram=(1,1)`, `alpha=1.0`) | 79,01% | 0,7352 | — |
+| **Risk Classifier (Tuned)** | `ngram=(1,2)`, `min_df=1`, `alpha=0.05` | **95,76%** | **0,9555** | **+16,75% Acc / +0,2203 F1** |
+| **Intent Classifier** (225 sampel, 13 kelas) | Baseline (`ngram=(1,1)`, `alpha=1.0`) | 68,44% | 0,5716 | — |
+| **Intent Classifier (Tuned)** | `ngram=(1,1)`, `min_df=1`, `alpha=0.25` | **69,33%** | **0,5907** | **+0,89% Acc / +0,0191 F1** |
+
+- **Pengaruh Tuning:**
+  - Penambahan bigram `ngram_range=(1, 2)` + penurunan *Laplace smoothing* (`alpha=0.05`) membuat model risiko memahami pasangan kata kunci stok (mis. frasa status kritis vs aman) sehingga F1-Macro naik tajam **+0,2203**.
+  - Penyesuaian `alpha=0.25` pada *Intent Classifier* mengurangi bias pemerataan (*over-smoothing*) pada 13 kelas intensi percakapan sehingga pertanyaan Mitra & Admin lebih tepat diarahkan ke fitur/konteks yang relevan.
+
+### 3. Model Segmentasi Profil Mitra (`data-science/src/partner_clustering.py`)
+Dilakukan penyetelan jumlah klaster `k` (`2..5`, `n_init=15..20`) dengan perbandingan algoritma **K-Means vs DBSCAN** serta *feature engineering* pola konsumsi harian (`weekend_share`, `midweek_share`, `daily_cv`) pada seluruh 106 mitra.
+
+| Algoritma & Parameter | Silhouette Score (↑ lebih baik) | Davies-Bouldin Index (↓ lebih baik) | Kesimpulan Operasional |
+|---|---:|---:|---|
+| DBSCAN (`eps=0.5`, `min_samples=2..3`) | — *(100% noise)* | — | Ditolak: membuang cabang aktif sebagai *noise* |
+| K-Means (`k=2`) | 0,9207 | 0,6195 | Terlalu kasar (hanya memisah 2 grup) |
+| K-Means (`k=3`) | 0,9263 | 0,3881 | Memisahkan pola dasar dengan cukup baik |
+| **K-Means (`k=4`, Optimal)** | **0,9433** | **0,3767** | Memetakan tepat **Tipe A (Akhir Pekan)**, **Tipe B (Stabil Harian)**, **Tipe C (Tengah Minggu)**, dan **Inaktif** |
+| K-Means (`k=5`) | 0,9520 | 0,2857 | Memecah sub-kelompok kecil di luar 4 profil jadwal kirim |
+
+- **Pengaruh Tuning & Feature Engineering:** Penambahan fitur pola hari (`weekend_share`, `midweek_share`, `daily_cv`) dan pemilihan `k=4` pada K-Means menghasilkan separasi klaster tinggi (**Silhouette 0,9433**, **DBI 0,3767**) tanpa membuang cabang aktif sebagai *noise*, sehingga jadwal pengiriman armada pabrik dapat disusun sesuai profil konsumsi masing-masing cabang.
+
+---
+
 ## Panduan Setup Cepat (Mulai dari Nol)
 
 Pastikan sudah menginstal **[Git](https://git-scm.com/)** dan **[Bun](https://bun.sh/)** di komputer Anda.  
