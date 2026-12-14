@@ -14,7 +14,7 @@ if AI_ROOT not in sys.path:
     sys.path.insert(0, AI_ROOT)
 from jobs.run_context import run_id, source_file, stage_dir
 
-REPORT = source_file("weekly_analytics_summary.json")
+REPORT = source_file("category_all_data.json")
 
 
 def load_daily_consumption() -> list[dict[str, int | str]]:
@@ -30,7 +30,7 @@ def load_model_summary() -> dict[str, object]:
     classifier = DaisukiFilter(model_path, model_key="risk")
     if not classifier.is_ready:
         return {"available": False, "sample_count": 0, "risk_counts": {}}
-    texts, _, _ = load_samples(source_file("cleaned_inventory_summary.csv") if run_id() else INPUT)
+    texts, _, _ = load_samples(source_file("category_all_data_clean.csv") if run_id() else INPUT)
     labels = classifier.predict(texts)
     counts = {"urgent_restock": 0, "regular_order": 0, "normal": 0}
     for label in labels:

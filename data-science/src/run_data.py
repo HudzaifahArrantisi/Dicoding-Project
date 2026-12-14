@@ -14,8 +14,10 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
 
-SUMMARY_FILENAME = "weekly_analytics_summary.json"
-CLEANED_FILENAME = "cleaned_inventory_summary.csv"
+SUMMARY_FILENAME = "category_all_data.json"
+LEGACY_SUMMARY_FILENAME = "weekly_analytics_summary.json"
+CLEANED_FILENAME = "category_all_data_clean.csv"
+LEGACY_CLEANED_FILENAME = "cleaned_inventory_summary.csv"
 ADAPTATION_DAYS = 14
 NEW_PARTNER_LABEL = "Mitra Baru (Masa Adaptasi)"
 
@@ -69,23 +71,27 @@ NEW_PARTNER_STRATEGY = {
 
 
 def load_summary(run_dir: Path | str) -> dict[str, Any]:
-    """Memuat weekly_analytics_summary.json dari direktori run."""
+    """Memuat category_all_data.json (atau fallback weekly_analytics_summary.json) dari direktori run."""
     run_dir = Path(run_dir)
     path = run_dir / SUMMARY_FILENAME
     if not path.is_file():
-        raise FileNotFoundError(f"Berkas {path} tidak ditemukan di direktori run")
+        path = run_dir / LEGACY_SUMMARY_FILENAME
+    if not path.is_file():
+        raise FileNotFoundError(f"Berkas {SUMMARY_FILENAME} tidak ditemukan di direktori run {run_dir}")
     with path.open("r", encoding="utf-8") as handle:
         return json.load(handle)
 
 
 def load_cleaned(run_dir: Path | str) -> Any:
-    """Memuat cleaned_inventory_summary.csv dari direktori run menjadi DataFrame."""
+    """Memuat category_all_data_clean.csv (atau fallback cleaned_inventory_summary.csv) menjadi DataFrame."""
     import pandas as pd  # lazy import agar modul tetap ringan untuk pemakai non-DataFrame
 
     run_dir = Path(run_dir)
     path = run_dir / CLEANED_FILENAME
     if not path.is_file():
-        raise FileNotFoundError(f"Berkas {path} tidak ditemukan di direktori run")
+        path = run_dir / LEGACY_CLEANED_FILENAME
+    if not path.is_file():
+        raise FileNotFoundError(f"Berkas {CLEANED_FILENAME} tidak ditemukan di direktori run {run_dir}")
     return pd.read_csv(path)
 
 

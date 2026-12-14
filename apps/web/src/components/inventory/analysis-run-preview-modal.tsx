@@ -201,7 +201,7 @@ export function AnalysisRunPreviewModal({
             </p>
             <div className="mt-2 grid grid-cols-2 gap-2.5">
               <SummaryMetric label="Produk Daisuki" value={productCount} unit="produk" />
-              <SummaryMetric label="Mitra tercatat" value={partnerCount} unit="mitra" />
+              <SummaryMetric label="Mitra aktif periode ini" value={partnerCount} unit="mitra" />
               <SummaryMetric label="Cakupan wilayah" value={regionCount} unit="wilayah" />
               <SummaryMetric
                 label={stockRecordLabel}
@@ -328,7 +328,7 @@ export function AnalysisRunPreviewModal({
                       { id: 'report', label: 'Laporan' },
                       { id: 'partners', label: 'Data mitra' },
                       { id: 'summary', label: 'Ringkasan JSON' },
-                      { id: 'csv', label: 'CSV' },
+                      { id: 'csv', label: 'CSV bersih' },
                     ] as const
                   ).map((tab) => {
                     const active = technicalTab === tab.id

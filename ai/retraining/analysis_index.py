@@ -89,17 +89,43 @@ def _fmt_rp(value: int | float | None) -> str:
     return f"Rp{amount:,}".replace(",", ".")
 
 
+def _load_category_map(folder: Path, all_data_payload: dict) -> dict[str, dict]:
+    meta = all_data_payload.get("metadata") or {}
+    start_date = all_data_payload.get("start_date") or meta.get("start_date", "")
+    end_date = all_data_payload.get("end_date") or meta.get("end_date", "")
+    generated_at = all_data_payload.get("generated_at") or meta.get("generated_at", "")
+    categories: dict[str, dict] = {}
+    for name in ("products", "partners", "regions", "reporting"):
+        cat_path = folder / f"category_{name}.json"
+        if cat_path.is_file():
+            categories[name] = json.loads(cat_path.read_text(encoding="utf-8"))
+        else:
+            categories[name] = {
+                "category": name,
+                "generated_at": generated_at,
+                "start_date": start_date,
+                "end_date": end_date,
+                "items": all_data_payload.get(name, []),
+            }
+    return categories
+
+
 def build_analysis_index(folder: Path, previous_index: dict | None = None, ai_folder: Path | None = None) -> dict:
-    categories = {name: json.loads((folder / f"category_{name}.json").read_text(encoding="utf-8"))
-                  for name in ("products", "partners", "regions", "reporting")}
     all_data_path = folder / "category_all_data.json"
+    summary_path = folder / "weekly_analytics_summary.json"
+    all_data_payload = (
+        json.loads(all_data_path.read_text(encoding="utf-8"))
+        if all_data_path.is_file()
+        else json.loads(summary_path.read_text(encoding="utf-8"))
+        if summary_path.is_file()
+        else {}
+    )
+    categories = _load_category_map(folder, all_data_payload)
     all_data_by_partner: dict[str, dict] = {}
-    if all_data_path.exists():
-        all_data_payload = json.loads(all_data_path.read_text(encoding="utf-8"))
-        for entry in all_data_payload.get("items", []):
-            pid = entry.get("id_mitra")
-            if pid:
-                all_data_by_partner[pid] = entry
+    for entry in all_data_payload.get("items") or all_data_payload.get("all_data") or []:
+        pid = entry.get("id_mitra")
+        if pid:
+            all_data_by_partner[pid] = entry
     period = f"{categories['partners']['start_date']} sampai {categories['partners']['end_date']}"
     docs = []
     total_products_units = sum(int(item.get("weekly_units", 0)) for item in categories["products"]["items"])
@@ -183,22 +209,28 @@ def build_analysis_index(folder: Path, previous_index: dict | None = None, ai_fo
                     f"kejadian kritis {item.get('critical_frequency', 0)} kali, stok habis {item.get('stockout_events', 0)} kali."
                 ),
             })
-    with (folder / "cleaned_inventory_summary.csv").open(newline="", encoding="utf-8-sig") as source:
-        for row in csv.DictReader(source):
-            if not row.get("partner_id") or not row.get("product_name"):
-                continue
-            docs.append({
-                "partner_id": row["partner_id"],
-                "partner_name": row.get("partner_name"),
-                "source": "cleaned_inventory_summary.csv",
-                "period": period,
-                "excerpt": (
-                    f"Analisis produk cabang {row.get('partner_name', '')} ({row.get('regency_name', '')}) periode {period}: "
-                    f"{row.get('product_name', '')} konsumsi {row.get('weekly_consumption', 0)} pcs, "
-                    f"sisa stok {row.get('current_qty', 0)} pcs, ketahanan stok {row.get('days_of_cover', 0)} hari."
-                ),
-            })
-    summary = json.loads((folder / "weekly_analytics_summary.json").read_text(encoding="utf-8")) if (folder / "weekly_analytics_summary.json").exists() else {}
+    clean_csv = folder / "category_all_data_clean.csv"
+    if not clean_csv.is_file():
+        clean_csv = folder / "cleaned_inventory_summary.csv"
+    if clean_csv.is_file():
+        with clean_csv.open(newline="", encoding="utf-8-sig") as source:
+            for row in csv.DictReader(source):
+                if not row.get("partner_id") or not row.get("product_name"):
+                    continue
+                docs.append({
+                    "partner_id": row["partner_id"],
+                    "partner_name": row.get("partner_name"),
+                    "source": clean_csv.name,
+                    "period": period,
+                    "excerpt": (
+                        f"Analisis produk cabang {row.get('partner_name', '')} ({row.get('regency_name', '')}) periode {period}: "
+                        f"{row.get('product_name', '')} konsumsi {row.get('weekly_consumption', 0)} pcs, "
+                        f"sisa stok {row.get('current_qty', 0)} pcs, ketahanan stok {row.get('days_of_cover', 0)} hari."
+                    ),
+                })
+    summary = all_data_payload if all_data_payload.get("partner_daily_log_breakdown") else (
+        json.loads(summary_path.read_text(encoding="utf-8")) if summary_path.is_file() else {}
+    )
     for item in summary.get("partner_daily_log_breakdown", []):
         if not item.get("partner_id") or "consumed_units" not in item:
             continue

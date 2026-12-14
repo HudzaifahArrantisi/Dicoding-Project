@@ -49,7 +49,7 @@ class WeeklyAnalyticsTests(unittest.TestCase):
         self.assertEqual(first_day_breakdown["minus_log_count"], 1)
         self.assertEqual(first_day_breakdown["logs"][0]["time_wib"], "00:00:00")
         self.assertEqual(first_day_breakdown["logs"][0]["consumed_units"], 14)
-        self.assertEqual(len(report["all_data"]), 2)
+        self.assertEqual(len(report["all_data"]), 1)
         m1_all = next(item for item in report["all_data"] if item["id_mitra"] == "m1")
         self.assertEqual(m1_all["nama_mitra"], "Mitra Satu")
         self.assertIn("minggu_1", m1_all["log_mingguan"])
@@ -62,12 +62,12 @@ class WeeklyAnalyticsTests(unittest.TestCase):
         self.assertEqual(cleaned[0]["weekly_consumption"], 35)
         with tempfile.TemporaryDirectory() as directory:
             write_report(report, cleaned, Path(directory))
-            self.assertTrue((Path(directory) / "weekly_analytics_summary.json").is_file())
-            self.assertTrue((Path(directory) / "cleaned_inventory_summary.csv").is_file())
+            self.assertTrue((Path(directory) / "category_all_data.json").is_file())
+            self.assertTrue((Path(directory) / "category_all_data_clean.csv").is_file())
             self.assertTrue((Path(directory) / "cleaned_stock_logs.csv").is_file())
             self.assertTrue((Path(directory) / "weekly_analytics_report.md").is_file())
-            for name in ("category_products.json", "category_partners.json", "category_regions.json", "category_reporting.json", "category_all_data.json"):
-                self.assertTrue((Path(directory) / name).is_file())
+            self.assertFalse((Path(directory) / "weekly_analytics_summary.json").exists())
+            self.assertFalse((Path(directory) / "category_products.json").exists())
 
 
 if __name__ == "__main__":

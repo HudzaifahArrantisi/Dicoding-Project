@@ -153,6 +153,38 @@ def save_model_safely(model: Pipeline | dict[str, Any], dest_path: Path, temp_pa
                 LOGGER.warning("Gagal membersihkan file sementara %s: %s", temp_path, error)
 
 
+def _resolve_clean_csv(folder: Path) -> Path:
+    unified = folder / "category_all_data_clean.csv"
+    return unified if unified.is_file() else folder / "cleaned_inventory_summary.csv"
+
+
+def _emit_ai_category_files(source_folder: Path, target_dir: Path) -> None:
+    """Pecah category_all_data.json menjadi 4 file kategori JSON terklasifikasi di direktori AI stage."""
+    all_data_path = source_folder / "category_all_data.json"
+    if not all_data_path.is_file():
+        return
+    payload = json.loads(all_data_path.read_text(encoding="utf-8"))
+    meta = payload.get("metadata") or {}
+    generated_at = payload.get("generated_at") or meta.get("generated_at", "")
+    start_date = payload.get("start_date") or meta.get("start_date", "")
+    end_date = payload.get("end_date") or meta.get("end_date", "")
+    target_dir.mkdir(parents=True, exist_ok=True)
+    for key in ("products", "partners", "regions", "reporting"):
+        items = payload.get(key)
+        if not isinstance(items, list):
+            continue
+        out_path = target_dir / f"category_{key}.json"
+        out_payload = {
+            "category": key,
+            "generated_at": generated_at,
+            "start_date": start_date,
+            "end_date": end_date,
+            "source": "category_all_data.json",
+            "items": items,
+        }
+        out_path.write_text(json.dumps(out_payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
 def analysis_source(selected_run_id: str | None) -> Path:
     if selected_run_id:
         selected_run_id = str(uuid.UUID(selected_run_id))
@@ -165,19 +197,27 @@ def analysis_source(selected_run_id: str | None) -> Path:
             manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
             if manifest.get("run_id") != folder.name or manifest.get("schema_version") != 1:
                 continue
-            for name in ARTIFACTS:
+            hashes = manifest.get("sha256", {})
+            is_unified = "category_all_data.json" in hashes and "category_all_data_clean.csv" in hashes
+            required = (
+                ("category_all_data.json", "category_all_data_clean.csv", "weekly_analytics_report.md")
+                if is_unified
+                else ARTIFACTS
+            )
+            for name in required:
                 data = (folder / name).read_bytes()
-                if manifest.get("sha256", {}).get(name) != hashlib.sha256(data).hexdigest():
+                if hashes.get(name) != hashlib.sha256(data).hexdigest():
                     raise ValueError(f"Checksum tidak cocok: {name}")
-            for name in CATEGORIES:
-                category = json.loads((folder / name).read_text(encoding="utf-8"))
-                if not isinstance(category, (dict, list)):
-                    raise ValueError(f"Kategori kosong atau salah format: {name}")
+            if not is_unified:
+                for name in CATEGORIES:
+                    category = json.loads((folder / name).read_text(encoding="utf-8"))
+                    if not isinstance(category, (dict, list)):
+                        raise ValueError(f"Kategori kosong atau salah format: {name}")
             return folder
         except (OSError, ValueError, KeyError, TypeError) as error:
             if selected_run_id:
                 raise ValueError(f"Run analisis {selected_run_id} tidak valid: {error}") from error
-    raise ValueError("Tidak ada run Data Science valid dengan empat kategori JSON. Jalankan analisis terlebih dahulu.")
+    raise ValueError("Tidak ada run Data Science valid. Jalankan analisis terlebih dahulu.")
 
 
 def publish_references(names: list[str]) -> list[str]:
@@ -276,7 +316,7 @@ def train_manual(mode: int, selected_run_id: str | None, public_sources: list[st
     bundle["metadata"] = metadata
     if mode == 1:
         folder = analysis_source(selected_run_id)
-        samples, risks, _ = load_samples(folder / "cleaned_inventory_summary.csv")
+        samples, risks, _ = load_samples(_resolve_clean_csv(folder))
         if len(set(risks)) >= 2:
             bundle["risk"] = train_pipeline(samples, risks)
         elif "risk" not in bundle:
@@ -327,9 +367,10 @@ def run_retraining_loop(training_source: str = "analysis") -> bool:
     try:
         csv_texts: list[str] = []
         csv_labels: list[str] = []
-        handoff = source_file("cleaned_inventory_summary.csv") if run_id() else CSV_HANDOFF
+        handoff = source_file("category_all_data_clean.csv") if run_id() else CSV_HANDOFF
         if run_id():
             verify_manifest()
+            _emit_ai_category_files(handoff.parent, stage_dir())
         elif not is_fresh_handoff(handoff):
             raise ValueError("CSV laporan Data Science belum ada atau sudah kedaluwarsa; jalankan agregator lebih dulu")
         csv_texts, csv_labels, product_count = prepare_handoff(handoff)

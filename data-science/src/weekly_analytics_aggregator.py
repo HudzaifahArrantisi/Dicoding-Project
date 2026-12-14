@@ -373,6 +373,14 @@ def analyze(start: datetime, end: datetime, products: list[dict], stocks: list[d
     for pid in partner_order:
         profile = partner_profiles[pid]
         summary_row = partner_totals.get(pid, {})
+        is_active_in_period = (
+            summary_row.get("log_count", 0) > 0
+            or summary_row.get("weekly_units", 0) > 0
+            or summary_row.get("weekly_omzet_rp", 0) > 0
+            or summary_row.get("active_days", 0) > 0
+        )
+        if not is_active_in_period:
+            continue
         weeks_map: dict[int, list[dict]] = defaultdict(list)
         for day_offset in range(days):
             current_day = first_day + timedelta(days=day_offset)
@@ -507,32 +515,45 @@ def flatten_all_data_to_log_rows(report: dict) -> list[dict]:
     return rows
 
 
+def select_clean_csv_rows(report: dict, cleaned: list[dict]) -> list[dict]:
+    active_ids = {item["id_mitra"] for item in report.get("all_data", []) if item.get("id_mitra")}
+    if not active_ids:
+        return cleaned
+    active_rows = [row for row in cleaned if row.get("partner_id") in active_ids]
+    return active_rows or cleaned
+
+
 def write_report(report: dict, cleaned: list[dict], destination: Path = REPORTS) -> None:
     destination.mkdir(parents=True, exist_ok=True)
-    json_path = destination / "weekly_analytics_summary.json"
-    csv_path = destination / "cleaned_inventory_summary.csv"
+    all_data_json_path = destination / "category_all_data.json"
+    clean_csv_path = destination / "category_all_data_clean.csv"
     log_csv_path = destination / "cleaned_stock_logs.csv"
     md_path = destination / "weekly_analytics_report.md"
-    category_payloads = {
-        key: {"category": key, "generated_at": report["metadata"]["generated_at"],
-              "start_date": report["metadata"]["start_date"], "end_date": report["metadata"]["end_date"],
-              "items": report[key]}
-        for key in CATEGORY_FILES
+    all_data_payload = {
+        **report,
+        "category": "all_data",
+        "generated_at": report["metadata"]["generated_at"],
+        "start_date": report["metadata"]["start_date"],
+        "end_date": report["metadata"]["end_date"],
+        "period_days": report["metadata"]["period_days"],
+        "active_partner_count": len(report["all_data"]),
+        "items": report["all_data"],
     }
-    files = [(json_path, json.dumps(report, ensure_ascii=False, indent=2)),
-             (md_path, render_markdown(report))]
-    files.extend((destination / filename, json.dumps(category_payloads[key], ensure_ascii=False, indent=2))
-                 for key, filename in CATEGORY_FILES.items())
+    files = [
+        (all_data_json_path, json.dumps(all_data_payload, ensure_ascii=False, indent=2)),
+        (md_path, render_markdown(report)),
+    ]
     for path, content in files:
         temp = path.with_suffix(path.suffix + ".tmp")
         temp.write_text(content + "\n", encoding="utf-8")
         os.replace(temp, path)
-    temp_csv = csv_path.with_suffix(".csv.tmp")
+    clean_rows = select_clean_csv_rows(report, cleaned)
+    temp_csv = clean_csv_path.with_suffix(".csv.tmp")
     with temp_csv.open("w", newline="", encoding="utf-8") as target:
         writer = csv.DictWriter(target, fieldnames=CSV_COLUMNS)
         writer.writeheader()
-        writer.writerows(cleaned)
-    os.replace(temp_csv, csv_path)
+        writer.writerows(clean_rows)
+    os.replace(temp_csv, clean_csv_path)
     temp_log_csv = log_csv_path.with_suffix(".csv.tmp")
     with temp_log_csv.open("w", newline="", encoding="utf-8") as target:
         writer = csv.DictWriter(target, fieldnames=LOG_CSV_COLUMNS)
@@ -578,12 +599,14 @@ def write_immutable_run(report: dict, cleaned: list[dict], run_id: str, base: Pa
         raise FileExistsError(f"Run {canonical_id} masih diproses")
     try:
         write_report(report, cleaned, temporary)
-        names = ("weekly_analytics_summary.json", "cleaned_inventory_summary.csv", "cleaned_stock_logs.csv", "weekly_analytics_report.md", *CATEGORY_FILES.values())
+        names = ("category_all_data.json", "category_all_data_clean.csv", "cleaned_stock_logs.csv", "weekly_analytics_report.md")
         hashes = {name: hashlib.sha256((temporary / name).read_bytes()).hexdigest() for name in names}
+        clean_rows = select_clean_csv_rows(report, cleaned)
         manifest = {"schema_version": 1, "run_id": canonical_id, "status": "draft",
                     "start_date": report["metadata"]["start_date"], "end_date": report["metadata"]["end_date"],
                     "timezone": "Asia/Jakarta", "generated_at": report["metadata"]["generated_at"],
-                    "partner_product_rows": len(cleaned), "log_rows": len(flatten_all_data_to_log_rows(report)),
+                    "active_partner_count": len(report["all_data"]),
+                    "partner_product_rows": len(clean_rows), "log_rows": len(flatten_all_data_to_log_rows(report)),
                     "product_count": len(report["products"]), "sha256": hashes}
         (temporary / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         os.replace(temporary, target)

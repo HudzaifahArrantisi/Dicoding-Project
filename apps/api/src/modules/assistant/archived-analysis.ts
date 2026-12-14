@@ -15,8 +15,9 @@ export function selectArchivedDocuments(
   artifacts: ArchivedArtifact[], day: string, period: string, partnerId?: string, query = "",
 ): AnalysisDocument[] {
   const byName = new Map(artifacts.map((artifact) => [artifact.file_name, artifact.payload]));
+  const primarySummary = byName.get("category_all_data.json") ?? byName.get("weekly_analytics_summary.json") ?? null;
   const documents: AnalysisDocument[] = [];
-  const daily = byName.get("weekly_analytics_summary.json")?.partner_daily_log_breakdown;
+  const daily = primarySummary?.partner_daily_log_breakdown;
   if (Array.isArray(daily)) {
     let matching = daily.filter((row): row is Record<string, unknown> =>
       Boolean(row && typeof row === "object" && row.day === day && typeof row.partner_id === "string"
@@ -49,9 +50,17 @@ export function selectArchivedDocuments(
       });
     }
   }
+  const categoryItems = (key: "products" | "partners" | "regions" | "reporting") => {
+    const dedicated = items(byName.get(`category_${key}.json`) ?? null);
+    if (dedicated.length) return dedicated;
+    const embedded = primarySummary?.[key];
+    return Array.isArray(embedded) ? embedded.filter((item): item is Record<string, unknown> =>
+      Boolean(item && typeof item === "object" && !Array.isArray(item))) : [];
+  };
   if (partnerId) {
-    for (const name of ["category_partners.json", "category_reporting.json"]) {
-      const row = items(byName.get(name) ?? null).find((item) => item.partner_id === partnerId);
+    for (const key of ["partners", "reporting"] as const) {
+      const name = `category_${key}.json`;
+      const row = categoryItems(key).find((item) => item.partner_id === partnerId);
       if (row) documents.push({ partner_id: partnerId, source: `neon:${name}`, period,
         excerpt: `Analisis mingguan cabang sendiri ${period}: ${JSON.stringify({ partner_name: row.partner_name,
           weekly_units: row.weekly_units, log_count: row.log_count, active_days: row.active_days,
@@ -59,19 +68,19 @@ export function selectArchivedDocuments(
     }
     return documents.slice(0, 3);
   }
-  const products = items(byName.get("category_products.json") ?? null).slice(0, 4);
+  const products = categoryItems("products").slice(0, 4);
   if (products.length) {
     const prodText = products.map((row) => `${row.product_name}: ${row.weekly_units} pcs (${row.share_pct}%)`).join("; ");
     documents.push({ partner_id: "", source: "neon:category_products.json", period,
       excerpt: `Analisis produk periode ${period}: ${prodText}.`, score: 1 });
   }
-  const partners = items(byName.get("category_partners.json") ?? null).slice(0, 5);
+  const partners = categoryItems("partners").slice(0, 5);
   if (partners.length) {
     const partText = partners.map((row) => `${row.partner_name} (${row.weekly_units} pcs, ${row.log_count} log)`).join("; ");
     documents.push({ partner_id: "", source: "neon:category_partners.json", period,
       excerpt: `Peringkat mingguan mitra periode ${period}: ${partText}.`, score: 1 });
   }
-  const regions = items(byName.get("category_regions.json") ?? null).slice(0, 10);
+  const regions = categoryItems("regions").slice(0, 10);
   if (regions.length) {
     const regText = regions.map((row) => `${row.regency_name}, ${row.province_name} (${row.weekly_units} pcs, ${row.active_partners}/${row.partner_count} mitra aktif)`).join("; ");
     documents.push({ partner_id: "", source: "neon:category_regions.json", period,
@@ -99,7 +108,7 @@ export async function loadPublishedAnalysisArchive(message: string, partnerId?: 
     if (!run) continue;
     const artifacts = await sql<ArchivedArtifact[]>`
       SELECT file_name, payload FROM analysis_run_artifacts WHERE run_id = ${run.id}::uuid
-        AND file_name IN ('weekly_analytics_summary.json', 'category_products.json',
+        AND file_name IN ('category_all_data.json', 'weekly_analytics_summary.json', 'category_products.json',
           'category_partners.json', 'category_reporting.json', 'weekly_operational_facts.json')
     `;
     documents.push(...selectArchivedDocuments([...artifacts], day, `${run.start_date} sampai ${run.end_date}`, partnerId, message));

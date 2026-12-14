@@ -47,13 +47,13 @@ export function aiRunDir(runId: string): string {
 export function activeArtifact(kind: "facts" | "report" | "regional" | "model" | "evaluation"): string {
   const runId = activeRunId();
   if (runId) {
-    if (kind === "report") return resolve(dataScienceRunDir(runId), "weekly_analytics_summary.json");
+    if (kind === "report") return resolve(dataScienceRunDir(runId), "category_all_data.json");
     const dir = aiRunDir(runId);
     return resolve(dir, kind === "facts" ? "weekly_operational_facts.json" :
       kind === "regional" ? "regional_stockout_insights.json" :
       kind === "evaluation" ? "model_evaluation.json" : "daisuki.pkl");
   }
-  return resolve(workspaceRoot, kind === "report" ? "data-science/reports/weekly_analytics_summary.json" :
+  return resolve(workspaceRoot, kind === "report" ? "data-science/reports/category_all_data.json" :
     kind === "facts" ? "ai/data/private/legacy/weekly_operational_facts.json" :
     kind === "regional" ? "ai/data/private/legacy/regional_stockout_insights.json" :
     kind === "evaluation" ? "ai/data/private/legacy/model_evaluation.json" :

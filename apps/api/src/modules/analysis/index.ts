@@ -126,35 +126,67 @@ export const analysisModule = new Elysia({ prefix: "/analysis" })
     if (!run) { set.status = 404; return { error: "Run tidak ditemukan" }; }
     const directory = dataScienceRunDir(params.id);
     try {
-      const names = ["weekly_analytics_summary.json", "cleaned_inventory_summary.csv", "weekly_analytics_report.md",
-        "manifest.json", "category_products.json", "category_partners.json", "category_regions.json", "category_reporting.json"];
-      const contents = await Promise.all(names.map(async (name) => {
-        const stored = await loadArtifact(params.id, name);
-        if (stored) return stored.toString("utf8");
-        return readFile(`${directory}/${name}`, "utf8");
-      }));
-      let allDataRaw: string | null = null;
-      try {
-        const storedAllData = await loadArtifact(params.id, "category_all_data.json");
-        allDataRaw = storedAllData ? storedAllData.toString("utf8") : await readFile(`${directory}/category_all_data.json`, "utf8");
-      } catch {
-        allDataRaw = null;
+      const readOptional = async (name: string): Promise<string | null> => {
+        try {
+          const stored = await loadArtifact(params.id, name);
+          return stored ? stored.toString("utf8") : await readFile(`${directory}/${name}`, "utf8");
+        } catch {
+          return null;
+        }
+      };
+      const manifestRaw = await readOptional("manifest.json");
+      const allDataRaw = await readOptional("category_all_data.json");
+      const legacyJsonRaw = allDataRaw ? null : await readOptional("weekly_analytics_summary.json");
+      const primaryJsonRaw = allDataRaw ?? legacyJsonRaw;
+      const csvRaw = (await readOptional("category_all_data_clean.csv")) ?? (await readOptional("cleaned_inventory_summary.csv"));
+      const markdown = (await readOptional("weekly_analytics_report.md")) ?? "";
+      const logsCsvRaw = await readOptional("cleaned_stock_logs.csv");
+      if (!manifestRaw || !primaryJsonRaw || !csvRaw) {
+        set.status = 404;
+        return { error: "Artefak laporan belum tersedia" };
       }
-      let logsCsvRaw: string | null = null;
-      try {
-        const storedLogsCsv = await loadArtifact(params.id, "cleaned_stock_logs.csv");
-        logsCsvRaw = storedLogsCsv ? storedLogsCsv.toString("utf8") : await readFile(`${directory}/cleaned_stock_logs.csv`, "utf8");
-      } catch {
-        logsCsvRaw = null;
-      }
-      const [json, csv, markdown, manifest, products, partners, regions, reporting] = contents;
-      return { status: run.status, manifest: JSON.parse(manifest), json: JSON.parse(json),
-        csv_preview: csv.split(/\r?\n/).slice(0, 16).join("\n"),
+      const parsedJson = JSON.parse(primaryJsonRaw) as Record<string, unknown>;
+      const meta = (parsedJson.metadata ?? {}) as Record<string, unknown>;
+      const startDate = String(parsedJson.start_date ?? meta.start_date ?? "");
+      const endDate = String(parsedJson.end_date ?? meta.end_date ?? "");
+      const generatedAt = String(parsedJson.generated_at ?? meta.generated_at ?? "");
+      const loadCategory = async (key: "products" | "partners" | "regions" | "reporting") => {
+        const stored = await readOptional(`category_${key}.json`);
+        if (stored) return JSON.parse(stored);
+        return {
+          category: key,
+          generated_at: generatedAt,
+          start_date: startDate,
+          end_date: endDate,
+          items: Array.isArray(parsedJson[key]) ? parsedJson[key] : [],
+        };
+      };
+      const [products, partners, regions, reporting] = await Promise.all([
+        loadCategory("products"),
+        loadCategory("partners"),
+        loadCategory("regions"),
+        loadCategory("reporting"),
+      ]);
+      const allDataCategory = allDataRaw
+        ? JSON.parse(allDataRaw)
+        : Array.isArray(parsedJson.all_data)
+          ? { category: "all_data", start_date: startDate, end_date: endDate, items: parsedJson.all_data }
+          : undefined;
+      return {
+        status: run.status,
+        manifest: JSON.parse(manifestRaw),
+        json: parsedJson,
+        csv_preview: csvRaw.split(/\r?\n/).slice(0, 16).join("\n"),
         logs_csv_preview: logsCsvRaw ? logsCsvRaw.split(/\r?\n/).slice(0, 16).join("\n") : null,
         markdown,
-        categories: { products: JSON.parse(products), partners: JSON.parse(partners),
-          regions: JSON.parse(regions), reporting: JSON.parse(reporting),
-          ...(allDataRaw ? { all_data: JSON.parse(allDataRaw) } : {}) } };
+        categories: {
+          products,
+          partners,
+          regions,
+          reporting,
+          ...(allDataCategory ? { all_data: allDataCategory } : {}),
+        },
+      };
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") { set.status = 404; return { error: "Artefak laporan belum tersedia" }; }
       throw error;

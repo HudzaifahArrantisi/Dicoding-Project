@@ -8,10 +8,11 @@ import { analysisRunArtifacts, analysisRuns, auditLogs, rawReferences } from "..
 import { activeArtifact, activeRunId, aiRunDir, dataScienceRunDir, workspaceRoot } from "./analysis-artifacts";
 
 const allowed = new Set(["pdf", "csv", "json", "md", "txt", "docx"]);
-const dataScienceNames = ["manifest.json", "weekly_analytics_summary.json", "cleaned_inventory_summary.csv",
-  "cleaned_stock_logs.csv", "weekly_analytics_report.md", "category_products.json", "category_partners.json",
-  "category_regions.json", "category_reporting.json", "category_all_data.json"] as const;
-const optionalDataScienceNames = ["partner_clustering_evaluation.json", "weekly_absorption_matrix.json", "operational_insight.json"] as const;
+const dataScienceNames = ["manifest.json", "category_all_data.json", "category_all_data_clean.csv",
+  "cleaned_stock_logs.csv", "weekly_analytics_report.md"] as const;
+const optionalDataScienceNames = ["partner_clustering_evaluation.json", "weekly_absorption_matrix.json", "operational_insight.json",
+  "weekly_analytics_summary.json", "cleaned_inventory_summary.csv", "category_products.json", "category_partners.json",
+  "category_regions.json", "category_reporting.json"] as const;
 const textDecoder = new TextDecoder("utf-8", { fatal: true });
 
 export function validateRawReference(file: Pick<File, "name" | "size">): { category: string; fileName: string } {
@@ -122,15 +123,18 @@ export async function getStoredModelTimestamp(): Promise<Date | null> {
 }
 
 export async function readActiveArtifact(kind: "facts" | "report" | "regional" | "evaluation"): Promise<string> {
-  const fileName = { facts: "weekly_operational_facts.json", report: "weekly_analytics_summary.json",
-    regional: "regional_stockout_insights.json", evaluation: "model_evaluation.json" }[kind];
+  const candidates = kind === "report"
+    ? ["category_all_data.json", "weekly_analytics_summary.json"]
+    : [{ facts: "weekly_operational_facts.json", regional: "regional_stockout_insights.json", evaluation: "model_evaluation.json" }[kind]];
   const runId = await getActiveRunId();
   if (runId) {
-    const stored = await loadArtifact(runId, fileName);
-    if (stored) return stored.toString("utf8");
+    for (const fileName of candidates) {
+      const stored = await loadArtifact(runId, fileName);
+      if (stored) return stored.toString("utf8");
+    }
   }
   if (typeof Bun === "undefined") {
-    const error = new Error(`Artefak ${fileName} belum tersimpan di Neon`) as NodeJS.ErrnoException;
+    const error = new Error(`Artefak ${candidates[0]} belum tersimpan di Neon`) as NodeJS.ErrnoException;
     error.code = "ENOENT";
     throw error;
   }
@@ -155,14 +159,12 @@ export async function readActiveDataScienceArtifact(fileName: string): Promise<s
 export async function hydrateDataScienceArtifacts(runId: string): Promise<void> {
   const directory = dataScienceRunDir(runId);
   await mkdir(directory, { recursive: true });
-  for (const name of dataScienceNames) {
-    const content = await loadArtifact(runId, name);
-    if (!content) throw new Error(`Artefak ${name} tidak tersedia di database`);
-    await writeFile(resolve(directory, name), content);
-  }
-  for (const name of optionalDataScienceNames) {
-    const content = await loadArtifact(runId, name);
-    if (content) await writeFile(resolve(directory, name), content);
+  const rows = await db.select({ file_name: analysisRunArtifacts.file_name, content: analysisRunArtifacts.content })
+    .from(analysisRunArtifacts)
+    .where(and(eq(analysisRunArtifacts.run_id, runId), eq(analysisRunArtifacts.kind, "data_science")));
+  if (!rows.length) throw new Error("Artefak Data Science tidak tersedia di database");
+  for (const row of rows) {
+    await writeFile(resolve(directory, row.file_name), Buffer.from(row.content));
   }
 }
 
