@@ -2,6 +2,7 @@
 # scikit-learn dan numpy DI-PIN ke versi venv pelatihan (ai/.venv).
 scikit-learn==1.7.2
 numpy==2.2.6
+pandas>=2.2.0,<3.0
 
 psycopg[binary]>=3.1.0
 python-dotenv>=1.0.0

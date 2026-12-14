@@ -244,10 +244,10 @@ test("computePartnerYearlySummary menandai Jan–Sep kosong dan menghitung bulan
   expect(summary.active_months_range).toBe("Oktober 2026 – Desember 2026");
   expect(summary.highest_month?.month_label).toBe("Desember 2026");
   expect(summary.highest_month?.estimated_omzet_rp).toBe(2_550_000);
-  expect(summary.highest_week?.week_number).toBe(2);
-  expect(summary.highest_week?.start_date).toBe("2026-12-07");
-  expect(summary.highest_week?.end_date).toBe("2026-12-13");
-  expect(summary.highest_week?.estimated_omzet_rp).toBe(2_550_000);
+  expect(summary.highest_week?.week_number).toBe(1);
+  expect(summary.highest_week?.start_date).toBe("2026-12-01");
+  expect(summary.highest_week?.end_date).toBe("2026-12-07");
+  expect(summary.highest_week?.estimated_omzet_rp).toBe(1_550_000);
   expect(summary.highest_day?.date).toBe("2026-12-07");
   expect(summary.highest_day?.day_name).toBe("Senin");
   expect(summary.highest_day?.estimated_omzet_rp).toBe(1_550_000);
@@ -259,7 +259,7 @@ test("computePartnerYearlySummary menandai Jan–Sep kosong dan menghitung bulan
     const prompt = buildMitraRagPrompt({ ...context, yearlySummary: summary } as MitraContext, model);
     expect(prompt).toContain('"yearly_summary"');
     expect(prompt).toContain("Oktober 2026 – Desember 2026");
-    expect(prompt).toContain("Minggu ke-2 Desember 2026");
+    expect(prompt).toContain("Minggu ke-1 Desember 2026");
   } finally {
     if (previous === undefined) delete process.env.ASSISTANT_RELAXED_CHAT;
     else process.env.ASSISTANT_RELAXED_CHAT = previous;

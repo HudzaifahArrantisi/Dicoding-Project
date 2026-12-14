@@ -166,6 +166,9 @@ daisuki-inventory/
 
 ## Catatan Perubahan Harian (Daily Changelog)
 
+### 2026-12-14
+- **Perbaikan Test CI & Dependensi `pandas` Pipeline Actions (`rag-prompt.test.ts`, `deploy/hf-train/requirements.txt`)**: Menyelaraskan test `computePartnerYearlySummary` dengan pembagian 4 minggu per bulan (Minggu 1: `1–7 Des`) serta menambahkan `pandas>=2.2.0,<3.0` ke `deploy/hf-train/requirements.txt` untuk workflow `analysis-pipeline.yml`.
+
 ### 2026-12-13
 - **Perbaikan Error `JSON model tidak valid` pada Training AI Actions (`apps/api/scripts/analysis-actions-runner.ts`)**: Memperbaiki validasi `publishKv()` agar menerima field `monthly_summary` untuk shard `daisuki-month-YYYY-MM.json` yang diekspor `export_worker_classifier.py`.
 - **Hapus Menu Log Pengiriman & Default Tab `Selesai` Admin (`components/admin/navigation.tsx`, `routes/admin.tsx`)**: Menghapus menu `Log pengiriman` yang redundan dengan tab Pesanan dan menambahkan `pickDefaultAdminOrderCategory()` agar default tab otomatis ke `Selesai` bila tidak ada pesanan aktif.

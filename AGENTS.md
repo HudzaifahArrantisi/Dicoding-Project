@@ -168,6 +168,11 @@ Before starting, ask the user when antislop applies: during the work, or after i
 
 ### Catatan Perubahan Harian (Daily Changelog)
 
+#### 2026-12-14
+- **Perbaikan Test CI & Dependensi `pandas` pada Pipeline GitHub Actions (`apps/api/src/modules/assistant/rag-prompt.test.ts`, `deploy/hf-train/requirements.txt`)**:
+  - Memperbarui ekspektasi `computePartnerYearlySummary` pada `rag-prompt.test.ts` agar selaras dengan skema 4 minggu per bulan (`2026-12-07` berada di Minggu 1 `2026-12-01` s/d `2026-12-07`, omset tertinggi `Rp 1.550.000`).
+  - Menambahkan `pandas>=2.2.0,<3.0` ke `deploy/hf-train/requirements.txt` agar skrip `data-science/src/partner_clustering.py` dan `weekly_absorption_matrix.py` pada workflow GitHub Actions `analysis-pipeline.yml` tidak gagal dengan `ModuleNotFoundError: No module named 'pandas'`.
+
 #### 2026-12-13
 - **Perbaikan Validasi Publikasi KV Shard Bulanan pada GitHub Actions AI Training (`apps/api/scripts/analysis-actions-runner.ts`)**:
   - Memperbaiki validasi `publishKv()` yang sebelumnya melempar error `JSON model tidak valid` untuk file shard bulanan `daisuki-month-YYYY-MM.json` (karena hanya memeriksa `bundle.analysis_retrieval`, padahal `export_worker_classifier.py` mengekspor key `monthly_summary` untuk shard bulanan).
