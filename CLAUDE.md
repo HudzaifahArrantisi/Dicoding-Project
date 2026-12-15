@@ -166,6 +166,9 @@ daisuki-inventory/
 
 ## Catatan Perubahan Harian (Daily Changelog)
 
+### 2026-12-15
+- **Penyelarasan Layout 1:1 Skeleton `/login`, `/mitra`, & `/admin` (`apps/web/src/components/ui-app/skeleton.tsx`)**: Menyesuaikan `SkeletonLoginCard` (split 2 kolom desktop + tablet banner + mobile header), `SkeletonMitraShell` (hero banner + sheet stok gudang pusat 4 kolom + kartu stok saya 2 kolom + nav pill/bottom), dan `SkeletonAdminShell` (sidebar + 3 KPI sparkline + kartu operasional + 4 kartu stok pusat) agar identik dengan layout asli masing-masing halaman.
+
 ### 2026-12-14
 - **Unifikasi Snapshot `category_all_data.json` (Mitra Aktif) & Handoff `category_all_data_clean.csv` (`data-science/src/`, `ai/`, `apps/api/`)**: Memfilter `category_all_data.json` agar hanya berisi mitra aktif pada periode snapshot, menjadikan `category_all_data.json` + `category_all_data_clean.csv` artefak kanonis (menggantikan `weekly_analytics_summary.json` pada run baru dengan fallback kompatibel untuk arsip historis Oktober–Desember), dan memindahkan pemecahan 4 file kategori JSON ke pipeline AI Engineer (`ai/retraining/train.py`).
 - **Penyederhanaan Modal Ringkasan Data Training AI (`apps/web/src/components/inventory/analysis-run-preview-modal.tsx`)**: Merombak `AnalysisRunPreviewModal` menjadi ringkasan ramah admin (periode & status, 4 metrik cakupan data nyata, ringkasan dampak training ke prediksi stok & chatbot, serta progres tahap), sambil memindahkan ID Run dan pratinjau file JSON/CSV/Markdown ke bagian lipat opsional untuk tim data.

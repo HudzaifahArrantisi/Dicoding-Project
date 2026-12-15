@@ -168,6 +168,12 @@ Before starting, ask the user when antislop applies: during the work, or after i
 
 ### Catatan Perubahan Harian (Daily Changelog)
 
+#### 2026-12-15
+- **Penyelarasan Layout 1:1 Skeleton Loading (`/login`, `/mitra`, `/admin`) (`apps/web/src/components/ui-app/skeleton.tsx`)**:
+  - Merombak `SkeletonLoginCard` dari kotak tunggal di tengah menjadi cerminan 1:1 layout `/login` yang sebenarnya: split 2 kolom (`0.45fr_0.55fr`, panel brand kiri + form kanan) di desktop, banner header ringkas di tablet, dan header brand atas + form di mobile.
+  - Merombak `SkeletonMitraShell` agar mengikuti struktur asli `/mitra`: hero banner dengan logo + toggle `Day/Week` + nominal estimasi, sheet/kartu **Stok gudang pusat Daisuki** (grid 2 kolom mobile / 4 kolom desktop), kartu ber-border **Stok saya** (4 kartu produk dengan thumbnail + stepper), serta placeholder navigasi pill kanan (desktop) dan bottom nav (mobile).
+  - Menyelaraskan `SkeletonAdminShell` agar persis mengikuti struktur `/admin`: sidebar 2 grup menu + akun bawah, header + toggle `Rp/$ USD`, 3 kartu KPI sparkline, kartu ber-border **Kondisi Operasional Seluruh Cabang** (3 kartu), dan kartu ber-border **Stok gudang pusat Daisuki Inventory** (4 kartu produk dengan stepper).
+
 #### 2026-12-14
 - **Unifikasi Kontrak Snapshot `category_all_data.json` (Mitra Aktif Periode) & Handoff CSV `category_all_data_clean.csv` (`data-science/src/weekly_analytics_aggregator.py`, `data-science/src/run_data.py`, `ai/jobs/run_context.py`, `ai/jobs/validate_stage.py`, `ai/retraining/train.py`, `ai/retraining/csv_handoff.py`, `ai/retraining/analysis_index.py`, `ai/retraining/chart_data.py`, `apps/api/src/lib/analysis-storage.ts`, `apps/api/src/lib/analysis-artifacts.ts`, `apps/api/src/modules/analysis/index.ts`, `apps/api/src/modules/assistant/archived-analysis.ts`)**:
   - Memfilter `category_all_data.json` agar hanya memuat mitra yang benar-benar aktif/bertransaksi/melapor dalam rentang tanggal snapshot (`start_date..end_date`), lengkap dengan omzet, log per jam, PIC, alamat, dan stok.
