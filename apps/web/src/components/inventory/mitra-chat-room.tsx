@@ -154,7 +154,6 @@ export function MitraChatRoom({
       )
     : undefined
   const displayPartnerName = partnerName?.trim() || 'Mitra'
-  const partnerInitial = displayPartnerName.charAt(0).toUpperCase() || 'M'
   const [sessions, setSessions] = useState<MitraChatSession[]>(
     () => initialCachedSessions ?? [],
   )
@@ -754,11 +753,6 @@ export function MitraChatRoom({
     const visibleSessions = q
       ? sessions.filter((item) => (item.title || 'Percakapan').toLowerCase().includes(q))
       : sessions
-    const remainingPct = quota
-      ? typeof quota.remaining_percent === 'number'
-        ? Math.max(0, Math.min(100, Math.round(quota.remaining_percent)))
-        : Math.max(0, Math.round((quota.remaining / Math.max(1, quota.limit)) * 100))
-      : null
 
     return (
       <div className="flex h-full flex-col bg-[var(--surface)]">
@@ -924,22 +918,6 @@ export function MitraChatRoom({
           })}
         </nav>
 
-        {/* Footer Akun */}
-        <div className="flex items-center gap-2.5 border-t border-[var(--border)] px-3.5 py-3">
-          <span className="grid size-8 shrink-0 place-items-center rounded-full bg-[var(--ink)] text-[12px] font-semibold text-white">
-            {partnerInitial}
-          </span>
-          <div className="min-w-0">
-            <p className="truncate text-[13px] leading-[18px] font-semibold text-[var(--ink)]">
-              {displayPartnerName}
-            </p>
-            {remainingPct !== null ? (
-              <p className="text-[12px] leading-[16px] tabular-nums text-[var(--ink-muted)]">
-                Sisa kuota {remainingPct}%
-              </p>
-            ) : null}
-          </div>
-        </div>
       </div>
     )
   }

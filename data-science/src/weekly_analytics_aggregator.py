@@ -61,7 +61,7 @@ def database_url() -> str:
     return value
 
 
-def fetch_rows(start: datetime, end: datetime, as_of: datetime | None = None) -> tuple[list[dict], list[dict], list[dict], list[dict]]:
+def fetch_rows(start: datetime, end: datetime, as_of: datetime | None = None) -> tuple[list[dict], list[dict], list[dict], list[dict], list[dict]]:
     upper_bound = min(end, as_of) if as_of else end
     with psycopg.connect(database_url(), row_factory=dict_row, connect_timeout=10) as connection:
         with connection.cursor() as cursor:
@@ -103,7 +103,15 @@ def fetch_rows(start: datetime, end: datetime, as_of: datetime | None = None) ->
                 WHERE o.created_at >= %s AND o.created_at < %s""",
                 (start, upper_bound))
             orders = cursor.fetchall()
-    return products, stocks, logs, orders
+            cursor.execute("""SELECT sr.id::text AS recall_id, sr.partner_id::text AS partner_id,
+                coalesce(sr.reason, '') AS reason, sr.items, sr.status::text AS status,
+                sr.created_at, sr.completed_at
+                FROM stock_recalls sr
+                WHERE sr.created_at >= %s AND sr.created_at < %s
+                ORDER BY sr.created_at, sr.id""",
+                (start, upper_bound))
+            recalls = cursor.fetchall()
+    return products, stocks, logs, orders, recalls
 
 
 def category(name: str) -> str:
@@ -128,7 +136,7 @@ def _iso(value: Any) -> str | None:
 
 
 def analyze(start: datetime, end: datetime, products: list[dict], stocks: list[dict],
-            logs: list[dict], orders: list[dict]) -> tuple[dict, list[dict]]:
+            logs: list[dict], orders: list[dict], recalls: list[dict] | None = None) -> tuple[dict, list[dict]]:
     with CATALOG.open(encoding="utf-8") as source:
         official = set(json.load(source)["official_products"])
     products = [p for p in products if p["name"] in official]
@@ -136,6 +144,7 @@ def analyze(start: datetime, end: datetime, products: list[dict], stocks: list[d
     stocks = [s for s in stocks if s["product_id"] in product_ids]
     logs = [row for row in logs if row["product_id"] in product_ids and start <= row["created_at"] < end]
     orders = [row for row in orders if row["product_id"] in product_ids]
+    period_recalls = [row for row in (recalls or []) if start <= row["created_at"] < end]
     days = (end - start).days
     if days < 1:
         raise ValueError("Rentang analisis harus minimal satu hari")
@@ -365,19 +374,115 @@ def analyze(start: datetime, end: datetime, products: list[dict], stocks: list[d
     daily_consumption = [{"day": (first_day + timedelta(days=i)).isoformat(),
                           "units": daily_consumption_totals.get((first_day + timedelta(days=i)).isoformat(), 0)}
                          for i in range(days)]
+
+    # Agregasi penarikan stok & kerugian per mitra dan per hari dalam rentang periode analisis
+    partner_recalls: dict[str, list[dict]] = defaultdict(list)
+    daily_partner_recalls: dict[tuple[str, str], list[dict]] = defaultdict(list)
+    partner_recall_totals: dict[str, dict[str, int]] = defaultdict(
+        lambda: {"count": 0, "units": 0, "loss_rp": 0, "pending_loss_rp": 0, "completed_loss_rp": 0}
+    )
+    total_recall_count = 0
+    total_recall_units = 0
+    total_recall_loss_rp = 0
+    total_recall_pending_loss_rp = 0
+    total_recall_completed_loss_rp = 0
+
+    for rec in period_recalls:
+        pid = rec.get("partner_id")
+        if not pid or pid not in partner_names:
+            continue
+        raw_items = rec.get("items")
+        if isinstance(raw_items, str):
+            try:
+                raw_items = json.loads(raw_items)
+            except ValueError:
+                raw_items = []
+        if not isinstance(raw_items, list):
+            raw_items = []
+
+        formatted_recall_items = []
+        rec_units = 0
+        rec_loss_rp = 0
+        for item in raw_items:
+            if not isinstance(item, dict):
+                continue
+            item_pid = str(item.get("product_id") or "")
+            item_name = str(item.get("product_name") or product_names.get(item_pid, ""))
+            if item_pid not in product_ids and item_name not in official:
+                continue
+            qty = max(0, int(item.get("quantity") or 0))
+            if qty <= 0:
+                continue
+            price = unit_retail_price(item_name)
+            loss_item = qty * price
+            rec_units += qty
+            rec_loss_rp += loss_item
+            formatted_recall_items.append({
+                "product_id": item_pid,
+                "produk": item_name,
+                "qty": qty,
+                "harga_satuan_rp": price,
+                "kerugian_rp": loss_item,
+            })
+
+        if rec_units <= 0:
+            continue
+
+        wib_dt = rec["created_at"].astimezone(JAKARTA)
+        day_iso = wib_dt.date().isoformat()
+        rec_status = str(rec.get("status") or "pending")
+        record = {
+            "recall_id": str(rec.get("recall_id") or rec.get("id") or ""),
+            "tanggal": day_iso,
+            "hari": DAY_NAMES_ID[wib_dt.weekday()],
+            "jam_wib": wib_dt.strftime("%H:%M:%S"),
+            "status": rec_status,
+            "alasan": str(rec.get("reason") or ""),
+            "total_unit_ditarik": rec_units,
+            "total_kerugian_rp": rec_loss_rp,
+            "completed_at": _iso(rec.get("completed_at")),
+            "items": formatted_recall_items,
+        }
+        partner_recalls[pid].append(record)
+        daily_partner_recalls[(day_iso, pid)].append(record)
+
+        pt = partner_recall_totals[pid]
+        pt["count"] += 1
+        pt["units"] += rec_units
+        pt["loss_rp"] += rec_loss_rp
+        if rec_status == "completed":
+            pt["completed_loss_rp"] += rec_loss_rp
+            total_recall_completed_loss_rp += rec_loss_rp
+        else:
+            pt["pending_loss_rp"] += rec_loss_rp
+            total_recall_pending_loss_rp += rec_loss_rp
+
+        total_recall_count += 1
+        total_recall_units += rec_units
+        total_recall_loss_rp += rec_loss_rp
+
     all_data_partners = []
     partner_order = sorted(
         partner_profiles.keys(),
-        key=lambda pid: (-partner_totals[pid]["log_count"] if pid in partner_totals else 0, partner_profiles[pid]["partner_name"]),
+        key=lambda pid: (
+            -(partner_totals[pid]["log_count"] if pid in partner_totals else 0)
+            - partner_recall_totals[pid]["count"],
+            partner_profiles[pid]["partner_name"],
+        ),
     )
     for pid in partner_order:
         profile = partner_profiles[pid]
         summary_row = partner_totals.get(pid, {})
+        recall_row = partner_recall_totals.get(
+            pid,
+            {"count": 0, "units": 0, "loss_rp": 0, "pending_loss_rp": 0, "completed_loss_rp": 0},
+        )
         is_active_in_period = (
             summary_row.get("log_count", 0) > 0
             or summary_row.get("weekly_units", 0) > 0
             or summary_row.get("weekly_omzet_rp", 0) > 0
             or summary_row.get("active_days", 0) > 0
+            or recall_row["count"] > 0
         )
         if not is_active_in_period:
             continue
@@ -408,27 +513,41 @@ def analyze(start: datetime, end: datetime, products: list[dict], stocks: list[d
                 }
                 for entry in raw_entries
             ]
+            day_recalls = daily_partner_recalls.get((day_iso, pid), [])
+            day_omzet_rp = sum(entry["omzet_rp"] for entry in formatted_logs)
+            day_recall_units = sum(item["total_unit_ditarik"] for item in day_recalls)
+            day_recall_loss_rp = sum(item["total_kerugian_rp"] for item in day_recalls)
             weeks_map[week_num].append({
                 "tanggal": day_iso,
                 "hari": DAY_NAMES_ID[current_day.weekday()],
                 "total_log": len(formatted_logs),
                 "total_log_minus": sum(1 for entry in formatted_logs if entry["is_minus"]),
                 "total_keluar_pcs": sum(entry["keluar_pcs"] for entry in formatted_logs),
-                "total_omzet_rp": sum(entry["omzet_rp"] for entry in formatted_logs),
+                "total_omzet_rp": day_omzet_rp,
+                "total_unit_ditarik": day_recall_units,
+                "total_kerugian_penarikan_rp": day_recall_loss_rp,
+                "omzet_bersih_rp": day_omzet_rp - day_recall_loss_rp,
                 "log_per_jam": formatted_logs,
+                "penarikan": day_recalls,
             })
         log_mingguan = {}
         for week_num in sorted(weeks_map.keys()):
             day_items = weeks_map[week_num]
+            week_omzet_rp = sum(d["total_omzet_rp"] for d in day_items)
+            week_recall_loss_rp = sum(d["total_kerugian_penarikan_rp"] for d in day_items)
             log_mingguan[f"minggu_{week_num}"] = {
                 "minggu_ke": week_num,
                 "rentang_tanggal": f"{day_items[0]['tanggal']} s/d {day_items[-1]['tanggal']}",
                 "total_log": sum(d["total_log"] for d in day_items),
                 "total_log_minus": sum(d["total_log_minus"] for d in day_items),
                 "total_keluar_pcs": sum(d["total_keluar_pcs"] for d in day_items),
-                "total_omzet_rp": sum(d["total_omzet_rp"] for d in day_items),
+                "total_omzet_rp": week_omzet_rp,
+                "total_unit_ditarik": sum(d["total_unit_ditarik"] for d in day_items),
+                "total_kerugian_penarikan_rp": week_recall_loss_rp,
+                "omzet_bersih_rp": week_omzet_rp - week_recall_loss_rp,
                 "hari": day_items,
             }
+        partner_omzet_rp = summary_row.get("weekly_omzet_rp", 0)
         region_parts = [p for p in (profile.get("regency_name"), profile.get("province_name")) if p and p != "Tidak diketahui"]
         all_data_partners.append({
             "id_mitra": pid,
@@ -454,10 +573,17 @@ def analyze(start: datetime, end: datetime, products: list[dict], stocks: list[d
                 "total_log": summary_row.get("log_count", 0),
                 "total_log_minus": summary_row.get("minus_log_count", 0),
                 "total_keluar_pcs": summary_row.get("weekly_units", 0),
-                "total_omzet_rp": summary_row.get("weekly_omzet_rp", 0),
+                "total_omzet_rp": partner_omzet_rp,
+                "total_penarikan_kali": recall_row["count"],
+                "total_unit_ditarik": recall_row["units"],
+                "total_kerugian_penarikan_rp": recall_row["loss_rp"],
+                "kerugian_menunggu_rp": recall_row["pending_loss_rp"],
+                "kerugian_dijemput_rp": recall_row["completed_loss_rp"],
+                "omzet_bersih_rp": partner_omzet_rp - recall_row["loss_rp"],
                 "hari_aktif": summary_row.get("active_days", 0),
                 "stok_saat_ini_total": summary_row.get("current_stock_total", 0),
             },
+            "penarikan": partner_recalls.get(pid, []),
             "log_mingguan": log_mingguan,
         })
     report = {"metadata": {"schema_version": 1, "generated_at": datetime.now(timezone.utc).isoformat(),
@@ -472,6 +598,12 @@ def analyze(start: datetime, end: datetime, products: list[dict], stocks: list[d
               "warehouse": warehouse, "risk_records": risk_records,
               "network_sales": {"total_sold_7d": total_units, "total_sold_prev_7d": previous_units,
                                 "total_omzet_rp": total_omzet_rp,
+                                "total_recall_count": total_recall_count,
+                                "total_recall_units": total_recall_units,
+                                "total_recall_loss_rp": total_recall_loss_rp,
+                                "total_recall_pending_loss_rp": total_recall_pending_loss_rp,
+                                "total_recall_completed_loss_rp": total_recall_completed_loss_rp,
+                                "net_omzet_rp": total_omzet_rp - total_recall_loss_rp,
                                 "requested_restock_units": requested, "approved_restock_units": approved}}
     return report, cleaned
 
@@ -636,6 +768,14 @@ def render_markdown(report: dict) -> str:
     for item in report["warehouse"]:
         cover = f"{item['estimated_runout_days']} hari" if item["estimated_runout_days"] is not None else "belum dapat dihitung"
         lines.append(f"- {item['product_name']}: sisa {item['central_stock']} pcs; ketahanan {cover}; saran batch {item['suggested_factory_batch_order']} pcs")
+    sales = report.get("network_sales") or {}
+    lines += [
+        "",
+        "## Penarikan stok & kerugian periode",
+        f"- Total penarikan: {sales.get('total_recall_count', 0)} kali ({sales.get('total_recall_units', 0)} pcs)",
+        f"- Total kerugian penarikan: Rp {int(sales.get('total_recall_loss_rp', 0)):,}".replace(",", "."),
+        f"- Omzet bersih periode (omzet - kerugian): Rp {int(sales.get('net_omzet_rp', sales.get('total_omzet_rp', 0))):,}".replace(",", "."),
+    ]
     return "\n".join(lines)
 
 

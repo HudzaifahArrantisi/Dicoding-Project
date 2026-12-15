@@ -167,6 +167,9 @@ daisuki-inventory/
 ## Catatan Perubahan Harian (Daily Changelog)
 
 ### 2026-12-15
+- **Penghapusan Footer Akun & Kuota Sidebar Chat AI (`mitra-chat-room.tsx`, `admin-chat-room.tsx`)**: Menghapus footer nama akun & persentase sisa kuota di bagian bawah sidebar riwayat percakapan Chat AI Mitra dan Admin.
+- **Integrasi Jev AI Decision Engine pada Chatbot AI (`apps/api/src/modules/assistant/jev-decision.ts`, `jev-decision.test.ts`, `index.ts`, `apps/api/.env.example`)**: Menambahkan mesin keputusan paralel 4 tahap bergaya Jev AI (`choice`, `score`, `noul` + dukungan opsional `JEV_API_URL`/`JEV_API_KEY` dengan fallback `jev_local`) sebagai **Pre-LLM Gatekeeper** (6 evaluasi paralel: intent, cross-tenant, injection, lookup PO/recall, urgensi) dan **Post-LLM Verifier** (deteksi kebocoran internal & lintas-tenant) di endpoint `/assistant/mitra/chat` dan `/assistant/admin/chat`.
+- **Data Kerugian Penarikan & Omzet Bersih Per Periode di `category_all_data.json` (`data-science/src/weekly_analytics_aggregator.py`, `test_weekly_analytics_aggregator.py`)**: Mengambil `stock_recalls` sesuai rentang tanggal periode analisis untuk menghitung `total_kerugian_penarikan_rp`, `omzet_bersih_rp` (termasuk cabang omzet minus), dan rincian `penarikan` per mitra, per hari/minggu, serta di `network_sales` & `weekly_analytics_report.md`.
 - **Penyelarasan Layout 1:1 Skeleton `/login`, `/mitra`, & `/admin` (`apps/web/src/components/ui-app/skeleton.tsx`)**: Menyesuaikan `SkeletonLoginCard` (split 2 kolom desktop + tablet banner + mobile header), `SkeletonMitraShell` (hero banner + sheet stok gudang pusat 4 kolom + kartu stok saya 2 kolom + nav pill/bottom), dan `SkeletonAdminShell` (sidebar + 3 KPI sparkline + kartu operasional + 4 kartu stok pusat) agar identik dengan layout asli masing-masing halaman.
 
 ### 2026-12-14

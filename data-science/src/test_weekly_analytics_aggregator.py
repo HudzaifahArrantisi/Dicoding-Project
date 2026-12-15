@@ -69,6 +69,50 @@ class WeeklyAnalyticsTests(unittest.TestCase):
             self.assertFalse((Path(directory) / "weekly_analytics_summary.json").exists())
             self.assertFalse((Path(directory) / "category_products.json").exists())
 
+    def test_period_recalls_and_minus_omzet(self) -> None:
+        start = datetime(2026, 12, 7, tzinfo=JAKARTA)
+        end = start + timedelta(days=7)
+        products = [{"id": "seblak", "name": "Seblak Jadul Instan", "sku": "S", "central_stock": 100}]
+        stocks = [
+            {"partner_id": "m1", "partner_name": "Mitra Penjualan", "partner_type": "kafe",
+             "province_name": "Jawa Barat", "regency_name": "Kota Bogor", "product_id": "seblak",
+             "product_name": "Seblak Jadul Instan", "product_sku": "S", "current_qty": 20, "par_level": 20},
+            {"partner_id": "m2", "partner_name": "Mitra Minus", "partner_type": "hotel",
+             "province_name": "Jawa Timur", "regency_name": "Kota Malang", "product_id": "seblak",
+             "product_name": "Seblak Jadul Instan", "product_sku": "S", "current_qty": 0, "par_level": 20},
+        ]
+        logs = [
+            {"partner_id": "m1", "product_id": "seblak", "qty_before": 30, "qty_after": 20,
+             "created_at": start + timedelta(days=1)},
+        ]
+        recalls = [
+            # Di dalam periode: m1 ditarik 4 pcs (Rp 110.000), m2 ditarik 10 pcs (Rp 275.000, omzet 0 -> bersih -275.000)
+            {"recall_id": "r1", "partner_id": "m1", "reason": "Mendekati expired", "status": "completed",
+             "items": [{"product_id": "seblak", "product_name": "Seblak Jadul Instan", "quantity": 4}],
+             "created_at": start + timedelta(days=2), "completed_at": start + timedelta(days=3)},
+            {"recall_id": "r2", "partner_id": "m2", "reason": "Kemasan rusak", "status": "pending",
+             "items": [{"product_id": "seblak", "product_name": "Seblak Jadul Instan", "quantity": 10}],
+             "created_at": start + timedelta(days=4), "completed_at": None},
+            # Di luar periode (harus diabaikan!)
+            {"recall_id": "r-old", "partner_id": "m1", "reason": "Lama", "status": "completed",
+             "items": [{"product_id": "seblak", "product_name": "Seblak Jadul Instan", "quantity": 50}],
+             "created_at": start - timedelta(days=1), "completed_at": start - timedelta(days=1)},
+        ]
+        report, _ = analyze(start, end, products, stocks, logs, [], recalls)
+        self.assertEqual(len(report["all_data"]), 2)
+        m1 = next(item for item in report["all_data"] if item["id_mitra"] == "m1")
+        m2 = next(item for item in report["all_data"] if item["id_mitra"] == "m2")
+        self.assertEqual(m1["ringkasan"]["total_omzet_rp"], 10 * 27500)
+        self.assertEqual(m1["ringkasan"]["total_kerugian_penarikan_rp"], 4 * 27500)
+        self.assertEqual(m1["ringkasan"]["omzet_bersih_rp"], 6 * 27500)
+        self.assertEqual(m2["ringkasan"]["total_omzet_rp"], 0)
+        self.assertEqual(m2["ringkasan"]["total_kerugian_penarikan_rp"], 10 * 27500)
+        self.assertEqual(m2["ringkasan"]["omzet_bersih_rp"], -10 * 27500)
+        self.assertEqual(report["network_sales"]["total_recall_count"], 2)
+        self.assertEqual(report["network_sales"]["total_recall_units"], 14)
+        self.assertEqual(report["network_sales"]["total_recall_loss_rp"], 14 * 27500)
+        self.assertEqual(report["network_sales"]["net_omzet_rp"], (10 - 14) * 27500)
+
 
 if __name__ == "__main__":
     unittest.main()

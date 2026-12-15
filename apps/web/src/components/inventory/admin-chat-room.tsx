@@ -693,11 +693,6 @@ export function AdminChatRoom({
     const visibleSessions = q
       ? sessions.filter((item) => (item.title || 'Percakapan Analitik').toLowerCase().includes(q))
       : sessions
-    const remainingPct = quota
-      ? typeof quota.remaining_percent === 'number'
-        ? Math.max(0, Math.min(100, Math.round(quota.remaining_percent)))
-        : Math.max(0, Math.round((quota.remaining / Math.max(1, quota.limit)) * 100))
-      : null
 
     return (
       <div className="flex h-full flex-col bg-[var(--surface)] lg:bg-[var(--surface-muted)]">
@@ -866,21 +861,6 @@ export function AdminChatRoom({
             )
           })}
         </nav>
-
-        {/* Footer Akun Drawer */}
-        <div className="flex items-center justify-between gap-2 border-t border-[var(--border)] px-3.5 py-3">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <span className="grid size-8 shrink-0 place-items-center rounded-[var(--r-control)] bg-[var(--ink)] text-xs font-bold text-white">
-              A
-            </span>
-            <div className="min-w-0">
-              <p className="truncate text-[13px] font-semibold text-[var(--ink)]">Admin Pusat</p>
-              {remainingPct !== null ? (
-                <p className="text-xs tabular-nums text-[var(--ink-muted)]">Sisa kuota {remainingPct}%</p>
-              ) : null}
-            </div>
-          </div>
-        </div>
       </div>
     )
   }
