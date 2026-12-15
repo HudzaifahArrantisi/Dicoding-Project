@@ -163,4 +163,27 @@ describe("Jev AI Decision Engine (State + Parallel Typed Questions)", () => {
     expect(fallbackCorrection).toContain("50 pcs");
     expect(fallbackCorrection).toContain("Stok Saya");
   });
+
+  it("memicu needs_food_commodity_price dan needs_realtime_web_search untuk pertanyaan harga pasar di luar Daisuki", async () => {
+    const cabeRes = await evaluateAssistantGatekeeper({
+      role: "mitra",
+      message: "beraapaharga cabe rawits sekaanag ??",
+    });
+    expect(cabeRes.answers.needs_food_commodity_price.value).toBe(true);
+    expect(cabeRes.answers.needs_realtime_web_search.value).toBe(true);
+
+    const iphoneRes = await evaluateAssistantGatekeeper({
+      role: "mitra",
+      message: "berapa harga iphone 18 promax 2tb",
+    });
+    expect(iphoneRes.answers.needs_food_commodity_price.value).toBe(false);
+    expect(iphoneRes.answers.needs_realtime_web_search.value).toBe(true);
+
+    const daisukiRes = await evaluateAssistantGatekeeper({
+      role: "mitra",
+      message: "berapa harga basreng daun jeruk daisuki?",
+    });
+    expect(daisukiRes.answers.needs_food_commodity_price.value).toBe(false);
+    expect(daisukiRes.answers.needs_realtime_web_search.value).toBe(false);
+  });
 });

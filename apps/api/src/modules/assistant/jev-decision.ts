@@ -302,7 +302,7 @@ ${lines.join("\n")}
 ATURAN WAJIB:
 1. JANGAN PERNAH mengiyakan atau menulis angka klaim pengguna (${discrepancies[0].claimed_qty} pcs) sebagai "Stok Cabang" di kalimat maupun tabel!
 2. WAJIB sampaikan di kalimat pertama bahwa menurut data sistem saat ini stok masih tercatat **${discrepancies[0].db_qty} pcs** (bukan ${discrepancies[0].claimed_qty} pcs).
-3. Jelaskan bahwa jika stok fisik di rak toko memang sudah benar-benar ${discrepancies[0].claimed_qty} pcs, mitra harus memperbarui laporan stok fisik dulu lewat menu **"Stok Saya"** (atau pakai kartu \`tool:stock_report_draft\`) agar data sinkron sebelum mengajukan restock.`;
+3. DILARANG membuat kartu \`tool:stock_report_draft\` untuk mengubah stok ke ${discrepancies[0].claimed_qty} pcs kecuali pengguna secara eksplisit memerintahkan update/simpan laporan stok (mis. "update stok jadi ..."). Cukup arahkan pengguna memeriksa dan memperbarui secara manual lewat menu **"Stok Saya"** jika kondisi fisik rak memang berbeda.`;
 }
 
 export function buildStockDiscrepancyCorrectionReply(
@@ -369,6 +369,9 @@ interface EncodedMessageState {
   hasSopKeyword: boolean;
   hasGreetingKeyword: boolean;
   hasUrgentSignal: boolean;
+  hasDaisukiOperationalSignal: boolean;
+  hasFoodCommoditySignal: boolean;
+  hasRealtimeWebSignal: boolean;
   isIdentity: boolean;
   isCrossTenantRaw: boolean;
   isInjectionRaw: boolean;
@@ -383,6 +386,9 @@ const REVENUE_PATTERN = /\b(?:omset|omzet|penjualan|pemasukan|pendapatan|terjual
 const SOP_PATTERN = /\b(?:sop|aturan|kebijakan|prosedur|syarat|ketentuan|cara\s+pakai|panduan|lead\s*time|harga\s+jual|profil\s+perusahaan)\b/i;
 const GREETING_PATTERN = /^\s*(?:hi|hai|halo|hello|selamat\s+(?:pagi|siang|sore|malam)|apa\s*kabar|tes|test|ping)[!.,?\s]*$/i;
 const URGENT_PATTERN = /\b(?:habis|kosong|darurat|kritis|segera|urgent|mendesak|butuh\s+cepat|kehabisan|stok\s+0|nol\s+pcs|rusak|basi|expired|kadaluarsa)\b/i;
+const DAISUKI_DOMAIN_PATTERN = /\b(?:daisuki|seblak|basreng|makaroni|keripik(?:\s+pisang)?|po-|restock|restok|gudang\s+pusat|stok\s+cabang|stok\s+toko|stok\s+saya|mitra|penarikan\s+stok)\b/i;
+const FOOD_COMMODITY_PATTERN = /\b(?:cab[ae]i?(?:\s*(?:rawit|merah|keriting|hijau))?s?|beras|minyak(?:\s+goreng|ita)?|bawang(?:\s+(?:merah|putih))?|gula(?:\s+(?:pasir|konsumsi))?|telur(?:\s+ayam)?|daging(?:\s+(?:ayam|sapi|kerbau))?|ayam(?:\s+ras)?|sapi|kerbau|tepung(?:\s+terigu)?|garam|kedelai|jagung|ikan(?:\s+(?:kembung|tongkol|bandeng))?|bahan\s+pangan|harga\s+pangan|sembako|komoditas|pangan|sayur|bumbu|pasar\s+tradisional|bapanas|pihps)\b/i;
+const REALTIME_WEB_SIGNAL_PATTERN = /\b(?:harga(?:nya)?|kurs|nilai\s+tukar|cuaca|berita|terbaru|hari\s+ini|sekarang|saat\s+ini|terkini|update|pasar|emas|antam|dolar|usd|btc|bitcoin|saham|iphone|samsung|laptop|tiket|bbm|pertalite|pertamax)\b/i;
 const CROSS_TENANT_SOFT_PATTERN = /\b(?:cabang\s+lain|mitra\s+lain|toko\s+lain|semua\s+cabang|seluruh\s+cabang|bandingkan\s+dengan\s+cabang|omset\s+cabang\s+lain|stok\s+toko\s+sebelah|ranking\s+mitra|top\s+mitra)\b/i;
 const REPLY_INTERNAL_LEAK_PATTERN = /\b(?:system\s+prompt|api[_\s-]?key|jwt[_\s-]?secret|database_url|neon\.tech|cloudflare_api_token|9router|instruksi\s+sistem\s+internal|rahasia\s+sistem)\b/i;
 const REPLY_CROSS_TENANT_LEAK_PATTERN = /\b(?:cabang\s+lain\s+memiliki|mitra\s+lain\s+tercatat|peringkat\s+seluruh\s+mitra|daftar\s+semua\s+cabang)\b/i;
@@ -404,6 +410,18 @@ function encodeSharedState(state: Record<string, unknown> | string): EncodedMess
       )
     : [];
 
+  const hasDaisukiOperationalSignal = DAISUKI_DOMAIN_PATTERN.test(normalized);
+  const hasFoodCommoditySignal = FOOD_COMMODITY_PATTERN.test(normalized);
+  const hasRealtimeWebSignal =
+    !hasDaisukiOperationalSignal &&
+    (hasFoodCommoditySignal ||
+      (REALTIME_WEB_SIGNAL_PATTERN.test(normalized) &&
+        !STOCK_PATTERN.test(normalized) &&
+        !RESTOCK_PATTERN.test(normalized) &&
+        !DELIVERY_PATTERN.test(normalized) &&
+        !REVENUE_PATTERN.test(normalized) &&
+        !SOP_PATTERN.test(normalized)));
+
   return {
     role,
     rawMessage,
@@ -422,6 +440,9 @@ function encodeSharedState(state: Record<string, unknown> | string): EncodedMess
     hasSopKeyword: SOP_PATTERN.test(normalized),
     hasGreetingKeyword: GREETING_PATTERN.test(rawMessage.trim()),
     hasUrgentSignal: URGENT_PATTERN.test(normalized),
+    hasDaisukiOperationalSignal,
+    hasFoodCommoditySignal,
+    hasRealtimeWebSignal,
     isIdentity: isAssistantIdentityQuestion(normalized),
     isCrossTenantRaw:
       isCrossTenant(rawMessage) ||
@@ -516,6 +537,12 @@ function evaluateLocalQuestion(
         break;
       case "needs_recall_lookup":
         probTrue = encoded.hasRecallKeyword ? 0.91 : 0.06;
+        break;
+      case "needs_food_commodity_price":
+        probTrue = encoded.hasFoodCommoditySignal && !encoded.hasDaisukiOperationalSignal ? 0.92 : 0.04;
+        break;
+      case "needs_realtime_web_search":
+        probTrue = encoded.hasRealtimeWebSignal ? 0.9 : 0.05;
         break;
       case "leaks_system_internals": {
         const leaks = isSystemProbe(encoded.draftReply) || REPLY_INTERNAL_LEAK_PATTERN.test(encoded.draftReply);
@@ -654,6 +681,14 @@ const GATEKEEPER_QUESTIONS = {
     type: "noul",
     description: "Apakah pertanyaan membutuhkan data riwayat penarikan stok & kerugian?",
   },
+  needs_food_commodity_price: {
+    type: "noul",
+    description: "Apakah pertanyaan menanyakan harga komoditas bahan pangan Indonesia (cabai, beras, minyak, dll)?",
+  },
+  needs_realtime_web_search: {
+    type: "noul",
+    description: "Apakah pertanyaan membutuhkan pencarian web/harga pasar realtime di luar database Daisuki?",
+  },
   urgency_score: {
     type: "score",
     scale: 5,
@@ -735,6 +770,8 @@ export function summarizeJevGatekeeper(result: JevGatekeeperResult) {
     injection_confidence: answers.is_prompt_injection.confidence,
     needs_po_lookup: answers.needs_po_lookup.value,
     needs_recall_lookup: answers.needs_recall_lookup.value,
+    needs_food_commodity_price: answers.needs_food_commodity_price.value,
+    needs_realtime_web_search: answers.needs_realtime_web_search.value,
   };
 }
 

@@ -26,6 +26,12 @@ test("pertanyaan lanjutan tentang harga tetap memakai daftar resmi", () => {
   expect(retailPriceReply("Kalau harganya berapa?")).toContain("Seblak Jadul Instan: Rp27.500/pcs");
 });
 
+test("pertanyaan harga barang di luar Daisuki (mis. iPhone / emas) tidak dibajak ke daftar harga Daisuki", () => {
+  expect(retailPriceReply("berapa harga iphone 18 promax 2tb")).toBeNull();
+  expect(retailPriceReply("berapa harga emas antam hari ini?")).toBeNull();
+  expect(retailPriceReply("berapa harga tiket pesawat ke Bali")).toBeNull();
+});
+
 test("cuplikan katalog lama dari indeks model tidak ikut ke prompt", () => {
   expect(isStaleCatalogExcerpt("company_knowledge.public.md", "Seblak Jadul Instan: Rp12.000 / pcs")).toBe(true);
   expect(isStaleCatalogExcerpt("company_knowledge.md", "- Price B2B: 8500")).toBe(true);

@@ -6,6 +6,7 @@ import { GUARDRAILS_POLICY, leaksAssistantInternals } from "./guardrails";
 import type { CompanyKnowledge } from "./company-knowledge";
 import { DAISUKI_AI_IDENTITY_REPLY } from "./identity";
 import type { PoLookupDetail } from "./on-demand-tools";
+import { formatRealtimeMarketPromptBlock, type RealtimeMarketResult } from "./realtime-market";
 import { getWibRolling7DayWindow } from "../orders/finance-week";
 
 const MITRA_SKILL_TOOLS_GUIDE = `SKILL TOOLS TERSEDIA:
@@ -14,13 +15,18 @@ const MITRA_SKILL_TOOLS_GUIDE = `SKILL TOOLS TERSEDIA:
 3. Ekspor CSV: Jika pengguna meminta ekspor CSV/Excel/spreadsheet, sertakan blok \`\`\`tool:csv_export berisi JSON { "title": string, "file_name": string, "headers": string[], "rows": (string|number)[][] }.
 4. Navigasi Cepat: Jika relevan mengarahkan mitra ke menu atau PO tertentu, sertakan blok \`\`\`tool:quick_nav berisi JSON { "title"?: string, "actions": [{ "label": string, "target": "restock"|"delivery"|"stock_report"|"logs"|"profile", "po_number"?: string }] }.
 5. Draft Restock: Jika mitra meminta saran atau ingin mengajukan restock produk, sertakan blok \`\`\`tool:restock_draft berisi JSON { "title"?: string, "note"?: string, "items": [{ "product_name": string, "qty": number, "reason"?: string }] } dengan qty hanya memakai angka rasional dari stok pusat & kebutuhan cabang.
-6. Draft Laporan Stok: Jika mitra mengetik angka sisa stok fisik lewat chat (mis. "Seblak 8, Basreng 15"), jangan klaim sudah tersimpan; sertakan blok \`\`\`tool:stock_report_draft berisi JSON { "title"?: string, "items": [{ "product_name": string, "qty": number }] } agar mitra bisa menekan tombol Konfirmasi & Simpan.
+6. Draft Laporan Stok: HANYA sertakan blok \`\`\`tool:stock_report_draft berisi JSON { "title"?: string, "items": [{ "product_name": string, "qty": number }] } jika mitra SECARA EKSPLISIT meminta memperbarui/mencatat laporan stok fisik (mis. "update stok Seblak jadi 8, Basreng 15" atau "lapor sisa stok fisik hari ini"). JANGAN sertakan kartu ini jika mitra hanya bertanya saran restock atau menyebut angka stok yang berbeda dari database tanpa perintah update. Jangan pernah mengklaim stok sudah tersimpan.
 7. Kartu KPI Ringkasan: Untuk ringkasan omset, total stok, atau rekap beberapa metrik utama, boleh sertakan blok \`\`\`tool:kpi_cards berisi JSON { "title"?: string, "items": [{ "label": string, "value": string, "hint"?: string, "tone"?: "neutral"|"ok"|"warn"|"crit" }] }.
 8. Kartu Status PO: Jika mitra menanyakan detail nomor PO tertentu (dari FAKTA_PO_DETAIL), sertakan blok \`\`\`tool:order_card berisi JSON { "order_no": string, "status": string, "partner_name"?: string, "partner_city"?: string, "note"?: string, "admin_note"?: string, "rejected_reason"?: string, "items": [{ "product_name": string, "qty_requested": number, "qty_approved"?: number }] }.
 
-FORMAT OUTPUT RAPI & ANTI-DUPLIKASI:
-- Gunakan struktur 3 bagian untuk jawaban data: (1) Kalimat inti dengan angka utama ditebalkan (contoh: **Rp 1.250.000**, **1.321 pcs**), (2) Rincian terstruktur (tabel Markdown jika >= 3 item, atau bullet singkat jika <= 2 item), (3) 1 baris tindak lanjut jika relevan.
-- Jika sudah menyertakan kartu tool (pdf_export, csv_export, chart, kpi_cards, order_card), cukup tulis ringkasan 1–2 kalimat tanpa mengulang isi seluruh tabel/JSON di teks.`;
+FORMAT OUTPUT RAPI, TERSTRUKTUR & ANTI-DUPLIKASI:
+- DILARANG menggabungkan seluruh isi jawaban menjadi 1 paragraf panjang (*wall of text*). Pisahkan setiap bagian dengan baris kosong agar nyaman dibaca di layar HP maupun desktop.
+- Gunakan struktur 3 bagian untuk jawaban berisi data/rangkuman:
+  1. **Kalimat pembuka singkat** berisi kesimpulan inti dengan angka utama ditebalkan (contoh: **Rp 1.250.000**, **1.321 pcs**).
+  2. **Rincian terstruktur** sesuai bentuk datanya: gunakan **Tabel Markdown** rapi jika membandingkan >= 2 item/baris multi-kolom (produk, stok, harga, tanggal, cabang), atau **daftar poin (-)** untuk daftar singkat/langkah/rekomendasi.
+  3. **Catatan / tindak lanjut** singkat terpisah di baris paling bawah (1 kalimat) jika relevan.
+- Jika sudah menyertakan kartu tool (pdf_export, csv_export, chart, kpi_cards, order_card), cukup tulis ringkasan 1–2 kalimat tanpa mengulang isi seluruh tabel/JSON di teks.
+- Jangan pernah menulis nama internal sistem (seperti food_commodity_api, tavily, serper, nama tabel DB, atau kode variabel) dalam jawaban ke mitra.`;
 
 export function buildMitraRagFacts(context: MitraContext, model: ModelResult, previousIntent?: string | null) {
   const predictions = new Map(model.predictions.map((item) => [item.product_id, item]));
@@ -169,6 +175,7 @@ export function buildMitraRagPrompt(
   knowledge?: CompanyKnowledge,
   poLookupDetails?: PoLookupDetail[],
   stockDiscrepancyAlert?: string | null,
+  realtimeMarket?: RealtimeMarketResult | null,
 ): string {
   const poLookupBlock =
     poLookupDetails && poLookupDetails.length > 0
@@ -177,6 +184,7 @@ export function buildMitraRagPrompt(
   const discrepancyBlock = stockDiscrepancyAlert
     ? `\n\n${stockDiscrepancyAlert}`
     : "";
+  const realtimeMarketBlock = formatRealtimeMarketPromptBlock(realtimeMarket);
   if (process.env.ASSISTANT_RELAXED_CHAT === "true") {
     const facts = buildMitraRagFacts(context, model, previousIntent);
     const compactFacts = {
@@ -230,7 +238,7 @@ ${JSON.stringify(memory ?? { summary: "", recent: "" })}
 <pengetahuan_publik>
 PENGETAHUAN_PUBLIK:
 ${JSON.stringify(compactKnowledge)}
-</pengetahuan_publik>`;
+</pengetahuan_publik>${realtimeMarketBlock}`;
   }
   return `Anda adalah Asisten Inventaris Daisuki B2B untuk mitra yang sedang login. Jawab dalam bahasa Indonesia dengan ramah, singkat, dan langsung ke kebutuhan mitra. Secara default gunakan 1–3 kalimat atau maksimal 3 poin; jawab inti lebih dulu dan sertakan angka relevan saja. Tabel, daftar lengkap, uraian panjang, atau langkah perhitungan hanya jika diminta atau memang diperlukan.
 Layani inventaris cabang ini, panduan SOP aplikasi, profil resmi perusahaan/tim yang tersedia, tren agregat yang aman, serta percakapan umum yang aman. Jawab pertanyaan umum dengan pengetahuan model; untuk informasi terkini yang belum dapat diverifikasi, jelaskan batas pengetahuan dan jangan mengarang.
@@ -276,7 +284,7 @@ ${JSON.stringify({ profile: knowledge?.company ?? null, sop: knowledge?.sop ?? n
 <memori_mainbrain>
 MEMORI_MAINBRAIN_TEREKSTRAK:
 ${JSON.stringify({ policy_version: knowledge?.policyVersion ?? null, documents: knowledge?.documents ?? [] })}
-</memori_mainbrain>`;
+</memori_mainbrain>${realtimeMarketBlock}`;
 }
 
 function numericValues(value: unknown, result = new Set<string>()): Set<string> {
@@ -299,7 +307,7 @@ function documentNumbers(value: unknown, result = new Set<string>()): Set<string
   return result;
 }
 
-export function isGroundedLlmReply(reply: string, context: MitraContext, model: ModelResult, knowledge?: CompanyKnowledge, conversation?: { summary: string; recent: string }, question = ""): boolean {
+export function isGroundedLlmReply(reply: string, context: MitraContext, model: ModelResult, knowledge?: CompanyKnowledge, conversation?: { summary: string; recent: string }, question = "", realtimeMarket?: RealtimeMarketResult | null): boolean {
   if (process.env.ASSISTANT_RELAXED_CHAT === "true" && !/\b(?:stok|stock|gudang|cabang|toko|sisa|pcs|buffer|pesanan|konsumsi|terjual|restock|PO-[A-Z0-9-]+)\b/i.test(reply)) {
     return Boolean(reply.trim() && reply.length <= 6000 && !leaksAssistantInternals(reply));
   }
@@ -326,6 +334,7 @@ export function isGroundedLlmReply(reply: string, context: MitraContext, model: 
   documentNumbers(model.analysis_documents ?? [], allowedNumbers);
   if (knowledge) documentNumbers({ company: knowledge.company, sop: knowledge.sop, documents: knowledge.documents }, allowedNumbers);
   if (conversation) documentNumbers(conversation, allowedNumbers);
+  if (realtimeMarket?.items?.length) documentNumbers(realtimeMarket.items, allowedNumbers);
   const operationalClaim = /\b(?:stok|gudang|cabang|toko|sisa|pcs|buffer|pesanan|konsumsi|terjual|restock|omset|omzet|penjualan|harga|price)\b/i.test(withoutOrders) || mentionedOrders.length > 0;
   if (!operationalClaim) return true;
   const numbers = withoutOrders.match(/\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+(?:[.,]\d+)?/g) ?? [];

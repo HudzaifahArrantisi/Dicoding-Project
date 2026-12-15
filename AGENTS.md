@@ -168,7 +168,16 @@ Before starting, ask the user when antislop applies: during the work, or after i
 
 ### Catatan Perubahan Harian (Daily Changelog)
 
+#### 2026-12-16
+- **Standarisasi Format Output LLM Terstruktur (Anti Wall-of-Text, Tabel Markdown, Bullet List & Sumber Ramah Pembaca) pada Chat AI Mitra & Admin (`apps/api/src/modules/assistant/rag-prompt.ts`, `admin-prompt.ts`, `index.ts`, `realtime-market.ts`)**:
+  - Menambahkan aturan penyajian terstruktur yang konsisten pada prompt Mitra operasional, Mitra umum/non-operasional, Admin, dan `<data_pasar_realtime>`: melarang jawaban 1 paragraf padat (*wall of text*), memisahkan kalimat kesimpulan (**bold**), rincian data dalam **Tabel Markdown** (`>= 2` item multi-kolom) atau **bullet list**, serta catatan/waktu data di paragraf bawah.
+  - Mengganti label mentah sumber internal (`food_commodity_api`, `tavily`, `serper`) pada blok `<data_pasar_realtime>` menjadi label ramah pembaca (`Panel Harga Pangan`, `Referensi Web`) dan melarang LLM membocorkan kode provider internal ke jawaban pengguna.
+
 #### 2026-12-15
+- **Penambahan Tool Harga Pasar & Web Search Realtime + Verifikasi Kontradiksi Stok DB di Jev AI (`apps/api/src/modules/assistant/realtime-market.ts`, `realtime-market.test.ts`, `jev-decision.ts`, `rag-prompt.ts`, `admin-prompt.ts`, `retail-price-reply.ts`, `index.ts`, `apps/api/.env.example`)**:
+  - Menambahkan modul `realtime-market.ts` (kompatibel Bun & Cloudflare Workers) yang mendukung 2 jalur sumber paralel: **Web Search API** (`TAVILY_API_KEY` / `SERPER_API_KEY`) dan **API Harga Pangan Komoditas RI** (`FOOD_PRICE_API_URL` + `FOOD_PRICE_API_KEY`) dengan cache in-memory 5 menit dan timeout terkendali, dipicu otomatis oleh sinyal paralel Jev AI (`needs_realtime_web_search` & `needs_food_commodity_price`) lalu disuntikkan ke `<data_pasar_realtime>` pada Chat Mitra & Admin.
+  - Menambahkan deteksi selisih stok klaim user vs DB (`detectUserStockDiscrepancy`) dan verifikasi pasca-LLM `contradicts_db_stock` di `jev-decision.ts` agar LLM tidak ikut-ikutan mengklaim stok 0 pcs saat DB mencatat stok riil berbeda, serta membatasi kartu `tool:stock_report_draft` hanya saat Mitra eksplisit meminta update stok.
+  - Memperbaiki `retailPriceReply()` agar tidak membajak pertanyaan harga barang di luar Daisuki (seperti iPhone atau cabe rawit) ke daftar harga produk Daisuki.
 - **Penghapusan Footer Akun & Sisa Kuota di Sidebar Chat AI Mitra & Admin (`apps/web/src/components/inventory/mitra-chat-room.tsx`, `apps/web/src/components/inventory/admin-chat-room.tsx`)**:
   - Menghapus blok footer akun + `Sisa kuota XX%` di bagian bawah sidebar/drawer riwayat percakapan Chat AI pada portal Mitra maupun Admin agar sidebar percakapan lebih bersih.
 - **Integrasi Jev AI Decision Engine (Pre-LLM Parallel Gatekeeper & Post-LLM Verifier) (`apps/api/src/modules/assistant/jev-decision.ts`, `apps/api/src/modules/assistant/jev-decision.test.ts`, `apps/api/src/modules/assistant/index.ts`, `apps/api/.env.example`)**:

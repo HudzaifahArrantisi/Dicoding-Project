@@ -10,6 +10,7 @@ import type {
   PartnerStockRecallFact,
   PoLookupDetail,
 } from "./on-demand-tools";
+import { formatRealtimeMarketPromptBlock, type RealtimeMarketResult } from "./realtime-market";
 
 const wibDateTimeFormatter = new Intl.DateTimeFormat("sv-SE", {
   timeZone: "Asia/Jakarta",
@@ -41,6 +42,7 @@ export interface BuildAdminPromptOptions {
   poLookupDetails?: PoLookupDetail[];
   branchComparison?: BranchComparisonRow[];
   partnerRecallDetails?: PartnerStockRecallFact[];
+  realtimeMarket?: RealtimeMarketResult | null;
 }
 
 export function buildAdminRagPrompt(options: BuildAdminPromptOptions): string {
@@ -58,6 +60,7 @@ export function buildAdminRagPrompt(options: BuildAdminPromptOptions): string {
     poLookupDetails = [],
     branchComparison = [],
     partnerRecallDetails,
+    realtimeMarket = null,
   } = options;
 
   const warehouseFacts = context.warehouse.map((w) => ({
@@ -256,7 +259,12 @@ PEDOMAN UTAMA:
    - Jika relevan membuka halaman/tab tertentu (mis. antrean pesanan PO, daftar cabang kritis, gudang pusat, atau log stok), sertakan blok \`\`\`tool:quick_nav berisi JSON { "title"?: string, "actions": [{ "label": string, "target": "orders"|"branches"|"warehouse"|"logs"|"insights", "po_number"?: string, "partner_name"?: string }] }.
    - Untuk ringkasan beberapa metrik utama (total omset, unit terjual, cabang kritis), sertakan blok \`\`\`tool:kpi_cards berisi JSON { "title"?: string, "items": [{ "label": string, "value": string, "hint"?: string, "tone"?: "neutral"|"ok"|"warn"|"crit" }] } bila membantu keterbacaan.
    - Jika admin menanyakan detail nomor PO tertentu (dari FAKTA_PO_DETAIL), sertakan blok \`\`\`tool:order_card berisi JSON { "order_no": string, "status": string, "partner_name"?: string, "partner_city"?: string, "note"?: string, "admin_note"?: string, "rejected_reason"?: string, "items": [{ "product_name": string, "qty_requested": number, "qty_approved"?: number }] }.
-   - FORMAT OUTPUT RAPI & ANTI-DUPLIKASI: Awali dengan 1 kalimat kesimpulan dengan angka utama ditebalkan (format Indonesia: **Rp 1.250.000**, **4.205 pcs**), gunakan tabel Markdown untuk >= 3 baris rincian, dan jika sudah menyertakan kartu tool (pdf_export, csv_export, chart, kpi_cards, order_card) jangan mengulang seluruh isi barisnya dalam paragraf panjang.
+   - FORMAT OUTPUT RAPI, TERSTRUKTUR & ANTI-DUPLIKASI:
+     - DILARANG menggabungkan banyak angka, tanggal, atau rincian ke dalam 1 paragraf panjang (*wall of text*). Pisahkan setiap bagian dengan baris kosong agar mudah dipindai.
+     - Awali dengan 1 kalimat kesimpulan inti dengan angka utama ditebalkan (format Indonesia: **Rp 1.250.000**, **4.205 pcs**).
+     - Untuk perangkuman/perbandingan data (>= 2 baris dengan beberapa kolom seperti mitra, produk, harga, omset, stok, atau tanggal), sajikan dalam **Tabel Markdown** yang rapi; untuk daftar singkat, langkah, atau rekomendasi gunakan **bullet list (-)** terpisah.
+     - Pisahkan catatan tambahan/waktu data di paragraf paling bawah, dan JANGAN menyebut nama internal sistem (food_commodity_api, tavily, serper, dll.) ke pengguna.
+     - Jika sudah menyertakan kartu tool (pdf_export, csv_export, chart, kpi_cards, order_card), cukup tulis ringkasan 1–2 kalimat tanpa mengulang seluruh isi barisnya dalam paragraf panjang.
 
 <fakta_database_realtime>
 FAKTA_DATABASE_REALTIME:
@@ -345,6 +353,6 @@ ${companyData ? `<profil_perusahaan_dan_sop>\nPROFIL_PERUSAHAAN_DAN_SOP:\n${JSON
 <memori_percakapan_admin>
 MEMORI_PERCAKAPAN_ADMIN:
 ${JSON.stringify(memory ?? { summary: "", recent: "" })}
-</memori_percakapan_admin>
+</memori_percakapan_admin>${formatRealtimeMarketPromptBlock(realtimeMarket)}
 `.trim();
 }
