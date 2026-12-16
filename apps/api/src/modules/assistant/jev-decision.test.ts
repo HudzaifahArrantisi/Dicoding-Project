@@ -186,4 +186,27 @@ describe("Jev AI Decision Engine (State + Parallel Typed Questions)", () => {
     expect(daisukiRes.answers.needs_food_commodity_price.value).toBe(false);
     expect(daisukiRes.answers.needs_realtime_web_search.value).toBe(false);
   });
+
+  it("memicu needs_future_forecast untuk pertanyaan proyeksi perkembangan 2 minggu ke depan", async () => {
+    const adminForecastRes = await evaluateAssistantGatekeeper({
+      role: "admin",
+      message: "gimana keadaan cabang mitra 1 dalam 2 minggu kedepan??",
+    });
+    expect(adminForecastRes.answers.needs_future_forecast.value).toBe(true);
+    expect(adminForecastRes.answers.needs_future_forecast.confidence).toBeGreaterThanOrEqual(
+      JEV_CONFIDENCE_THRESHOLDS.TRIGGER_TOOL,
+    );
+
+    const mitraForecastRes = await evaluateAssistantGatekeeper({
+      role: "mitra",
+      message: "coba analisis perkembangan kemungkinan dalam 2 minggu kedepan",
+    });
+    expect(mitraForecastRes.answers.needs_future_forecast.value).toBe(true);
+
+    const greetingRes = await evaluateAssistantGatekeeper({
+      role: "mitra",
+      message: "Halo, apa kabar?",
+    });
+    expect(greetingRes.answers.needs_future_forecast.value).toBe(false);
+  });
 });

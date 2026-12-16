@@ -7,10 +7,11 @@ import type { CompanyKnowledge } from "./company-knowledge";
 import { DAISUKI_AI_IDENTITY_REPLY } from "./identity";
 import type { PoLookupDetail } from "./on-demand-tools";
 import { formatRealtimeMarketPromptBlock, type RealtimeMarketResult } from "./realtime-market";
+import { formatForecastPromptBlock, type ForecastReport } from "./forecast";
 import { getWibRolling7DayWindow } from "../orders/finance-week";
 
 const MITRA_SKILL_TOOLS_GUIDE = `SKILL TOOLS TERSEDIA:
-1. Grafik Data: Jika pengguna meminta grafik, diagram, atau visualisasi perbandingan omset/penjualan/stok, sertakan blok \`\`\`tool:chart berisi JSON { "type": "bar"|"pie", "title": string, "unit_label": string, "data": [{ "label": string, "value": number, "formatted_value": string, "color": string }] }.
+1. Grafik Data: Jika pengguna meminta grafik, diagram, proyeksi tren, atau visualisasi perbandingan omset/penjualan/stok, sertakan blok \`\`\`tool:chart berisi JSON { "type": "bar"|"pie"|"line", "title": string, "unit_label": string, "data": [{ "label": string, "value": number, "formatted_value": string, "is_forecast"?: boolean, "color": string }] }.
 2. Generate PDF: Jika pengguna meminta dokumen PDF, ekspor file, cetak laporan penjualan, omset, atau rekapitulasi stok, sertakan blok \`\`\`tool:pdf_export berisi JSON { "title": string, "file_name": string, "doc_type": "sales_summary"|"inventory_report", "period": string, "partner_name": string, "city": string, "summary_metrics": { "total_units_sold": number, "total_revenue": number, "formatted_revenue": string, "top_product": string }, "items": [{ "product_name": string, "sold_qty": number, "unit_price": number, "subtotal": number, "current_stock": number, "stock_status": string }], "recommendation": string }. Untuk rangkuman 7 hari terakhir, isi "period" dengan rentang tanggal kalender WIB dari totals.last_7d_label (mis. "3 Desember 2026 – 9 Desember 2026").
 3. Ekspor CSV: Jika pengguna meminta ekspor CSV/Excel/spreadsheet, sertakan blok \`\`\`tool:csv_export berisi JSON { "title": string, "file_name": string, "headers": string[], "rows": (string|number)[][] }.
 4. Navigasi Cepat: Jika relevan mengarahkan mitra ke menu atau PO tertentu, sertakan blok \`\`\`tool:quick_nav berisi JSON { "title"?: string, "actions": [{ "label": string, "target": "restock"|"delivery"|"stock_report"|"logs"|"profile", "po_number"?: string }] }.
@@ -176,6 +177,7 @@ export function buildMitraRagPrompt(
   poLookupDetails?: PoLookupDetail[],
   stockDiscrepancyAlert?: string | null,
   realtimeMarket?: RealtimeMarketResult | null,
+  forecast?: ForecastReport | null,
 ): string {
   const poLookupBlock =
     poLookupDetails && poLookupDetails.length > 0
@@ -185,6 +187,7 @@ export function buildMitraRagPrompt(
     ? `\n\n${stockDiscrepancyAlert}`
     : "";
   const realtimeMarketBlock = formatRealtimeMarketPromptBlock(realtimeMarket);
+  const forecastBlock = formatForecastPromptBlock(forecast);
   if (process.env.ASSISTANT_RELAXED_CHAT === "true") {
     const facts = buildMitraRagFacts(context, model, previousIntent);
     const compactFacts = {
@@ -238,7 +241,7 @@ ${JSON.stringify(memory ?? { summary: "", recent: "" })}
 <pengetahuan_publik>
 PENGETAHUAN_PUBLIK:
 ${JSON.stringify(compactKnowledge)}
-</pengetahuan_publik>${realtimeMarketBlock}`;
+</pengetahuan_publik>${realtimeMarketBlock}${forecastBlock}`;
   }
   return `Anda adalah Asisten Inventaris Daisuki B2B untuk mitra yang sedang login. Jawab dalam bahasa Indonesia dengan ramah, singkat, dan langsung ke kebutuhan mitra. Secara default gunakan 1–3 kalimat atau maksimal 3 poin; jawab inti lebih dulu dan sertakan angka relevan saja. Tabel, daftar lengkap, uraian panjang, atau langkah perhitungan hanya jika diminta atau memang diperlukan.
 Layani inventaris cabang ini, panduan SOP aplikasi, profil resmi perusahaan/tim yang tersedia, tren agregat yang aman, serta percakapan umum yang aman. Jawab pertanyaan umum dengan pengetahuan model; untuk informasi terkini yang belum dapat diverifikasi, jelaskan batas pengetahuan dan jangan mengarang.
@@ -284,7 +287,7 @@ ${JSON.stringify({ profile: knowledge?.company ?? null, sop: knowledge?.sop ?? n
 <memori_mainbrain>
 MEMORI_MAINBRAIN_TEREKSTRAK:
 ${JSON.stringify({ policy_version: knowledge?.policyVersion ?? null, documents: knowledge?.documents ?? [] })}
-</memori_mainbrain>${realtimeMarketBlock}`;
+</memori_mainbrain>${realtimeMarketBlock}${forecastBlock}`;
 }
 
 function numericValues(value: unknown, result = new Set<string>()): Set<string> {
@@ -307,7 +310,7 @@ function documentNumbers(value: unknown, result = new Set<string>()): Set<string
   return result;
 }
 
-export function isGroundedLlmReply(reply: string, context: MitraContext, model: ModelResult, knowledge?: CompanyKnowledge, conversation?: { summary: string; recent: string }, question = "", realtimeMarket?: RealtimeMarketResult | null): boolean {
+export function isGroundedLlmReply(reply: string, context: MitraContext, model: ModelResult, knowledge?: CompanyKnowledge, conversation?: { summary: string; recent: string }, question = "", realtimeMarket?: RealtimeMarketResult | null, forecast?: ForecastReport | null): boolean {
   if (process.env.ASSISTANT_RELAXED_CHAT === "true" && !/\b(?:stok|stock|gudang|cabang|toko|sisa|pcs|buffer|pesanan|konsumsi|terjual|restock|PO-[A-Z0-9-]+)\b/i.test(reply)) {
     return Boolean(reply.trim() && reply.length <= 6000 && !leaksAssistantInternals(reply));
   }
@@ -335,6 +338,10 @@ export function isGroundedLlmReply(reply: string, context: MitraContext, model: 
   if (knowledge) documentNumbers({ company: knowledge.company, sop: knowledge.sop, documents: knowledge.documents }, allowedNumbers);
   if (conversation) documentNumbers(conversation, allowedNumbers);
   if (realtimeMarket?.items?.length) documentNumbers(realtimeMarket.items, allowedNumbers);
+  if (forecast) {
+    numericValues(forecast, allowedNumbers);
+    documentNumbers(forecast, allowedNumbers);
+  }
   const operationalClaim = /\b(?:stok|gudang|cabang|toko|sisa|pcs|buffer|pesanan|konsumsi|terjual|restock|omset|omzet|penjualan|harga|price)\b/i.test(withoutOrders) || mentionedOrders.length > 0;
   if (!operationalClaim) return true;
   const numbers = withoutOrders.match(/\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+(?:[.,]\d+)?/g) ?? [];

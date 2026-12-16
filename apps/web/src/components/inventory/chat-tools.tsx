@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ArrowRight, BarChart3, Check, CheckCircle2, ClipboardList, Copy, Download, FileSpreadsheet, FileText, Loader2, Navigation, PackagePlus, PieChart, Save } from 'lucide-react'
+import { ArrowRight, BarChart3, Check, CheckCircle2, ClipboardList, Copy, Download, FileSpreadsheet, FileText, Loader2, Navigation, PackagePlus, PieChart, Save, TrendingUp } from 'lucide-react'
 import { generateDaisukiPdf, type PdfExportData } from '@/lib/pdf/sales-report-pdf'
 import { getStocks } from '@/lib/api/inventory'
 import { reportDailyStock } from '@/lib/api/stock-reports'
@@ -72,6 +72,7 @@ export interface ChartToolData {
     label: string
     value: number
     formatted_value?: string
+    is_forecast?: boolean
     color?: string
   }>
 }
@@ -83,7 +84,9 @@ export function ChatToolChart({ data }: { data: ChartToolData }) {
   if (items.length === 0) return null
 
   const isPie = data.type === 'pie'
+  const isLine = data.type === 'line'
   const maxValue = Math.max(...items.map((i) => i.value), 1)
+  const minValue = Math.min(...items.map((i) => i.value), 0)
   const totalValue = items.reduce((acc, i) => acc + i.value, 0) || 1
 
   return (
@@ -92,6 +95,8 @@ export function ChatToolChart({ data }: { data: ChartToolData }) {
         <div className="flex items-center gap-2">
           {isPie ? (
             <PieChart className="size-4 text-ink-700" />
+          ) : isLine ? (
+            <TrendingUp className="size-4 text-ink-700" />
           ) : (
             <BarChart3 className="size-4 text-ink-700" />
           )}
@@ -161,6 +166,149 @@ export function ChatToolChart({ data }: { data: ChartToolData }) {
             })}
           </div>
         </div>
+      ) : isLine ? (
+        // Responsive SVG Line Chart (Aktual solid + Proyeksi dashed)
+        (() => {
+          const width = 520
+          const height = 180
+          const padLeft = 18
+          const padRight = 18
+          const padTop = 20
+          const padBottom = 28
+          const plotW = width - padLeft - padRight
+          const plotH = height - padTop - padBottom
+          const span = Math.max(1, maxValue - minValue)
+          const coords = items.map((item, idx) => {
+            const x = items.length === 1
+              ? padLeft + plotW / 2
+              : padLeft + (idx / (items.length - 1)) * plotW
+            const y = padTop + plotH - ((item.value - minValue) / span) * plotH
+            return { ...item, x, y }
+          })
+          const firstForecastIdx = coords.findIndex((c) => c.is_forecast)
+          const hasForecast = firstForecastIdx !== -1
+          const actualCoords = hasForecast ? coords.slice(0, firstForecastIdx) : coords
+          const forecastCoords = hasForecast
+            ? (firstForecastIdx > 0 ? coords.slice(firstForecastIdx - 1) : coords)
+            : []
+          const toPath = (pts: typeof coords) =>
+            pts.map((p, idx) => `${idx === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ')
+          const forecastAreaPath =
+            forecastCoords.length >= 2
+              ? `${toPath(forecastCoords)} L ${forecastCoords[forecastCoords.length - 1].x.toFixed(1)} ${(padTop + plotH).toFixed(1)} L ${forecastCoords[0].x.toFixed(1)} ${(padTop + plotH).toFixed(1)} Z`
+              : ''
+
+          return (
+            <div className="space-y-2.5">
+              {hasForecast && (
+                <div className="flex flex-wrap items-center gap-4 text-[11px] text-muted">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="inline-block h-0.5 w-4 rounded-full bg-[#0284c7]" />
+                    Data Aktual
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="inline-block h-0.5 w-4 border-t-2 border-dashed border-[#7c3aed]" />
+                    Proyeksi Masa Depan (Jev Forecast)
+                  </span>
+                </div>
+              )}
+
+              <div className="w-full overflow-x-auto">
+                <svg
+                  viewBox={`0 0 ${width} ${height}`}
+                  className="h-44 w-full min-w-[340px]"
+                  role="img"
+                  aria-label={data.title || 'Grafik Garis Proyeksi'}
+                >
+                  {[0, 0.5, 1].map((ratio) => {
+                    const y = padTop + plotH * ratio
+                    return (
+                      <line
+                        key={ratio}
+                        x1={padLeft}
+                        y1={y}
+                        x2={width - padRight}
+                        y2={y}
+                        stroke="currentColor"
+                        className="text-line"
+                        strokeWidth="1"
+                        strokeDasharray={ratio === 1 ? undefined : '3 3'}
+                      />
+                    )
+                  })}
+
+                  {forecastAreaPath && (
+                    <path d={forecastAreaPath} fill="#7c3aed" fillOpacity="0.10" />
+                  )}
+
+                  {actualCoords.length >= 2 && (
+                    <path
+                      d={toPath(actualCoords)}
+                      fill="none"
+                      stroke="#0284c7"
+                      strokeWidth="2.5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  )}
+
+                  {forecastCoords.length >= 2 && (
+                    <path
+                      d={toPath(forecastCoords)}
+                      fill="none"
+                      stroke="#7c3aed"
+                      strokeWidth="2.5"
+                      strokeDasharray="6 4"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  )}
+
+                  {coords.map((pt, idx) => {
+                    const dotColor = pt.color || (pt.is_forecast ? '#7c3aed' : '#0284c7')
+                    const shortLabel = pt.label.replace(/\s*\((?:Prediksi|Hari ini)\)/i, '')
+                    return (
+                      <g key={idx}>
+                        <circle
+                          cx={pt.x}
+                          cy={pt.y}
+                          r="4"
+                          fill="#ffffff"
+                          stroke={dotColor}
+                          strokeWidth="2.5"
+                        >
+                          <title>{`${pt.label}: ${pt.formatted_value || pt.value.toLocaleString('id-ID')}`}</title>
+                        </circle>
+                        <text
+                          x={pt.x}
+                          y={height - 8}
+                          textAnchor="middle"
+                          className="fill-muted text-[10px]"
+                        >
+                          {shortLabel}
+                        </text>
+                      </g>
+                    )
+                  })}
+                </svg>
+              </div>
+
+              <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+                {items.map((item, idx) => (
+                  <div
+                    key={idx}
+                    className="flex items-center justify-between gap-2 rounded-lg border border-line/60 bg-paper/70 px-2.5 py-1.5 text-[11px]"
+                  >
+                    <span className="truncate font-medium text-ink-800">{item.label}</span>
+                    <span className="shrink-0 font-semibold tabular-nums text-ink-950">
+                      {item.formatted_value || item.value.toLocaleString('id-ID')}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )
+        })()
       ) : (
         // Horizontal Bar Chart
         <div className="space-y-2.5 pt-1">

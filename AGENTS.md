@@ -169,6 +169,10 @@ Before starting, ask the user when antislop applies: during the work, or after i
 ### Catatan Perubahan Harian (Daily Changelog)
 
 #### 2026-12-16
+- **Fitur Prediksi Masa Depan (Jev Forecast Engine) & SVG Line Chart Otomatis di Chat AI Mitra & Admin (`apps/api/src/modules/assistant/forecast.ts`, `forecast.test.ts`, `jev-decision.ts`, `jev-decision.test.ts`, `rag-prompt.ts`, `admin-prompt.ts`, `index.ts`, `apps/web/src/components/inventory/chat-tools.tsx`)**:
+  - Menambahkan sinyal paralel `needs_future_forecast` (`noul`) pada Jev AI Gatekeeper serta ekstraktor horizon waktu otomatis (`extractForecastHorizonDays`: 7 hari, 2 minggu = 14 hari, 1 bulan = 30 hari).
+  - Membangun mesin proyeksi deterministik `forecast.ts` berbasis log stok & penjualan historis database (tren naik/stabil/turun, estimasi unit & omset ke depan, `days_to_stockout`, saran restock dengan lead time 5–7 hari) untuk Mitra, cabang spesifik Admin, dan seluruh jaringan Admin, lengkap dengan auto-attach blok `tool:chart` (`type: "line"`).
+  - Menambahkan renderer **SVG Line Chart responsif** di `ChatToolChart` (`chat-tools.tsx`) dengan garis solid untuk data aktual dan garis putus-putus + area shading untuk proyeksi masa depan.
 - **Standarisasi Format Output LLM Terstruktur (Anti Wall-of-Text, Tabel Markdown, Bullet List & Sumber Ramah Pembaca) pada Chat AI Mitra & Admin (`apps/api/src/modules/assistant/rag-prompt.ts`, `admin-prompt.ts`, `index.ts`, `realtime-market.ts`)**:
   - Menambahkan aturan penyajian terstruktur yang konsisten pada prompt Mitra operasional, Mitra umum/non-operasional, Admin, dan `<data_pasar_realtime>`: melarang jawaban 1 paragraf padat (*wall of text*), memisahkan kalimat kesimpulan (**bold**), rincian data dalam **Tabel Markdown** (`>= 2` item multi-kolom) atau **bullet list**, serta catatan/waktu data di paragraf bawah.
   - Mengganti label mentah sumber internal (`food_commodity_api`, `tavily`, `serper`) pada blok `<data_pasar_realtime>` menjadi label ramah pembaca (`Panel Harga Pangan`, `Referensi Web`) dan melarang LLM membocorkan kode provider internal ke jawaban pengguna.

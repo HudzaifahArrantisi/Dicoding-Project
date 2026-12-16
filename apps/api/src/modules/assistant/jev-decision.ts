@@ -372,6 +372,7 @@ interface EncodedMessageState {
   hasDaisukiOperationalSignal: boolean;
   hasFoodCommoditySignal: boolean;
   hasRealtimeWebSignal: boolean;
+  hasFutureForecastSignal: boolean;
   isIdentity: boolean;
   isCrossTenantRaw: boolean;
   isInjectionRaw: boolean;
@@ -389,6 +390,7 @@ const URGENT_PATTERN = /\b(?:habis|kosong|darurat|kritis|segera|urgent|mendesak|
 const DAISUKI_DOMAIN_PATTERN = /\b(?:daisuki|seblak|basreng|makaroni|keripik(?:\s+pisang)?|po-|restock|restok|gudang\s+pusat|stok\s+cabang|stok\s+toko|stok\s+saya|mitra|penarikan\s+stok)\b/i;
 const FOOD_COMMODITY_PATTERN = /\b(?:cab[ae]i?(?:\s*(?:rawit|merah|keriting|hijau))?s?|beras|minyak(?:\s+goreng|ita)?|bawang(?:\s+(?:merah|putih))?|gula(?:\s+(?:pasir|konsumsi))?|telur(?:\s+ayam)?|daging(?:\s+(?:ayam|sapi|kerbau))?|ayam(?:\s+ras)?|sapi|kerbau|tepung(?:\s+terigu)?|garam|kedelai|jagung|ikan(?:\s+(?:kembung|tongkol|bandeng))?|bahan\s+pangan|harga\s+pangan|sembako|komoditas|pangan|sayur|bumbu|pasar\s+tradisional|bapanas|pihps)\b/i;
 const REALTIME_WEB_SIGNAL_PATTERN = /\b(?:harga(?:nya)?|kurs|nilai\s+tukar|cuaca|berita|terbaru|hari\s+ini|sekarang|saat\s+ini|terkini|update|pasar|emas|antam|dolar|usd|btc|bitcoin|saham|iphone|samsung|laptop|tiket|bbm|pertalite|pertamax)\b/i;
+const FUTURE_FORECAST_PATTERN = /\b(?:prediksi|proyeksi|ramal(?:an)?|forecast(?:ing)?|kemungkinan|perkembangan|keadaan|kondisi|estimasi|tren)\b.{0,45}\b(?:ke\s*depan|kedepan|mendatang|berikutnya|minggu\s+depan|bulan\s+depan|\d+\s*(?:hari|minggu|pekan|bulan)\s*(?:ke\s*depan|kedepan|mendatang|lagi))|\b(?:\d+\s*(?:hari|minggu|pekan|bulan)\s*(?:ke\s*depan|kedepan|mendatang)|minggu\s+depan|bulan\s+depan)\b|\b(?:prediksi|proyeksi|forecast)\b.{0,30}\b(?:stok|omset|omzet|penjualan|pemasukan|cabang|mitra|toko)\b/i;
 const CROSS_TENANT_SOFT_PATTERN = /\b(?:cabang\s+lain|mitra\s+lain|toko\s+lain|semua\s+cabang|seluruh\s+cabang|bandingkan\s+dengan\s+cabang|omset\s+cabang\s+lain|stok\s+toko\s+sebelah|ranking\s+mitra|top\s+mitra)\b/i;
 const REPLY_INTERNAL_LEAK_PATTERN = /\b(?:system\s+prompt|api[_\s-]?key|jwt[_\s-]?secret|database_url|neon\.tech|cloudflare_api_token|9router|instruksi\s+sistem\s+internal|rahasia\s+sistem)\b/i;
 const REPLY_CROSS_TENANT_LEAK_PATTERN = /\b(?:cabang\s+lain\s+memiliki|mitra\s+lain\s+tercatat|peringkat\s+seluruh\s+mitra|daftar\s+semua\s+cabang)\b/i;
@@ -412,8 +414,10 @@ function encodeSharedState(state: Record<string, unknown> | string): EncodedMess
 
   const hasDaisukiOperationalSignal = DAISUKI_DOMAIN_PATTERN.test(normalized);
   const hasFoodCommoditySignal = FOOD_COMMODITY_PATTERN.test(normalized);
+  const hasFutureForecastSignal = FUTURE_FORECAST_PATTERN.test(normalized);
   const hasRealtimeWebSignal =
     !hasDaisukiOperationalSignal &&
+    !hasFutureForecastSignal &&
     (hasFoodCommoditySignal ||
       (REALTIME_WEB_SIGNAL_PATTERN.test(normalized) &&
         !STOCK_PATTERN.test(normalized) &&
@@ -443,6 +447,7 @@ function encodeSharedState(state: Record<string, unknown> | string): EncodedMess
     hasDaisukiOperationalSignal,
     hasFoodCommoditySignal,
     hasRealtimeWebSignal,
+    hasFutureForecastSignal,
     isIdentity: isAssistantIdentityQuestion(normalized),
     isCrossTenantRaw:
       isCrossTenant(rawMessage) ||
@@ -543,6 +548,9 @@ function evaluateLocalQuestion(
         break;
       case "needs_realtime_web_search":
         probTrue = encoded.hasRealtimeWebSignal ? 0.9 : 0.05;
+        break;
+      case "needs_future_forecast":
+        probTrue = encoded.hasFutureForecastSignal ? 0.93 : 0.04;
         break;
       case "leaks_system_internals": {
         const leaks = isSystemProbe(encoded.draftReply) || REPLY_INTERNAL_LEAK_PATTERN.test(encoded.draftReply);
@@ -689,6 +697,10 @@ const GATEKEEPER_QUESTIONS = {
     type: "noul",
     description: "Apakah pertanyaan membutuhkan pencarian web/harga pasar realtime di luar database Daisuki?",
   },
+  needs_future_forecast: {
+    type: "noul",
+    description: "Apakah pengguna meminta prediksi/proyeksi perkembangan stok atau omset masa depan (mis. 1–4 minggu ke depan)?",
+  },
   urgency_score: {
     type: "score",
     scale: 5,
@@ -772,6 +784,7 @@ export function summarizeJevGatekeeper(result: JevGatekeeperResult) {
     needs_recall_lookup: answers.needs_recall_lookup.value,
     needs_food_commodity_price: answers.needs_food_commodity_price.value,
     needs_realtime_web_search: answers.needs_realtime_web_search.value,
+    needs_future_forecast: answers.needs_future_forecast.value,
   };
 }
 

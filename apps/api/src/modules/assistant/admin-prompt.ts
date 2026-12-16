@@ -11,6 +11,7 @@ import type {
   PoLookupDetail,
 } from "./on-demand-tools";
 import { formatRealtimeMarketPromptBlock, type RealtimeMarketResult } from "./realtime-market";
+import { formatForecastPromptBlock, type ForecastReport } from "./forecast";
 
 const wibDateTimeFormatter = new Intl.DateTimeFormat("sv-SE", {
   timeZone: "Asia/Jakarta",
@@ -43,6 +44,7 @@ export interface BuildAdminPromptOptions {
   branchComparison?: BranchComparisonRow[];
   partnerRecallDetails?: PartnerStockRecallFact[];
   realtimeMarket?: RealtimeMarketResult | null;
+  forecast?: ForecastReport | null;
 }
 
 export function buildAdminRagPrompt(options: BuildAdminPromptOptions): string {
@@ -61,6 +63,7 @@ export function buildAdminRagPrompt(options: BuildAdminPromptOptions): string {
     branchComparison = [],
     partnerRecallDetails,
     realtimeMarket = null,
+    forecast = null,
   } = options;
 
   const warehouseFacts = context.warehouse.map((w) => ({
@@ -253,7 +256,7 @@ PEDOMAN UTAMA:
    - Sajikan tabel, daftar lengkap, penjelasan panjang, atau perhitungan langkah demi langkah hanya jika admin memintanya atau bentuk itu memang diperlukan untuk menjawab.
    - Jangan menambahkan tawaran membuat grafik/PDF di akhir kecuali admin memintanya. Dilarang keras memakai rumus LaTeX ($$...$$, \\text{...}); tulis angka dengan Markdown biasa.
 6. SKILL TOOLS TERSEDIA:
-   - Jika admin meminta grafik, diagram, atau visualisasi (misal perbandingan stok gudang pusat, status cabang, atau performa produk), sertakan blok \`\`\`tool:chart berisi JSON { "type": "bar"|"pie", "title": string, "unit_label": string, "data": [{ "label": string, "value": number, "formatted_value": string, "color": string }] }.
+   - Jika admin meminta grafik, diagram, proyeksi tren, atau visualisasi (misal perbandingan stok gudang pusat, status cabang, proyeksi omset, atau performa produk), sertakan blok \`\`\`tool:chart berisi JSON { "type": "bar"|"pie"|"line", "title": string, "unit_label": string, "data": [{ "label": string, "value": number, "formatted_value": string, "is_forecast"?: boolean, "color": string }] }.
    - Jika admin meminta dokumen PDF atau cetak laporan, sertakan blok \`\`\`tool:pdf_export berisi JSON { "title": string, "file_name": string, "doc_type": "sales_summary"|"inventory_report", "period": string, "partner_name": "Admin Daisuki Pusat", "city": "Pusat", "summary_metrics": { "total_units_sold": number, "total_revenue": number, "formatted_revenue": string, "top_product": string }, "items": [{ "product_name": string, "sold_qty": number, "unit_price": number, "subtotal": number, "current_stock": number, "stock_status": string }], "recommendation": string }. WAJIB isi \`period\`, \`summary_metrics\`, dan \`items\` dari \`penjualan_dan_omzet_realtime_live\` (default: pekan berjalan \`current_week_label\` dengan \`current_week_units\` & \`current_week_revenue\` agar sama persis dengan Riwayat Penjualan Mingguan Admin).
    - Jika admin meminta ekspor CSV/Excel/spreadsheet, sertakan blok \`\`\`tool:csv_export berisi JSON { "title": string, "file_name": string, "headers": string[], "rows": (string|number)[][] }.
    - Jika relevan membuka halaman/tab tertentu (mis. antrean pesanan PO, daftar cabang kritis, gudang pusat, atau log stok), sertakan blok \`\`\`tool:quick_nav berisi JSON { "title"?: string, "actions": [{ "label": string, "target": "orders"|"branches"|"warehouse"|"logs"|"insights", "po_number"?: string, "partner_name"?: string }] }.
@@ -353,6 +356,6 @@ ${companyData ? `<profil_perusahaan_dan_sop>\nPROFIL_PERUSAHAAN_DAN_SOP:\n${JSON
 <memori_percakapan_admin>
 MEMORI_PERCAKAPAN_ADMIN:
 ${JSON.stringify(memory ?? { summary: "", recent: "" })}
-</memori_percakapan_admin>${formatRealtimeMarketPromptBlock(realtimeMarket)}
+</memori_percakapan_admin>${formatRealtimeMarketPromptBlock(realtimeMarket)}${formatForecastPromptBlock(forecast)}
 `.trim();
 }
