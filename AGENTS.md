@@ -169,6 +169,9 @@ Before starting, ask the user when antislop applies: during the work, or after i
 ### Catatan Perubahan Harian (Daily Changelog)
 
 #### 2026-12-16
+- **Dukungan Multi-Model Koma pada `LLM_MODEL` (9Router Tunnel) & Penambahan Model `oc/deepseek-v4.1-flash-free` (`apps/api/src/modules/assistant/llm-client.ts`, `apps/api/wrangler.jsonc`, `wrangler.node2.jsonc`, `wrangler.node3.jsonc`)**:
+  - Menambahkan `getConfiguredLlmModels()` berbasis `parseModelList(...)` serta rotasi `rotateModelsForProvider("tunnel", ...)` dan auto-failover antar model pada provider 9Router Tunnel, sekaligus menampilkan seluruh model terkonfigurasi di katalog pilihan model Chat AI.
+  - Memperbarui `LLM_MODEL` pada ketiga node Cloudflare Worker (`daisuki-api`, `daisuki-api-2`, `daisuki-api-3`) menjadi `cmc/stealth/glyph-cluster:free,oc/deepseek-v4.1-flash-free`.
 - **Fitur Prediksi Masa Depan (Jev Forecast Engine) & SVG Line Chart Otomatis di Chat AI Mitra & Admin (`apps/api/src/modules/assistant/forecast.ts`, `forecast.test.ts`, `jev-decision.ts`, `jev-decision.test.ts`, `rag-prompt.ts`, `admin-prompt.ts`, `index.ts`, `apps/web/src/components/inventory/chat-tools.tsx`)**:
   - Menambahkan sinyal paralel `needs_future_forecast` (`noul`) pada Jev AI Gatekeeper serta ekstraktor horizon waktu otomatis (`extractForecastHorizonDays`: 7 hari, 2 minggu = 14 hari, 1 bulan = 30 hari).
   - Membangun mesin proyeksi deterministik `forecast.ts` berbasis log stok & penjualan historis database (tren naik/stabil/turun, estimasi unit & omset ke depan, `days_to_stockout`, saran restock dengan lead time 5–7 hari) untuk Mitra, cabang spesifik Admin, dan seluruh jaringan Admin, lengkap dengan auto-attach blok `tool:chart` (`type: "line"`).

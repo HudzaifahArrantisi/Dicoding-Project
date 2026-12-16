@@ -80,6 +80,7 @@ type TunnelProviderConfig = {
   id: "tunnel";
   endpoints: string[];
   model: string;
+  models: string[];
   apiKey: string;
 };
 
@@ -159,8 +160,12 @@ export function getLastLlmProvider(): LlmProviderSummary | null {
   return lastLlmProvider;
 }
 
+export function getConfiguredLlmModels(): string[] {
+  return parseModelList(process.env.LLM_MODELS ?? process.env.LLM_MODEL, ["opn"]);
+}
+
 export function getConfiguredLlmModelName(): string {
-  return (process.env.LLM_MODEL || "opn").trim() || "opn";
+  return getConfiguredLlmModels()[0] ?? "opn";
 }
 
 function extractEndpointHost(endpoint?: string | null): string | null {
@@ -208,10 +213,12 @@ function configuredProviders(): LlmProviderConfig[] {
   const tunnelEndpoints = configuredEndpoints();
   const tunnelApiKey = process.env.LLM_API_KEY?.trim();
   if (tunnelApiKey && tunnelEndpoints.length > 0) {
+    const tunnelModels = getConfiguredLlmModels();
     providers.push({
       id: "tunnel",
       endpoints: tunnelEndpoints,
-      model: getConfiguredLlmModelName(),
+      model: tunnelModels[0] ?? "opn",
+      models: tunnelModels,
       apiKey: tunnelApiKey,
     });
   }
@@ -293,15 +300,19 @@ export function getConfiguredModelOptions(): LlmModelOption[] {
   const options: LlmModelOption[] = [...getRoutingModeOptions(providers.length >= 2)];
   for (const provider of providers) {
     if (provider.id === "tunnel") {
-      options.push({
-        id: `model:tunnel:${provider.model}`,
-        label: provider.model,
-        description: "Model utama server lokal Daisuki via Tunnel.",
-        mode: "model",
-        provider: "tunnel",
-        model: provider.model,
-        group: "daisuki",
-      });
+      for (const model of provider.models) {
+        options.push({
+          id: `model:tunnel:${model}`,
+          label: model,
+          description: model === provider.model
+            ? "Model utama server lokal Daisuki via Tunnel."
+            : "Model server lokal Daisuki via Tunnel.",
+          mode: "model",
+          provider: "tunnel",
+          model,
+          group: "daisuki",
+        });
+      }
     } else if (provider.id === "openrouter") {
       for (const model of provider.models) {
         options.push({
@@ -405,18 +416,19 @@ async function discoverOpenRouterFreeModels(provider?: OpenRouterProviderConfig)
 }
 
 async function discoverTunnelModels(provider?: TunnelProviderConfig): Promise<LlmModelOption[]> {
-  const defaultModel = provider?.model ?? getConfiguredLlmModelName();
-  const base: LlmModelOption[] = [
-    {
-      id: `model:tunnel:${defaultModel}`,
-      label: defaultModel,
-      description: "Model utama server lokal Daisuki via Tunnel.",
-      mode: "model",
-      provider: "tunnel",
-      model: defaultModel,
-      group: "daisuki",
-    },
-  ];
+  const configured = provider?.models ?? getConfiguredLlmModels();
+  const primary = configured[0] ?? getConfiguredLlmModelName();
+  const base: LlmModelOption[] = configured.map((model) => ({
+    id: `model:tunnel:${model}`,
+    label: model,
+    description: model === primary
+      ? "Model utama server lokal Daisuki via Tunnel."
+      : "Model server lokal Daisuki via Tunnel.",
+    mode: "model",
+    provider: "tunnel",
+    model,
+    group: "daisuki",
+  }));
   const endpoint = provider?.endpoints[0];
   if (!provider || !endpoint) return base;
 
@@ -432,7 +444,7 @@ async function discoverTunnelModels(provider?: TunnelProviderConfig): Promise<Ll
     return base;
   }
 
-  const seen = new Set([provider.model]);
+  const seen = new Set(configured);
   const extra: LlmModelOption[] = [];
   for (const item of (raw as { data: Array<Record<string, unknown>> }).data) {
     const id = typeof item.id === "string" ? item.id.trim() : "";
@@ -1414,71 +1426,78 @@ async function invokeProvider(params: {
       );
       return null;
     }
-    const modelName = params.preferredModel || provider.model;
+    const tunnelModelsToTry = params.preferredModel
+      ? [params.preferredModel]
+      : params.routingMode === "round_robin"
+        ? rotateModelsForProvider("tunnel", provider.models)
+        : provider.models;
     activeTunnelRequests += 1;
     try {
-      for (const [index, endpoint] of provider.endpoints.entries()) {
-        const innerRemaining = deadline - Date.now();
-        if (innerRemaining <= 0) {
-          if (shouldRecord) recordLlmStatus("timeout", { activeProviders, routingMode: params.routingMode });
-          break;
-        }
-        const localTimeout = Math.max(1, Number(process.env.LLM_LOCAL_TIMEOUT_MS) || 60_000);
-        const tunnelTimeout = Math.max(1, Number(process.env.LLM_TUNNEL_TIMEOUT_MS) || 45_000);
-        const attemptTimeout = Math.min(
-          innerRemaining,
-          index === 0 && provider.endpoints.length > 1
-            ? localTimeout
-            : index > 0
-              ? tunnelTimeout
-              : multiProvider
-                ? providerTimeoutDefault
-                : innerRemaining,
-        );
-        const attemptStartedAt = Date.now();
-        try {
-          const parsed = await callOpenAiCompatibleEndpoint({
-            endpoint,
-            apiKey: provider.apiKey,
-            model: modelName,
-            systemPrompt,
-            userMessage,
-            optionalMaxTokens,
-            attemptTimeout,
-            stream: true,
-          });
-          clearProviderCooldown(provider.id);
-          const latencyMs = Date.now() - attemptStartedAt;
-          const endpointHost = extractEndpointHost(endpoint);
-          if (shouldRecord) {
-            lastLlmUsage = parsed.usage;
-            lastLlmProvider = { provider: provider.id, model: modelName, endpointHost, mode: params.routingMode };
-            recordLlmStatus("ok", {
-              latencyMs,
-              endpointHost,
-              modelName,
-              providerName: provider.id,
-              activeProviders,
-              routingMode: params.routingMode,
-            });
+      for (const modelName of tunnelModelsToTry) {
+        for (const [index, endpoint] of provider.endpoints.entries()) {
+          const innerRemaining = deadline - Date.now();
+          if (innerRemaining <= 0) {
+            if (shouldRecord) recordLlmStatus("timeout", { activeProviders, routingMode: params.routingMode });
+            break;
           }
-          return { provider: provider.id, model: modelName, endpointHost, content: parsed.content, usage: parsed.usage, latencyMs };
-        } catch (error) {
-          console.warn(
-            `[ASSISTANT] LLM tunnel endpoint ${index + 1} gagal:`,
-            error instanceof Error ? error.message : "Error",
+          const localTimeout = Math.max(1, Number(process.env.LLM_LOCAL_TIMEOUT_MS) || 60_000);
+          const tunnelTimeout = Math.max(1, Number(process.env.LLM_TUNNEL_TIMEOUT_MS) || 45_000);
+          const attemptTimeout = Math.min(
+            innerRemaining,
+            index === 0 && provider.endpoints.length > 1
+              ? localTimeout
+              : index > 0
+                ? tunnelTimeout
+                : multiProvider
+                  ? providerTimeoutDefault
+                  : innerRemaining,
           );
-          if (shouldRecord) {
-            recordLlmStatus(error instanceof Error && error.message === "LLM timeout" ? "timeout" : "error", {
-              endpointHost: extractEndpointHost(endpoint),
-              modelName,
-              providerName: provider.id,
-              activeProviders,
-              routingMode: params.routingMode,
+          const attemptStartedAt = Date.now();
+          try {
+            const parsed = await callOpenAiCompatibleEndpoint({
+              endpoint,
+              apiKey: provider.apiKey,
+              model: modelName,
+              systemPrompt,
+              userMessage,
+              optionalMaxTokens,
+              attemptTimeout,
+              stream: true,
             });
+            clearProviderCooldown(provider.id);
+            const latencyMs = Date.now() - attemptStartedAt;
+            const endpointHost = extractEndpointHost(endpoint);
+            if (shouldRecord) {
+              lastLlmUsage = parsed.usage;
+              lastLlmProvider = { provider: provider.id, model: modelName, endpointHost, mode: params.routingMode };
+              recordLlmStatus("ok", {
+                latencyMs,
+                endpointHost,
+                modelName,
+                providerName: provider.id,
+                activeProviders,
+                routingMode: params.routingMode,
+              });
+            }
+            return { provider: provider.id, model: modelName, endpointHost, content: parsed.content, usage: parsed.usage, latencyMs };
+          } catch (error) {
+            console.warn(
+              `[ASSISTANT] LLM tunnel endpoint ${index + 1} (${modelName}) gagal:`,
+              error instanceof Error ? error.message : "Error",
+            );
+            if (shouldRecord) {
+              recordLlmStatus(error instanceof Error && error.message === "LLM timeout" ? "timeout" : "error", {
+                endpointHost: extractEndpointHost(endpoint),
+                modelName,
+                providerName: provider.id,
+                activeProviders,
+                routingMode: params.routingMode,
+              });
+            }
+            if (attemptTimeout >= innerRemaining) break;
           }
-          if (attemptTimeout >= innerRemaining) break;
         }
+        if (deadline - Date.now() <= 0) break;
       }
       markProviderFailure(provider.id, multiProvider);
       return null;

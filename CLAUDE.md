@@ -167,6 +167,7 @@ daisuki-inventory/
 ## Catatan Perubahan Harian (Daily Changelog)
 
 ### 2026-12-16
+- **Multi-Model `LLM_MODEL` (9Router Tunnel) + `oc/deepseek-v4.1-flash-free` (`llm-client.ts`, `wrangler*.jsonc`)**: Menambahkan dukungan daftar model dipisah koma (rotasi `round_robin`, auto-failover, dan tampil di katalog model UI) pada provider 9Router Tunnel serta memperbarui `LLM_MODEL` di ketiga node Cloudflare Worker menjadi `cmc/stealth/glyph-cluster:free,oc/deepseek-v4.1-flash-free`.
 - **Prediksi Masa Depan (Jev Forecast) & SVG Line Chart Otomatis di Chat AI (`forecast.ts`, `forecast.test.ts`, `jev-decision.ts`, `rag-prompt.ts`, `admin-prompt.ts`, `assistant/index.ts`, `chat-tools.tsx`)**: Menambahkan sinyal Jev `needs_future_forecast`, mesin proyeksi deterministik berbasis log stok & penjualan historis (tren, estimasi omset/unit, days to stockout, saran restock) yang otomatis memanggil `tool:chart` (`type: "line"`), serta renderer SVG Line Chart (Aktual solid vs Proyeksi dashed) di `ChatToolChart`.
 - **Format Output LLM Terstruktur pada Chat Mitra & Admin (`rag-prompt.ts`, `admin-prompt.ts`, `assistant/index.ts`, `realtime-market.ts`)**: Menambahkan aturan output Markdown terstruktur (kesimpulan ringkas, tabel Markdown untuk rincian multi-item, bullet list untuk poin, catatan waktu terpisah, anti 1-paragraf padat) serta mengganti label internal `food_commodity_api`/`tavily`/`serper` menjadi label ramah pembaca (`Panel Harga Pangan`/`Referensi Web`).
 
