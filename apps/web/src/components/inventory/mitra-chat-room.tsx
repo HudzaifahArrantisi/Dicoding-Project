@@ -1,19 +1,25 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import {
+  ArrowRight,
   ArrowUp,
   Check,
   CheckCircle2,
+  ClipboardList,
   Copy,
+  History,
   Inbox,
   Loader2,
+  PackagePlus,
   PanelLeftClose,
   Pencil,
   PlayCircle,
   Plus,
   RefreshCw,
   RotateCcw,
+  ScanLine,
   Search,
+  Store,
   Trash2,
   X,
 } from 'lucide-react'
@@ -86,12 +92,18 @@ function getTimeGreeting(): string {
   return 'Selamat malam'
 }
 
-const TOUR_OPTIONS: { id: MitraTour; label: string }[] = [
-  { id: 'stock_report', label: 'Laporan stok' },
-  { id: 'restock', label: 'Ajukan restock' },
-  { id: 'delivery', label: 'Terima barang' },
-  { id: 'logs', label: 'Riwayat dan log' },
-  { id: 'profile', label: 'Profil toko' },
+const TOUR_OPTIONS: Array<{
+  id: MitraTour
+  label: string
+  hint: string
+  steps: number
+  icon: typeof ClipboardList
+}> = [
+  { id: 'stock_report', label: 'Laporan stok harian', hint: 'Catat sisa stok fisik di toko', steps: 4, icon: ClipboardList },
+  { id: 'restock', label: 'Ajukan restock', hint: 'Pesan barang dari gudang pusat', steps: 4, icon: PackagePlus },
+  { id: 'delivery', label: 'Terima & scan barang', hint: 'Verifikasi resi saat paket tiba', steps: 7, icon: ScanLine },
+  { id: 'logs', label: 'Riwayat & log stok', hint: 'Pantau pesanan dan mutasi stok', steps: 2, icon: History },
+  { id: 'profile', label: 'Profil & alamat toko', hint: 'Atur PIC dan wilayah pengiriman', steps: 2, icon: Store },
 ]
 
 const MITRA_SUGGESTIONS: Array<{
@@ -922,7 +934,19 @@ export function MitraChatRoom({
     )
   }
 
+  useEffect(() => {
+    if (!tourMenuOpen) return
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setTourMenuOpen(false)
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [tourMenuOpen])
+
   return (
+    <>
     <ChatShell
       ariaLabel="Asisten inventaris toko"
       title="Asisten inventaris toko"
@@ -950,9 +974,10 @@ export function MitraChatRoom({
             onClick={() => setTourMenuOpen((open) => !open)}
             aria-expanded={tourMenuOpen}
             aria-controls="mitra-chat-tour-menu"
+            aria-label="Buka daftar panduan"
           >
             <PlayCircle className="size-4 shrink-0" aria-hidden="true" />
-            <span className="hidden md:inline">Panduan</span>
+            <span>Panduan</span>
           </AdminButton>
 
           {closed ? (
@@ -996,33 +1021,6 @@ export function MitraChatRoom({
       feedRef={feedRef}
       feedContent={
         <>
-          {tourMenuOpen ? (
-            <div
-              id="mitra-chat-tour-menu"
-              className="rounded-[var(--r-card)] border border-[var(--border)] bg-[var(--surface)] p-4"
-            >
-              <p className="mb-2.5 text-[13px] leading-[18px] font-semibold text-[var(--ink)]">
-                Pilih fitur yang ingin dipelajari
-              </p>
-              <div className="flex flex-wrap gap-2">
-                {TOUR_OPTIONS.map((option) => (
-                  <AdminButton
-                    key={option.id}
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => {
-                      setTourMenuOpen(false)
-                      onStartTour(option.id)
-                    }}
-                  >
-                    {option.label}
-                  </AdminButton>
-                ))}
-              </div>
-            </div>
-          ) : null}
-
           {loading ? (
             <SkeletonChatRoom label="Memuat percakapan..." />
           ) : null}
@@ -1486,5 +1484,77 @@ export function MitraChatRoom({
         </AdminModal>
       }
     />
+    {tourMenuOpen ? (
+      <div
+        id="mitra-chat-tour-menu"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="mitra-tour-picker-title"
+        className="fixed inset-0 z-[75] flex items-end justify-center sm:items-center sm:p-4"
+      >
+        <div
+          className="absolute inset-0 bg-ink-900/45 backdrop-blur-[2px] transition-opacity duration-200 animate-in fade-in"
+          onClick={() => setTourMenuOpen(false)}
+          aria-hidden="true"
+        />
+        <div className="relative z-10 w-full max-w-md rounded-t-2xl border border-[var(--border)] bg-[var(--surface)] p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-xl transition-all duration-200 animate-in fade-in slide-in-from-bottom-4 sm:rounded-2xl sm:p-5 sm:zoom-in-95">
+          <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[var(--border)] sm:hidden" aria-hidden="true" />
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <div>
+              <h2
+                id="mitra-tour-picker-title"
+                className="font-display text-[16px] leading-[22px] font-bold text-[var(--ink)]"
+              >
+                Panduan interaktif
+              </h2>
+              <p className="text-[12px] leading-[16px] text-[var(--ink-muted)]">
+                Pilih fitur untuk mulai panduan langkah demi langkah
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setTourMenuOpen(false)}
+              aria-label="Tutup daftar panduan"
+              className="grid size-10 shrink-0 place-items-center rounded-full text-[var(--ink-muted)] transition-colors hover:bg-[var(--surface-2)] hover:text-[var(--ink)] active:scale-95"
+            >
+              <X className="size-4" />
+            </button>
+          </div>
+          <div className="space-y-1.5">
+            {TOUR_OPTIONS.map((option) => {
+              const Icon = option.icon
+              return (
+                <button
+                  key={option.id}
+                  type="button"
+                  onClick={() => {
+                    setTourMenuOpen(false)
+                    onStartTour(option.id)
+                  }}
+                  className="group flex min-h-[52px] w-full cursor-pointer items-center gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-left transition-all duration-150 hover:border-[var(--ink)]/30 hover:bg-[var(--surface-2)] active:scale-[0.99]"
+                >
+                  <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-[var(--surface-2)] text-[var(--ink)] transition-colors group-hover:bg-[var(--ink)] group-hover:text-[var(--surface)]">
+                    <Icon className="size-4" aria-hidden="true" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[13px] leading-[18px] font-semibold text-[var(--ink)]">
+                      {option.label}
+                    </span>
+                    <span className="block truncate text-[12px] leading-[16px] text-[var(--ink-muted)]">
+                      {option.hint}
+                    </span>
+                  </span>
+                  <span className="flex shrink-0 items-center gap-1.5 text-[11px] font-medium text-[var(--ink-muted)]">
+                    <span className="tabular-nums">{option.steps} langkah</span>
+                    <ArrowRight className="size-3.5 transition-transform duration-150 group-hover:translate-x-0.5" aria-hidden="true" />
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      </div>
+    ) : null}
+    </>
   )
 }

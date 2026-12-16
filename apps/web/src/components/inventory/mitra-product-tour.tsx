@@ -8,33 +8,33 @@ type TourStep = { tab: MitraTab; target: string; fallback?: string; title: strin
 
 const tours: Record<MitraTour, TourStep[]> = {
   restock: [
-    { tab: 'stocks', target: 'central-stock-card', title: 'Cek stok gudang pusat', description: 'Lihat jumlah barang yang siap dipesan sebelum membuat pengajuan.' },
-    { tab: 'order', target: 'restock-item-input', title: 'Pilih barang dan jumlah', description: 'Tekan Tambah Pesanan, lalu isi kebutuhan toko. Stok toko tidak punya batas maksimum; jumlah pesanan mengikuti stok pusat yang tersedia.' },
-    { tab: 'order', target: 'restock-note-input', title: 'Tambahkan catatan bila perlu', description: 'Tulis informasi pengiriman untuk admin pusat. Kolom ini boleh dikosongkan.' },
-    { tab: 'order', target: 'submit-order-button', title: 'Kirim pengajuan', description: 'Periksa jumlah tiap barang, lalu kirim. Admin akan meninjau pesanan sebelum pengiriman.' },
+    { tab: 'stocks', target: 'central-stock-card', title: 'Cek stok gudang pusat', description: 'Pastikan stok siap kirim tersedia sebelum memesan.' },
+    { tab: 'order', target: 'restock-item-input', title: 'Pilih produk & jumlah', description: 'Isi jumlah kebutuhan sesuai ketersediaan stok pusat.' },
+    { tab: 'order', target: 'restock-note-input', title: 'Catatan (opsional)', description: 'Tambahkan instruksi pengiriman untuk admin bila perlu.' },
+    { tab: 'order', target: 'submit-order-button', title: 'Kirim pengajuan', description: 'Periksa ringkasan lalu kirim agar ditinjau admin.' },
   ],
   stock_report: [
-    { tab: 'stocks', target: 'daily-report-card', title: 'Buka laporan stok toko', description: 'Bagian ini menunjukkan sisa stok fisik yang terakhir dilaporkan.' },
-    { tab: 'stocks', target: 'daily-report-counter', fallback: 'daily-report-card', title: 'Sesuaikan jumlah fisik', description: 'Hitung barang yang benar-benar ada di toko. Gunakan tombol tambah, kurang, atau ketik angka stok.' },
-    { tab: 'stocks', target: 'stock-status-badge', fallback: 'daily-report-card', title: 'Baca status stok', description: 'Titik warna menandakan kondisi stok toko saat ini (hijau aman, kuning menipis, merah kritis).' },
-    { tab: 'stocks', target: 'save-stock-button', fallback: 'daily-report-card', title: 'Simpan laporan', description: 'Setelah angka sesuai kondisi fisik, simpan perubahan. Jika tidak ada angka yang berubah, tombol simpan tetap nonaktif.' },
+    { tab: 'stocks', target: 'daily-report-card', title: 'Sisa stok toko', description: 'Menampilkan stok fisik terakhir yang tercatat di sistem.' },
+    { tab: 'stocks', target: 'daily-report-counter', fallback: 'daily-report-card', title: 'Sesuaikan jumlah fisik', description: 'Ubah angka sesuai sisa barang nyata di rak toko.' },
+    { tab: 'stocks', target: 'stock-status-badge', fallback: 'daily-report-card', title: 'Indikator status stok', description: 'Hijau aman, kuning menipis, merah kritis.' },
+    { tab: 'stocks', target: 'save-stock-button', fallback: 'daily-report-card', title: 'Simpan laporan', description: 'Tekan simpan setelah angka stok diperbarui.' },
   ],
   delivery: [
-    { tab: 'history', target: 'order-history-list', title: 'Buka riwayat pesanan', description: 'Cari pesanan yang berstatus Dalam Pengiriman. Barang belum menambah stok toko pada tahap ini.' },
-    { tab: 'history', target: 'delivery-order-card', fallback: 'order-history-list', title: 'Pilih kiriman yang tiba', description: 'Buka detail pesanan Dalam Pengiriman. Jika belum ada kiriman, kartu contoh akan menunjukkan letak dan bentuknya.' },
-    { tab: 'history', target: 'delivery-confirm-button', fallback: 'order-history-list', title: 'Buka pemindai resi', description: 'Saat dus fisik tiba, buka detail pesanan lalu tekan Scan Barcode. Pada kartu contoh, tombol ini hanya menampilkan simulasi.' },
-    { tab: 'history', target: 'delivery-scanner-viewfinder', title: 'Arahkan ke barcode resi', description: 'Pada penerimaan asli, area ini menampilkan kamera untuk membaca barcode atau QR pada resi. Pratinjau ini tidak menyalakan kamera.' },
-    { tab: 'history', target: 'delivery-scanner-photo', title: 'Gunakan foto jika perlu', description: 'Jika kamera tidak bisa dipakai, unggah atau ambil foto barcode resi dari tombol ini. Dalam panduan, tombol tidak membuka kamera atau galeri.' },
-    { tab: 'history', target: 'delivery-scanner-manual', title: 'Masukkan kode secara manual', description: 'Ketik kode resi yang tercetak pada dus jika barcode tidak terbaca. Kolom contoh ini tidak menyimpan kode.' },
-    { tab: 'history', target: 'delivery-scanner-verify', title: 'Verifikasi penerimaan', description: 'Periksa barang fisik dan kode resi sebelum menekan Verifikasi penerimaan pada pesanan asli. Setelah berhasil, status menjadi Selesai dan stok toko bertambah sesuai jumlah disetujui.' },
+    { tab: 'history', target: 'order-history-list', title: 'Riwayat pesanan', description: 'Cari pesanan berstatus Dalam Pengiriman.' },
+    { tab: 'history', target: 'delivery-order-card', fallback: 'order-history-list', title: 'Pilih paket yang tiba', description: 'Buka kartu pesanan untuk mulai konfirmasi.' },
+    { tab: 'history', target: 'delivery-confirm-button', fallback: 'order-history-list', title: 'Buka pemindai resi', description: 'Tekan Scan Barcode saat paket fisik diterima.' },
+    { tab: 'history', target: 'delivery-scanner-viewfinder', title: 'Arahkan ke barcode', description: 'Posisikan kamera ke QR/barcode pada resi paket.' },
+    { tab: 'history', target: 'delivery-scanner-photo', title: 'Atau unggah foto', description: 'Gunakan foto resi jika kamera tidak tersedia.' },
+    { tab: 'history', target: 'delivery-scanner-manual', title: 'Input kode manual', description: 'Ketik kode resi di dus bila barcode tidak terbaca.' },
+    { tab: 'history', target: 'delivery-scanner-verify', title: 'Verifikasi penerimaan', description: 'Konfirmasi untuk menyelesaikan pesanan & menambah stok.' },
   ],
   logs: [
-    { tab: 'history', target: 'order-history-list', title: 'Lihat status pesanan', description: 'Riwayat menampilkan status setiap pesanan serta catatan admin bila ada.' },
-    { tab: 'logs', target: 'logs-tab', fallback: 'stock-log-panel', title: 'Baca log perubahan stok', description: 'Tab Log mencatat laporan stok fisik dan barang restock yang sudah diterima. Gunakan filter untuk mencari catatan.' },
+    { tab: 'history', target: 'order-history-list', title: 'Status pesanan', description: 'Pantau progres pesanan serta catatan dari admin.' },
+    { tab: 'logs', target: 'logs-tab', fallback: 'stock-log-panel', title: 'Log mutasi stok', description: 'Lihat riwayat laporan fisik dan barang restock masuk.' },
   ],
   profile: [
-    { tab: 'profile', target: 'profile-section', title: 'Periksa data toko', description: 'Pastikan nama penanggung jawab, nomor telepon, dan alamat cabang sudah benar.' },
-    { tab: 'profile', target: 'profile-region', fallback: 'profile-section', title: 'Lengkapi wilayah', description: 'Pilih wilayah dari provinsi hingga desa atau kelurahan, lalu simpan agar tujuan pengiriman jelas.' },
+    { tab: 'profile', target: 'profile-section', title: 'Data kontak toko', description: 'Pastikan nama PIC, nomor HP, dan alamat sudah benar.' },
+    { tab: 'profile', target: 'profile-region', fallback: 'profile-section', title: 'Wilayah pengiriman', description: 'Lengkapi provinsi hingga kelurahan lalu simpan.' },
   ],
 }
 
@@ -97,6 +97,23 @@ export function MitraProductTour({
     closeRef.current?.focus()
     return () => previous?.focus()
   }, [])
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        onClose()
+      } else if (event.key === 'ArrowRight') {
+        event.preventDefault()
+        setIndex((value) => (value >= tours[tour].length - 1 ? value : value + 1))
+      } else if (event.key === 'ArrowLeft') {
+        event.preventDefault()
+        setIndex((value) => Math.max(0, value - 1))
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [onClose, tour])
 
   useEffect(() => {
     const el = dialogRef.current
@@ -324,29 +341,29 @@ export function MitraProductTour({
       />
       {rect && isTargetInViewport ? (
         <div
-          className={`pointer-events-none fixed rounded-xl border-[3px] border-white ring-2 ring-amber-400 will-change-[top,left,width,height] ${
+          className={`pointer-events-none fixed rounded-xl border-[2.5px] border-white ring-2 ring-amber-400/90 will-change-[top,left,width,height] ${
             isScrolling || reducedMotion
               ? 'transition-none'
-              : 'transition-all duration-250 ease-out'
+              : 'transition-[top,left,width,height] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]'
           }`}
           style={{
             left: Math.max(4, rect.left - 6),
             top: Math.max(4, rect.top - 6),
             width: rect.width + 12,
             height: rect.height + 12,
-            boxShadow: '0 0 0 9999px rgba(12, 16, 36, 0.78)',
+            boxShadow: '0 0 0 9999px rgba(12, 16, 36, 0.72)',
           }}
           aria-hidden="true"
         />
       ) : null}
-      <div className="absolute inset-0" aria-hidden="true" />
+      <div className="absolute inset-0" onClick={onClose} aria-hidden="true" />
       <div
         ref={dialogRef}
         style={dialogPositionStyle}
-        className={`fixed z-10 overflow-y-auto rounded-2xl border border-line bg-surface shadow-xs p-4 shadow-float sm:p-5 ${
-          isScrolling || reducedMotion || isMobile
+        className={`fixed z-10 overflow-y-auto rounded-2xl border border-line bg-surface p-4 shadow-float sm:p-5 ${
+          isScrolling || reducedMotion
             ? 'transition-none'
-            : 'transition-[top,left] duration-250 ease-out'
+            : 'transition-[top,left,bottom,transform,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]'
         } ${
           rect || isMobile
             ? ''
@@ -355,7 +372,7 @@ export function MitraProductTour({
       >
         {rect && isTargetInViewport && !isMobile ? (
           <div
-            className={`pointer-events-none absolute size-3.5 rotate-45 bg-surface transition-all duration-300 ease-out ${
+            className={`pointer-events-none absolute size-3.5 rotate-45 bg-surface transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
               placeAbove
                 ? '-bottom-1.5 border-r border-b border-line shadow-2xs'
                 : '-top-1.5 border-l border-t border-line shadow-2xs'
@@ -364,39 +381,55 @@ export function MitraProductTour({
             aria-hidden="true"
           />
         ) : null}
-        <div className="flex items-start justify-between gap-3">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-ink-100/90 px-2.5 py-0.5 text-[11px] font-bold text-ink-800">
-            Langkah {index + 1} dari {tours[tour].length}
-          </span>
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <span className="inline-flex items-center rounded-full bg-ink-100/90 px-2.5 py-0.5 text-[11px] font-bold tabular-nums text-ink-800">
+              {index + 1} / {tours[tour].length}
+            </span>
+            <div className="flex items-center gap-1" aria-hidden="true">
+              {tours[tour].map((_, dotIdx) => (
+                <span
+                  key={dotIdx}
+                  className={`h-1.5 rounded-full transition-all duration-200 ${
+                    dotIdx === index
+                      ? 'w-4 bg-ink-900'
+                      : dotIdx < index
+                        ? 'w-1.5 bg-ink-400'
+                        : 'w-1.5 bg-ink-200'
+                  }`}
+                />
+              ))}
+            </div>
+          </div>
           <button
             ref={closeRef}
             type="button"
             onClick={onClose}
             aria-label="Tutup panduan"
-            className="grid size-11 shrink-0 place-items-center rounded-full text-ink-600 hover:bg-ink-100 hover:text-ink-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900 active:scale-95 transition-transform"
+            className="grid size-10 shrink-0 place-items-center rounded-full text-ink-600 transition-all hover:bg-ink-100 hover:text-ink-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900 active:scale-95"
           >
-            <X className="size-4.5" />
+            <X className="size-4" />
           </button>
         </div>
-        <div key={index} className={reducedMotion ? '' : 'animate-in fade-in-50 duration-200'}>
-          <h2 id="mitra-tour-title" className="mt-2 font-display text-base sm:text-lg font-semibold text-ink-900 leading-snug">
+        <div key={index} className={reducedMotion ? '' : 'animate-in fade-in slide-in-from-bottom-1 duration-200'}>
+          <h2 id="mitra-tour-title" className="mt-2 font-display text-[15px] sm:text-base font-bold text-ink-900 leading-snug">
             {step.title}
           </h2>
-          <p id="mitra-tour-description" className="mt-1.5 text-xs sm:text-sm leading-relaxed text-text">
+          <p id="mitra-tour-description" className="mt-1 text-[13px] leading-relaxed text-text">
             {step.description}
           </p>
         </div>
         {!rect && isLocating ? (
-          <p className="mt-2 text-xs text-muted" role="status">Menyiapkan sorotan fitur...</p>
+          <p className="mt-2 text-xs text-muted" role="status">Menyiapkan sorotan...</p>
         ) : null}
         {usingFallback || (!rect && !isLocating) ? (
           <p className="mt-2 text-xs text-muted">
-            Bagian ini belum tersedia pada kondisi toko saat ini. Kamu tetap bisa lanjut ke langkah berikutnya.
+            Bagian ini sedang tidak aktif. Tekan Lanjut untuk langkah berikutnya.
           </p>
         ) : null}
         {rect && !isTargetInViewport ? (
           <p className="mt-2 text-xs text-muted">
-            Bagian ini tergulir di luar layar. Gulir halaman untuk melihatnya atau tekan Lanjut.
+            Elemen di luar layar — gulir atau tekan Lanjut.
           </p>
         ) : null}
         <div className="mt-4 flex items-center justify-between gap-3 pt-2 border-t border-line/60">

@@ -168,6 +168,11 @@ Before starting, ask the user when antislop applies: during the work, or after i
 
 ### Catatan Perubahan Harian (Daily Changelog)
 
+#### 2026-12-17
+- **Perbaikan Menu Panduan Interaktif & Smooth Product Tour Mitra (Desktop & Mobile) (`apps/web/src/components/inventory/mitra-chat-room.tsx`, `apps/web/src/components/inventory/mitra-product-tour.tsx`)**:
+  - Mengubah tombol `Panduan` di header Chat AI Mitra agar langsung membuka dialog terpusat (desktop) / bottom sheet (mobile) yang selalu terlihat di atas layar (tidak lagi tersembunyi di bagian paling atas feed chat saat sudah di-scroll), menampilkan daftar lengkap 5 panduan beserta ikon, ringkasan 1 baris, dan jumlah langkah.
+  - Menyederhanakan seluruh caption langkah di `MitraProductTour` agar padat dan langsung ke inti, menambahkan indikator dot progres, shortcut keyboard (`Escape`, `ArrowLeft`, `ArrowRight`), klik backdrop untuk tutup, serta transisi `cubic-bezier(0.22, 1, 0.36, 1)` yang lebih halus.
+
 #### 2026-12-16
 - **Dukungan Multi-Model Koma pada `LLM_MODEL` (9Router Tunnel) & Penambahan Model `oc/deepseek-v4.1-flash-free` (`apps/api/src/modules/assistant/llm-client.ts`, `apps/api/wrangler.jsonc`, `wrangler.node2.jsonc`, `wrangler.node3.jsonc`)**:
   - Menambahkan `getConfiguredLlmModels()` berbasis `parseModelList(...)` serta rotasi `rotateModelsForProvider("tunnel", ...)` dan auto-failover antar model pada provider 9Router Tunnel, sekaligus menampilkan seluruh model terkonfigurasi di katalog pilihan model Chat AI.

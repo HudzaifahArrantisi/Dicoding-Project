@@ -166,6 +166,9 @@ daisuki-inventory/
 
 ## Catatan Perubahan Harian (Daily Changelog)
 
+### 2026-12-17
+- **Menu Panduan Interaktif Instan & Smooth Product Tour Mitra (`mitra-chat-room.tsx`, `mitra-product-tour.tsx`)**: Mengganti panel inline panduan di atas feed chat menjadi modal terpusat (desktop) / bottom sheet (mobile) dengan daftar 5 panduan lengkap (ikon, ringkasan 1 baris, jumlah langkah), mempersingkat seluruh caption langkah `MitraProductTour`, serta menambahkan dot progres, shortcut keyboard (`Esc`/panah), dan transisi `cubic-bezier` yang lebih halus.
+
 ### 2026-12-16
 - **Multi-Model `LLM_MODEL` (9Router Tunnel) + `oc/deepseek-v4.1-flash-free` (`llm-client.ts`, `wrangler*.jsonc`)**: Menambahkan dukungan daftar model dipisah koma (rotasi `round_robin`, auto-failover, dan tampil di katalog model UI) pada provider 9Router Tunnel serta memperbarui `LLM_MODEL` di ketiga node Cloudflare Worker menjadi `cmc/stealth/glyph-cluster:free,oc/deepseek-v4.1-flash-free`.
 - **Prediksi Masa Depan (Jev Forecast) & SVG Line Chart Otomatis di Chat AI (`forecast.ts`, `forecast.test.ts`, `jev-decision.ts`, `rag-prompt.ts`, `admin-prompt.ts`, `assistant/index.ts`, `chat-tools.tsx`)**: Menambahkan sinyal Jev `needs_future_forecast`, mesin proyeksi deterministik berbasis log stok & penjualan historis (tren, estimasi omset/unit, days to stockout, saran restock) yang otomatis memanggil `tool:chart` (`type: "line"`), serta renderer SVG Line Chart (Aktual solid vs Proyeksi dashed) di `ChatToolChart`.
