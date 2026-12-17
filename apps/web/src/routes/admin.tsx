@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import '@/styles/admin-tokens.css'
 import {
@@ -3554,6 +3555,30 @@ function AdminDashboard() {
     }>
   >([])
 
+  const readSessionSeenRestockIds = useCallback((): Set<string> => {
+    try {
+      const raw = window.sessionStorage.getItem('daisuki_admin_seen_restock_alerts')
+      if (!raw) return new Set()
+      const parsed: unknown = JSON.parse(raw)
+      return Array.isArray(parsed)
+        ? new Set(parsed.filter((v): v is string => typeof v === 'string'))
+        : new Set()
+    } catch {
+      return new Set()
+    }
+  }, [])
+
+  const markSessionSeenRestockId = useCallback((orderId: string) => {
+    try {
+      const next = readSessionSeenRestockIds()
+      next.add(orderId)
+      const trimmed = Array.from(next).slice(-80)
+      window.sessionStorage.setItem('daisuki_admin_seen_restock_alerts', JSON.stringify(trimmed))
+    } catch {
+      // ignore storage errors
+    }
+  }, [readSessionSeenRestockIds])
+
   const dismissRestockAlert = useCallback((alertId: string) => {
     setRestockAlerts((prev) => prev.filter((item) => item.id !== alertId))
   }, [])
@@ -3561,10 +3586,11 @@ function AdminDashboard() {
   const pushRestockAlert = useCallback(
     (payload: { orderId: string; orderNo: string; partnerName: string; status: string }) => {
       if (!seenPendingOrderIdsRef.current) {
-        seenPendingOrderIdsRef.current = new Set()
+        seenPendingOrderIdsRef.current = readSessionSeenRestockIds()
       }
       if (seenPendingOrderIdsRef.current.has(payload.orderId)) return
       seenPendingOrderIdsRef.current.add(payload.orderId)
+      markSessionSeenRestockId(payload.orderId)
       const alertId = `${payload.orderId}-${Date.now()}`
       setRestockAlerts((prev) => [
         { id: alertId, ...payload },
@@ -3572,9 +3598,9 @@ function AdminDashboard() {
       ].slice(0, 3))
       window.setTimeout(() => {
         setRestockAlerts((prev) => prev.filter((item) => item.id !== alertId))
-      }, 10_000)
+      }, 12_000)
     },
-    [],
+    [markSessionSeenRestockId, readSessionSeenRestockIds],
   )
 
   const handleSelectOrderCategory = useCallback((category: OrderCategoryTab) => {
@@ -3684,6 +3710,7 @@ function AdminDashboard() {
     queryFn: () => getOrders(),
     enabled: user?.role === 'admin',
     staleTime: Infinity,
+    refetchOnWindowFocus: true,
   })
 
   useEffect(() => {
@@ -3693,7 +3720,23 @@ function AdminDashboard() {
       (order) => order.status === 'diproses' || order.status === 'ditunda',
     )
     if (seenPendingOrderIdsRef.current === null) {
-      seenPendingOrderIdsRef.current = new Set(pendingList.map((order) => order.id))
+      const sessionSeen = readSessionSeenRestockIds()
+      const recentThresholdMs = Date.now() - 5 * 60_000
+      seenPendingOrderIdsRef.current = new Set(sessionSeen)
+      for (const order of pendingList) {
+        const createdMs = Date.parse(order.created_at)
+        const isFreshRecent = Number.isFinite(createdMs) && createdMs >= recentThresholdMs
+        if (isFreshRecent && !sessionSeen.has(order.id)) {
+          pushRestockAlert({
+            orderId: order.id,
+            orderNo: order.order_no,
+            partnerName: order.partner_name || 'Mitra Cabang',
+            status: order.status,
+          })
+        } else {
+          seenPendingOrderIdsRef.current.add(order.id)
+        }
+      }
       return
     }
     for (const order of pendingList) {
@@ -3706,7 +3749,7 @@ function AdminDashboard() {
         })
       }
     }
-  }, [orders.data, pushRestockAlert])
+  }, [orders.data, pushRestockAlert, readSessionSeenRestockIds])
   useEffect(() => {
     if (!orders.data || userPickedOrderCategoryRef.current) return
     setActiveOrderCategory(pickDefaultAdminOrderCategory(orders.data))
@@ -3944,52 +3987,55 @@ function AdminDashboard() {
           : 'min-h-screen sm:flex'
       }`}
     >
-      {restockAlerts.length > 0 ? (
-        <div
-          aria-live="polite"
-          aria-label="Notifikasi restock mitra"
-          className="pointer-events-none fixed top-3 right-3 z-[95] flex w-[min(calc(100vw-1.5rem),360px)] flex-col gap-2 sm:top-5 sm:right-5"
-        >
-          {restockAlerts.map((alert) => (
+      {restockAlerts.length > 0 && typeof document !== 'undefined'
+        ? createPortal(
             <div
-              key={alert.id}
-              className="pointer-events-auto flex items-start gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3.5 shadow-xl ring-1 ring-ink-900/10 animate-in fade-in slide-in-from-right-4 duration-200"
+              aria-live="polite"
+              aria-label="Notifikasi restock mitra"
+              className="pointer-events-none fixed top-3 right-3 z-[110] flex w-[min(calc(100vw-1.5rem),360px)] flex-col gap-2 sm:top-5 sm:right-5"
             >
-              <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-amber-500/15 text-amber-700">
-                <Package className="size-4.5" aria-hidden="true" />
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="text-[13px] leading-[18px] font-semibold text-[var(--ink)]">
-                  {alert.partnerName} mengajukan restock
-                </p>
-                <p className="mt-0.5 truncate text-[12px] leading-[16px] text-[var(--ink-muted)]">
-                  {alert.orderNo} · {alert.status === 'ditunda' ? 'Pre-order (Ditunda)' : 'Menunggu persetujuan'}
-                </p>
-                <div className="mt-2 flex items-center gap-2">
+              {restockAlerts.map((alert) => (
+                <div
+                  key={alert.id}
+                  className="pointer-events-auto flex items-start gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3.5 shadow-2xl ring-1 ring-ink-900/10 animate-in fade-in slide-in-from-right-4 duration-200"
+                >
+                  <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-amber-500/15 text-amber-700">
+                    <Package className="size-4.5" aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[13px] leading-[18px] font-semibold text-[var(--ink)]">
+                      {alert.partnerName} mengajukan restock
+                    </p>
+                    <p className="mt-0.5 truncate text-[12px] leading-[16px] text-[var(--ink-muted)]">
+                      {alert.orderNo} · {alert.status === 'ditunda' ? 'Pre-order (Ditunda)' : 'Menunggu persetujuan'}
+                    </p>
+                    <div className="mt-2 flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          dismissRestockAlert(alert.id)
+                          handleViewOrderDetail(alert.orderId, 'menunggu')
+                        }}
+                        className="inline-flex min-h-8 cursor-pointer items-center rounded-lg bg-[var(--ink)] px-2.5 text-[11px] font-semibold text-[var(--surface)] transition-opacity hover:opacity-90"
+                      >
+                        Lihat pesanan
+                      </button>
+                    </div>
+                  </div>
                   <button
                     type="button"
-                    onClick={() => {
-                      dismissRestockAlert(alert.id)
-                      handleViewOrderDetail(alert.orderId, 'menunggu')
-                    }}
-                    className="inline-flex min-h-8 cursor-pointer items-center rounded-lg bg-[var(--ink)] px-2.5 text-[11px] font-semibold text-[var(--surface)] transition-opacity hover:opacity-90"
+                    onClick={() => dismissRestockAlert(alert.id)}
+                    aria-label="Tutup notifikasi restock"
+                    className="grid size-8 shrink-0 place-items-center rounded-full text-[var(--ink-muted)] transition-colors hover:bg-[var(--surface-2)] hover:text-[var(--ink)]"
                   >
-                    Lihat pesanan
+                    <X className="size-3.5" />
                   </button>
                 </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => dismissRestockAlert(alert.id)}
-                aria-label="Tutup notifikasi restock"
-                className="grid size-8 shrink-0 place-items-center rounded-full text-[var(--ink-muted)] transition-colors hover:bg-[var(--surface-2)] hover:text-[var(--ink)]"
-              >
-                <X className="size-3.5" />
-              </button>
-            </div>
-          ))}
-        </div>
-      ) : null}
+              ))}
+            </div>,
+            document.body,
+          )
+        : null}
       <AdminDesktopSidebar
         tab={tab}
         onSelectTab={setTab}
