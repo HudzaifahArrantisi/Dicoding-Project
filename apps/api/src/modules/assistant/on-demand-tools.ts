@@ -1,9 +1,9 @@
-import { and, desc, eq, inArray } from "drizzle-orm";
-import { calculateRecallLoss, retailPriceForProduct } from "@daisuki/shared";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { calculateRecallLoss, getStockStatus, retailPriceForProduct } from "@daisuki/shared";
 import { db } from "../../db/client";
 import { orderItems, orders, partners, products, stockRecalls } from "../../db/schema";
 import { retryTransientRead } from "../../lib/db-retry";
-import type { AdminPartnerSummary } from "./admin-context";
+import { formatWibDateLabels, type AdminPartnerSummary } from "./admin-context";
 import { OFFICIAL_PRODUCTS } from "./official-products";
 
 export interface PoLookupDetail {
@@ -44,6 +44,231 @@ const PARTNER_RECALL_QUERY_PATTERN =
 
 export function shouldRetrievePartnerRecallFacts(query: string): boolean {
   return PARTNER_RECALL_QUERY_PATTERN.test(query);
+}
+
+export interface DormantPartnerStockItem {
+  product_name: string;
+  current_qty: number;
+  par_level: number;
+  status: "aman" | "waspada" | "kritis";
+  last_updated_date_wib: string | null;
+  last_updated_time_wib: string | null;
+  last_updated_month_label: string | null;
+  last_updated_day_label: string | null;
+  days_since_update: number | null;
+}
+
+export interface DormantPartnerRecord {
+  partner_id: string;
+  partner_name: string;
+  partner_type: string;
+  city: string;
+  province: string;
+  pic_name: string | null;
+  pic_phone: string | null;
+  last_sale_date_wib: string | null;
+  last_sale_time_wib: string | null;
+  last_sale_month_label: string | null;
+  last_sale_day_label: string | null;
+  days_since_last_sale: number | null;
+  last_log_date_wib: string | null;
+  last_log_time_wib: string | null;
+  last_log_month_label: string | null;
+  days_since_last_log: number | null;
+  total_current_stock: number;
+  stocks: DormantPartnerStockItem[];
+}
+
+export interface DormantPartnersReport {
+  threshold_days: number;
+  threshold_label: string;
+  checked_at_wib: string;
+  total_active_partners: number;
+  dormant_count: number;
+  partners: DormantPartnerRecord[];
+}
+
+const DORMANT_PARTNER_QUERY_PATTERN =
+  /\b(?:lama\s+tidak\s+(?:terjual|laku|jual|aktif|lapor|update)|tidak\s+(?:terjual|laku|ada\s+penjualan|ada\s+transaksi|ada\s+status|ada\s+aktivitas|ada\s+log|aktif|berjalan)|belum\s+(?:terjual|ada\s+penjualan|laku)|tanpa\s+(?:penjualan|transaksi|status)|stagnan|dormant|pasif|sepi|jarang\s+(?:terjual|laku|lapor)|mangkrak|tidak\s+bergerak)\b/i;
+
+export function shouldRetrieveDormantPartners(query: string): boolean {
+  return DORMANT_PARTNER_QUERY_PATTERN.test(query);
+}
+
+export function extractDormantDaysThreshold(query: string): number {
+  const lower = query.toLowerCase();
+  const monthMatch = lower.match(/\b(\d+)\s*bulan\b/);
+  if (monthMatch?.[1]) {
+    return Math.min(365, Math.max(7, Number(monthMatch[1]) * 30));
+  }
+  const weekMatch = lower.match(/\b(\d+)\s*(?:minggu|pekan)\b/);
+  if (weekMatch?.[1]) {
+    return Math.min(365, Math.max(7, Number(weekMatch[1]) * 7));
+  }
+  const dayMatch = lower.match(/\b(\d+)\s*hari\b/);
+  if (dayMatch?.[1]) {
+    return Math.min(365, Math.max(1, Number(dayMatch[1])));
+  }
+  if (/\b(?:sebulan|satu\s+bulan|bulan\s+terakhir)\b/.test(lower)) return 30;
+  if (/\b(?:dua\s+minggu|2\s*minggu)\b/.test(lower)) return 14;
+  if (/\b(?:seminggu|sepekan|minggu\s+terakhir)\b/.test(lower)) return 7;
+  return 30;
+}
+
+function formatThresholdLabel(days: number): string {
+  if (days % 30 === 0) return `${days / 30} bulan (${days} hari)`;
+  if (days % 7 === 0) return `${days / 7} minggu (${days} hari)`;
+  return `${days} hari`;
+}
+
+/**
+ * Mengambil seluruh mitra aktif yang tidak memiliki penjualan (`manual_update` dengan `qty_before > qty_after`)
+ * selama `thresholdDays` hari terakhir (termasuk yang belum pernah terjual sama sekali),
+ * lengkap dengan rincian stok item dan label tanggal, waktu WIB, serta bulan pada setiap stoknya.
+ */
+export async function lookupDormantPartners(thresholdDays = 30): Promise<DormantPartnersReport> {
+  const safeDays = Math.min(365, Math.max(1, Math.round(thresholdDays)));
+  const cutoffIso = new Date(Date.now() - safeDays * 86_400_000).toISOString();
+  const nowLabels = formatWibDateLabels(new Date());
+
+  return retryTransientRead(async () => {
+    const [partnerActivityRows, stockRows] = await Promise.all([
+      db.execute(sql<{
+        partner_id: string;
+        partner_name: string;
+        partner_type: string;
+        city: string;
+        province: string;
+        pic_name: string | null;
+        pic_phone: string | null;
+        last_sale_at: Date | null;
+        last_log_at: Date | null;
+      }>`
+        WITH activity AS (
+          SELECT
+            partner_id,
+            MAX(created_at) FILTER (WHERE source = 'manual_update' AND qty_before > qty_after) AS last_sale_at,
+            MAX(created_at) AS last_log_at
+          FROM stock_logs
+          GROUP BY partner_id
+        )
+        SELECT
+          p.id::text AS partner_id,
+          p.name AS partner_name,
+          p.type::text AS partner_type,
+          COALESCE(p.regency_name, '-')::text AS city,
+          COALESCE(p.province_name, '-')::text AS province,
+          p.pic_name,
+          p.pic_phone,
+          a.last_sale_at,
+          a.last_log_at
+        FROM partners p
+        LEFT JOIN activity a ON a.partner_id = p.id
+        WHERE p.is_active = true
+        ORDER BY a.last_sale_at ASC NULLS FIRST, p.name ASC
+      `),
+      db.execute(sql<{
+        partner_id: string;
+        product_name: string;
+        current_qty: number;
+        par_level: number;
+        updated_at: Date;
+      }>`
+        SELECT
+          ps.partner_id::text AS partner_id,
+          pr.name AS product_name,
+          ps.current_qty::int AS current_qty,
+          ps.par_level::int AS par_level,
+          ps.updated_at
+        FROM partner_stocks ps
+        JOIN partners p ON p.id = ps.partner_id AND p.is_active = true
+        JOIN products pr ON pr.id = ps.product_id AND pr.is_active = true
+          AND pr.name IN ('Seblak Jadul Instan', 'Basreng Daun Jeruk', 'Makaroni Daun Jeruk', 'Keripik Pisang Rasa Coklat')
+        ORDER BY ps.partner_id, pr.name
+      `),
+    ]);
+
+    const allPartners = Array.from(partnerActivityRows) as Array<{
+      partner_id: string;
+      partner_name: string;
+      partner_type: string;
+      city: string;
+      province: string;
+      pic_name: string | null;
+      pic_phone: string | null;
+      last_sale_at: Date | string | null;
+      last_log_at: Date | string | null;
+    }>;
+    const allStockRows = Array.from(stockRows) as Array<{
+      partner_id: string;
+      product_name: string;
+      current_qty: number;
+      par_level: number;
+      updated_at: Date | string;
+    }>;
+    const stocksByPartner = new Map<string, DormantPartnerStockItem[]>();
+    for (const row of allStockRows) {
+      const labels = formatWibDateLabels(row.updated_at);
+      const partnerId = String(row.partner_id);
+      const list = stocksByPartner.get(partnerId) ?? [];
+      list.push({
+        product_name: String(row.product_name),
+        current_qty: Number(row.current_qty),
+        par_level: Number(row.par_level),
+        status: getStockStatus(Number(row.current_qty), Number(row.par_level)),
+        last_updated_date_wib: labels.date_wib,
+        last_updated_time_wib: labels.time_wib,
+        last_updated_month_label: labels.month_label,
+        last_updated_day_label: labels.day_date_label,
+        days_since_update: labels.days_ago,
+      });
+      stocksByPartner.set(partnerId, list);
+    }
+
+    const cutoffMs = Date.parse(cutoffIso);
+    const dormant: DormantPartnerRecord[] = [];
+    for (const row of allPartners) {
+      const lastSaleMs = row.last_sale_at ? new Date(row.last_sale_at).getTime() : null;
+      const isDormant = lastSaleMs === null || lastSaleMs < cutoffMs;
+      if (!isDormant) continue;
+
+      const saleLabels = formatWibDateLabels(row.last_sale_at);
+      const logLabels = formatWibDateLabels(row.last_log_at);
+      const partnerId = String(row.partner_id);
+      const stocks = stocksByPartner.get(partnerId) ?? [];
+      const totalCurrentStock = stocks.reduce((sum, s) => sum + s.current_qty, 0);
+
+      dormant.push({
+        partner_id: partnerId,
+        partner_name: String(row.partner_name),
+        partner_type: String(row.partner_type),
+        city: String(row.city),
+        province: String(row.province),
+        pic_name: row.pic_name ? String(row.pic_name) : null,
+        pic_phone: row.pic_phone ? String(row.pic_phone) : null,
+        last_sale_date_wib: saleLabels.date_wib,
+        last_sale_time_wib: saleLabels.time_wib,
+        last_sale_month_label: saleLabels.month_label,
+        last_sale_day_label: saleLabels.day_date_label,
+        days_since_last_sale: saleLabels.days_ago,
+        last_log_date_wib: logLabels.date_wib,
+        last_log_time_wib: logLabels.time_wib,
+        last_log_month_label: logLabels.month_label,
+        days_since_last_log: logLabels.days_ago,
+        total_current_stock: totalCurrentStock,
+        stocks,
+      });
+    }
+
+    return {
+      threshold_days: safeDays,
+      threshold_label: formatThresholdLabel(safeDays),
+      checked_at_wib: `${nowLabels.date_wib ?? ""} ${nowLabels.time_wib ?? ""}`.trim(),
+      total_active_partners: allPartners.length,
+      dormant_count: dormant.length,
+      partners: dormant,
+    };
+  });
 }
 
 export async function lookupPartnerStockRecalls(

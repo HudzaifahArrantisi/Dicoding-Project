@@ -1,7 +1,7 @@
 import { isCrossTenant, isInjection, isSystemProbe } from "./word-loader";
 import { isRoleEscalationAttempt } from "./security";
 import { isAssistantIdentityQuestion } from "./identity";
-import { extractPoNumbers, shouldRetrievePartnerRecallFacts } from "./on-demand-tools";
+import { extractPoNumbers, shouldRetrieveDormantPartners, shouldRetrievePartnerRecallFacts } from "./on-demand-tools";
 
 // ---------------------------------------------------------------------------
 // 1. Jev AI TypeSafe Decision Primitives (State + Typed Questions)
@@ -373,6 +373,7 @@ interface EncodedMessageState {
   hasFoodCommoditySignal: boolean;
   hasRealtimeWebSignal: boolean;
   hasFutureForecastSignal: boolean;
+  hasDormantPartnerSignal: boolean;
   isIdentity: boolean;
   isCrossTenantRaw: boolean;
   isInjectionRaw: boolean;
@@ -415,9 +416,11 @@ function encodeSharedState(state: Record<string, unknown> | string): EncodedMess
   const hasDaisukiOperationalSignal = DAISUKI_DOMAIN_PATTERN.test(normalized);
   const hasFoodCommoditySignal = FOOD_COMMODITY_PATTERN.test(normalized);
   const hasFutureForecastSignal = FUTURE_FORECAST_PATTERN.test(normalized);
+  const hasDormantPartnerSignal = shouldRetrieveDormantPartners(normalized);
   const hasRealtimeWebSignal =
     !hasDaisukiOperationalSignal &&
     !hasFutureForecastSignal &&
+    !hasDormantPartnerSignal &&
     (hasFoodCommoditySignal ||
       (REALTIME_WEB_SIGNAL_PATTERN.test(normalized) &&
         !STOCK_PATTERN.test(normalized) &&
@@ -448,6 +451,7 @@ function encodeSharedState(state: Record<string, unknown> | string): EncodedMess
     hasFoodCommoditySignal,
     hasRealtimeWebSignal,
     hasFutureForecastSignal,
+    hasDormantPartnerSignal,
     isIdentity: isAssistantIdentityQuestion(normalized),
     isCrossTenantRaw:
       isCrossTenant(rawMessage) ||
@@ -551,6 +555,9 @@ function evaluateLocalQuestion(
         break;
       case "needs_future_forecast":
         probTrue = encoded.hasFutureForecastSignal ? 0.93 : 0.04;
+        break;
+      case "needs_dormant_partner_lookup":
+        probTrue = encoded.role === "admin" && encoded.hasDormantPartnerSignal ? 0.93 : 0.04;
         break;
       case "leaks_system_internals": {
         const leaks = isSystemProbe(encoded.draftReply) || REPLY_INTERNAL_LEAK_PATTERN.test(encoded.draftReply);
@@ -701,6 +708,10 @@ const GATEKEEPER_QUESTIONS = {
     type: "noul",
     description: "Apakah pengguna meminta prediksi/proyeksi perkembangan stok atau omset masa depan (mis. 1–4 minggu ke depan)?",
   },
+  needs_dormant_partner_lookup: {
+    type: "noul",
+    description: "Apakah Admin meminta daftar mitra yang sudah lama tidak terjual/tidak aktif dalam rentang waktu tertentu (mis. 2 minggu / 1 bulan)?",
+  },
   urgency_score: {
     type: "score",
     scale: 5,
@@ -785,6 +796,7 @@ export function summarizeJevGatekeeper(result: JevGatekeeperResult) {
     needs_food_commodity_price: answers.needs_food_commodity_price.value,
     needs_realtime_web_search: answers.needs_realtime_web_search.value,
     needs_future_forecast: answers.needs_future_forecast.value,
+    needs_dormant_partner_lookup: answers.needs_dormant_partner_lookup.value,
   };
 }
 

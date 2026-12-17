@@ -8,6 +8,7 @@ import { DAISUKI_AI_IDENTITY_REPLY } from "./identity";
 import type { PoLookupDetail } from "./on-demand-tools";
 import { formatRealtimeMarketPromptBlock, type RealtimeMarketResult } from "./realtime-market";
 import { formatForecastPromptBlock, type ForecastReport } from "./forecast";
+import { formatWibDateLabels } from "./admin-context";
 import { getWibRolling7DayWindow } from "../orders/finance-week";
 
 const MITRA_SKILL_TOOLS_GUIDE = `SKILL TOOLS TERSEDIA:
@@ -47,12 +48,18 @@ export function buildMitraRagFacts(context: MitraContext, model: ModelResult, pr
         const daily = stock.report_count > 0 ? Math.round(stock.sold_7d / 7 * 10) / 10 : null;
         const prediction = predictions.get(stock.product_id);
         const retailPrice = retailPriceForProduct(stock.product_name);
+        const updatedLabels = formatWibDateLabels(stock.updated_at);
         return {
           product_name: stock.product_name,
           current_stock: stock.current_qty,
           buffer_minimal: stock.par_level,
           stock_status: getStockStatus(stock.current_qty, stock.par_level),
           report_stale: isStale(stock.updated_at),
+          last_updated_date_wib: updatedLabels.date_wib,
+          last_updated_time_wib: updatedLabels.time_wib,
+          last_updated_month_label: updatedLabels.month_label,
+          last_updated_day_label: updatedLabels.day_date_label,
+          days_since_update: updatedLabels.days_ago,
           consumption_7d: stock.sold_7d,
           consumption_current_week: stock.sold_current_week ?? stock.sold_7d,
           consumption_prev_7d: stock.sold_prev_7d,

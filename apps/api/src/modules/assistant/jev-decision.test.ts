@@ -209,4 +209,21 @@ describe("Jev AI Decision Engine (State + Parallel Typed Questions)", () => {
     });
     expect(greetingRes.answers.needs_future_forecast.value).toBe(false);
   });
+
+  it("memicu needs_dormant_partner_lookup hanya untuk Admin saat menanyakan mitra lama tidak terjual", async () => {
+    const adminRes = await evaluateAssistantGatekeeper({
+      role: "admin",
+      message: "Mitra mana saja yang sudah lama tidak terjual dalam 1 bulan terakhir beserta stok itemnya?",
+    });
+    expect(adminRes.answers.needs_dormant_partner_lookup.value).toBe(true);
+    expect(adminRes.answers.needs_dormant_partner_lookup.confidence).toBeGreaterThanOrEqual(
+      JEV_CONFIDENCE_THRESHOLDS.TRIGGER_TOOL,
+    );
+
+    const mitraRes = await evaluateAssistantGatekeeper({
+      role: "mitra",
+      message: "Mitra mana saja yang lama tidak terjual dalam 1 bulan?",
+    });
+    expect(mitraRes.answers.needs_dormant_partner_lookup.value).toBe(false);
+  });
 });

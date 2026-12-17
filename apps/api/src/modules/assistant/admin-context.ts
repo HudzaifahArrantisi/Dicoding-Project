@@ -7,6 +7,51 @@ import { calculateRecallLoss, getStockStatus, isStale, RETAIL_PRICE_OTHER, RETAI
 import { retryTransientRead } from "../../lib/db-retry";
 import { getWibCalendarWeekWindow } from "../orders/finance-week";
 
+const MONTH_NAMES_ID = [
+  "Januari", "Februari", "Maret", "April", "Mei", "Juni",
+  "Juli", "Agustus", "September", "Oktober", "November", "Desember",
+];
+const DAY_NAMES_ID = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
+
+export function formatWibDateLabels(input: Date | string | null | undefined, nowMs = Date.now()) {
+  if (!input) {
+    return {
+      date_wib: null as string | null,
+      time_wib: null as string | null,
+      month_label: null as string | null,
+      day_date_label: null as string | null,
+      days_ago: null as number | null,
+    };
+  }
+  const dt = input instanceof Date ? input : new Date(input);
+  if (Number.isNaN(dt.getTime())) {
+    return {
+      date_wib: null as string | null,
+      time_wib: null as string | null,
+      month_label: null as string | null,
+      day_date_label: null as string | null,
+      days_ago: null as number | null,
+    };
+  }
+  const wib = new Date(dt.getTime() + 7 * 3600_000);
+  const year = wib.getUTCFullYear();
+  const monthIdx = wib.getUTCMonth();
+  const dayNum = wib.getUTCDate();
+  const dayName = DAY_NAMES_ID[wib.getUTCDay()] ?? "";
+  const monthName = MONTH_NAMES_ID[monthIdx] ?? "";
+  const hh = String(wib.getUTCHours()).padStart(2, "0");
+  const mm = String(wib.getUTCMinutes()).padStart(2, "0");
+  const dateWib = `${year}-${String(monthIdx + 1).padStart(2, "0")}-${String(dayNum).padStart(2, "0")}`;
+  const daysAgo = Math.max(0, Math.floor((nowMs - dt.getTime()) / 86_400_000));
+  return {
+    date_wib: dateWib,
+    time_wib: `${hh}:${mm} WIB`,
+    month_label: `${monthName} ${year}`,
+    day_date_label: `${dayName}, ${dayNum} ${monthName} ${year}`,
+    days_ago: daysAgo,
+  };
+}
+
 export interface AdminWarehouseStock {
   id: string;
   name: string;
@@ -84,6 +129,11 @@ export interface AdminPartnerSummary {
     revenue_today?: number;
     restock_today?: number;
     logs_today?: number;
+    last_updated_date_wib?: string | null;
+    last_updated_time_wib?: string | null;
+    last_updated_month_label?: string | null;
+    last_updated_day_label?: string | null;
+    days_since_update?: number | null;
   }>;
 }
 
@@ -626,6 +676,7 @@ async function fetchAdminContextFresh(): Promise<AdminContext> {
       summary.revenue_today = (summary.revenue_today ?? 0) + revenueToday;
       summary.restock_today = (summary.restock_today ?? 0) + restockToday;
       summary.logs_today = (summary.logs_today ?? 0) + logsToday;
+      const updatedLabels = formatWibDateLabels(row.updated_at);
       summary.stocks.push({
         product_name: productName,
         current_qty: Number(row.current_qty),
@@ -637,6 +688,11 @@ async function fetchAdminContextFresh(): Promise<AdminContext> {
         revenue_today: revenueToday,
         restock_today: restockToday,
         logs_today: logsToday,
+        last_updated_date_wib: updatedLabels.date_wib,
+        last_updated_time_wib: updatedLabels.time_wib,
+        last_updated_month_label: updatedLabels.month_label,
+        last_updated_day_label: updatedLabels.day_date_label,
+        days_since_update: updatedLabels.days_ago,
       });
     }
 

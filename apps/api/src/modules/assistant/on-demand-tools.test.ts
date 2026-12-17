@@ -1,8 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import type { AdminPartnerSummary } from "./admin-context";
+import { formatWibDateLabels, type AdminPartnerSummary } from "./admin-context";
 import {
   buildBranchComparisonFacts,
+  extractDormantDaysThreshold,
   extractPoNumbers,
+  shouldRetrieveDormantPartners,
   shouldRetrievePartnerRecallFacts,
 } from "./on-demand-tools";
 
@@ -65,5 +67,27 @@ describe("on-demand assistant tools", () => {
   test("buildBranchComparisonFacts returns empty array when query is not comparing", () => {
     const rows = buildBranchComparisonFacts("Berapa ready stock gudang pusat?", []);
     expect(rows).toEqual([]);
+  });
+
+  test("shouldRetrieveDormantPartners dan extractDormantDaysThreshold membaca rentang 2 minggu / 1 bulan", () => {
+    expect(shouldRetrieveDormantPartners("Mitra mana saja yang lama tidak terjual dalam 1 bulan terakhir?")).toBe(true);
+    expect(shouldRetrieveDormantPartners("List mitra yang tidak ada status penjualan 2 minggu")).toBe(true);
+    expect(shouldRetrieveDormantPartners("Berapa stok gudang pusat sekarang?")).toBe(false);
+
+    expect(extractDormantDaysThreshold("mitra tidak terjual 2 minggu")).toBe(14);
+    expect(extractDormantDaysThreshold("mitra tidak laku 1 bulan")).toBe(30);
+    expect(extractDormantDaysThreshold("mitra stagnan 2 bulan")).toBe(60);
+    expect(extractDormantDaysThreshold("mitra pasif 10 hari")).toBe(10);
+  });
+
+  test("formatWibDateLabels menghasilkan label tanggal, jam WIB, bulan, dan selisih hari", () => {
+    const now = Date.parse("2026-12-17T11:30:00.000Z"); // 18:30 WIB
+    const target = new Date("2026-12-03T02:15:00.000Z"); // 09:15 WIB (14 hari lalu)
+    const labels = formatWibDateLabels(target, now);
+    expect(labels.date_wib).toBe("2026-12-03");
+    expect(labels.time_wib).toBe("09:15 WIB");
+    expect(labels.month_label).toBe("Desember 2026");
+    expect(labels.day_date_label).toContain("3 Desember 2026");
+    expect(labels.days_ago).toBe(14);
   });
 });

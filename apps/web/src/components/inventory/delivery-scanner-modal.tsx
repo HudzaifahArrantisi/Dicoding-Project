@@ -229,13 +229,22 @@ export function DeliveryScannerModal({
   }
 
   return (
-    <Dialog.Root open={open} onOpenChange={onOpenChange} modal={!tourActive}>
+    <Dialog.Root open={open} onOpenChange={(nextOpen) => { if (!tourActive) onOpenChange(nextOpen) }} modal={!tourActive}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-[70] bg-ink-900/45 backdrop-blur-xs" />
+        {!tourActive ? (
+          <Dialog.Overlay className="fixed inset-0 z-[70] bg-ink-900/45 backdrop-blur-xs" />
+        ) : null}
         <Dialog.Content
           onOpenAutoFocus={(event) => { if (tourActive) event.preventDefault() }}
           onCloseAutoFocus={(event) => { if (tourActive) event.preventDefault() }}
-          className="fixed left-1/2 top-1/2 z-[71] max-h-[92vh] w-[calc(100%-1rem)] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-lg border border-line bg-surface shadow-xs p-5 shadow-xl focus-visible:outline-2 focus-visible:outline-ume"
+          onInteractOutside={(event) => { if (tourActive) event.preventDefault() }}
+          onPointerDownOutside={(event) => { if (tourActive) event.preventDefault() }}
+          onEscapeKeyDown={(event) => { if (tourActive) event.preventDefault() }}
+          className={`fixed left-1/2 z-[71] w-[calc(100%-1.5rem)] max-w-md -translate-x-1/2 overflow-y-auto rounded-xl border border-line bg-surface p-4 shadow-2xl focus-visible:outline-2 focus-visible:outline-ume sm:p-5 ${
+            tourActive
+              ? 'top-4 max-h-[calc(100dvh-13.5rem)] sm:top-1/2 sm:max-h-[82dvh] sm:-translate-y-1/2 ring-1 ring-ink-900/10'
+              : 'top-1/2 max-h-[92vh] -translate-y-1/2'
+          }`}
         >
           <div className="flex items-start justify-between gap-3">
             <div>
@@ -246,15 +255,17 @@ export function DeliveryScannerModal({
                 {preview ? 'Pratinjau panduan. Kamera dan verifikasi tidak dijalankan.' : 'Arahkan kamera ke QR Code atau barcode pada lembar resi paket Daisuki.'}
               </Dialog.Description>
             </div>
-            <Dialog.Close asChild>
-              <button
-                type="button"
-                aria-label="Tutup pemindai"
-                className="grid size-11 shrink-0 place-items-center rounded-md border border-line bg-surface text-ink-900 focus-visible:outline-2 focus-visible:outline-ume"
-              >
-                <X className="size-5" />
-              </button>
-            </Dialog.Close>
+            {!tourActive ? (
+              <Dialog.Close asChild>
+                <button
+                  type="button"
+                  aria-label="Tutup pemindai"
+                  className="grid size-11 shrink-0 place-items-center rounded-md border border-line bg-surface text-ink-900 focus-visible:outline-2 focus-visible:outline-ume"
+                >
+                  <X className="size-5" />
+                </button>
+              </Dialog.Close>
+            ) : null}
           </div>
 
           {/* Area Kamera Live */}

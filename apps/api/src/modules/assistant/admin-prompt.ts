@@ -7,6 +7,7 @@ import { partnerNameSimilarity, type MonthlyArchiveEntry } from "./worker-classi
 import { buildRegionalAnalytics } from "./region-analytics";
 import type {
   BranchComparisonRow,
+  DormantPartnersReport,
   PartnerStockRecallFact,
   PoLookupDetail,
 } from "./on-demand-tools";
@@ -43,6 +44,7 @@ export interface BuildAdminPromptOptions {
   poLookupDetails?: PoLookupDetail[];
   branchComparison?: BranchComparisonRow[];
   partnerRecallDetails?: PartnerStockRecallFact[];
+  dormantPartners?: DormantPartnersReport | null;
   realtimeMarket?: RealtimeMarketResult | null;
   forecast?: ForecastReport | null;
 }
@@ -62,6 +64,7 @@ export function buildAdminRagPrompt(options: BuildAdminPromptOptions): string {
     poLookupDetails = [],
     branchComparison = [],
     partnerRecallDetails,
+    dormantPartners = null,
     realtimeMarket = null,
     forecast = null,
   } = options;
@@ -356,6 +359,17 @@ ${companyData ? `<profil_perusahaan_dan_sop>\nPROFIL_PERUSAHAAN_DAN_SOP:\n${JSON
 <memori_percakapan_admin>
 MEMORI_PERCAKAPAN_ADMIN:
 ${JSON.stringify(memory ?? { summary: "", recent: "" })}
-</memori_percakapan_admin>${formatRealtimeMarketPromptBlock(realtimeMarket)}${formatForecastPromptBlock(forecast)}
+</memori_percakapan_admin>${
+    dormantPartners
+      ? `\n\n<fakta_mitra_tidak_terjual>\nFAKTA_MITRA_TIDAK_TERJUAL (hasil query realtime PostgreSQL untuk mitra tanpa penjualan selama ${dormantPartners.threshold_label}, dicek ${dormantPartners.checked_at_wib}):\n${JSON.stringify({
+          threshold_days: dormantPartners.threshold_days,
+          threshold_label: dormantPartners.threshold_label,
+          checked_at_wib: dormantPartners.checked_at_wib,
+          total_active_partners: dormantPartners.total_active_partners,
+          dormant_count: dormantPartners.dormant_count,
+          partners: dormantPartners.partners.slice(0, 40),
+        })}\nATURAN WAJIB MITRA TIDAK TERJUAL:\n1. Gunakan data di FAKTA_MITRA_TIDAK_TERJUAL sebagai sumber utama.\n2. Sebutkan jumlah mitra yang tidak memiliki penjualan dalam **${dormantPartners.threshold_label}** terakhir (**${dormantPartners.dormant_count} dari ${dormantPartners.total_active_partners} mitra aktif**).\n3. Sajikan daftar mitra dalam **Tabel Markdown** rapi memuat: Nama Mitra, Wilayah, Terakhir Terjual (tanggal, jam WIB & bulan, atau "Belum pernah terjual"), Lama Tidak Terjual (hari), Total Stok, serta rincian item stok & tanggal/bulan update terakhirnya.\n4. Jika \`dormant_count === 0\`, nyatakan dengan jelas bahwa seluruh ${dormantPartners.total_active_partners} mitra aktif tercatat memiliki penjualan dalam ${dormantPartners.threshold_label} terakhir.\n</fakta_mitra_tidak_terjual>`
+      : ""
+  }${formatRealtimeMarketPromptBlock(realtimeMarket)}${formatForecastPromptBlock(forecast)}
 `.trim();
 }

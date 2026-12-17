@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { ArrowLeft, ArrowRight, X } from 'lucide-react'
 import type { MitraTour } from '@/lib/api/assistant'
 
@@ -250,77 +251,89 @@ export function MitraProductTour({
   const vh = viewport.height
   const vw = viewport.width
   const isMobile = vw < 640
+  const isTablet = vw >= 640 && vw < 1024
+  const isCompact = isMobile || isTablet
+  const isScannerStep = step.target.startsWith('delivery-scanner-')
   const topSafeBoundary = 16
-  const bottomSafeBoundary = isMobile ? 84 : 24
-  const sheetAtTop = Boolean(isMobile && rect &&
-    rect.top > vh - bottomSafeBoundary - dialogHeight - 20 &&
+  const bottomSafeBoundary = isMobile ? 16 : 24
+  const sheetAtTop = Boolean(
+    isCompact &&
+    !isScannerStep &&
+    rect &&
+    rect.top > vh - bottomSafeBoundary - dialogHeight - 24 &&
     rect.top > dialogHeight + 32 &&
-    rect.bottom < vh - bottomSafeBoundary)
-  const spotlightTop = sheetAtTop ? dialogHeight + 28 : 0
-  const spotlightBottom = isMobile && !sheetAtTop ? vh - bottomSafeBoundary - dialogHeight - 20 : vh - bottomSafeBoundary
-  const dialogW = isMobile ? Math.min(448, vw - 24) : Math.min(448, vw - 32)
+    rect.bottom < vh - bottomSafeBoundary,
+  )
+  const spotlightTop = sheetAtTop ? dialogHeight + 24 : 0
+  const spotlightBottom = isCompact && !sheetAtTop ? vh - bottomSafeBoundary - dialogHeight - 16 : vh - bottomSafeBoundary
+  const dialogW = isMobile ? Math.min(420, vw - 24) : isTablet ? Math.min(440, vw - 32) : Math.min(360, vw - 32)
   const minDialogTop = topSafeBoundary
   const maxDialogTop = Math.max(topSafeBoundary, vh - bottomSafeBoundary - dialogHeight)
 
   const isTargetInViewport = Boolean(
     rect &&
-    rect.top >= spotlightTop &&
     rect.bottom > topSafeBoundary &&
-    rect.top < spotlightBottom &&
-    (!isMobile || rect.bottom <= spotlightBottom)
+    rect.top < vh - bottomSafeBoundary &&
+    (isScannerStep || (rect.top >= spotlightTop && rect.top < spotlightBottom)),
   )
 
   let placeAbove = false
+  let placeSide = false
   let clampedTop = maxDialogTop
   let leftPos = Math.max(12, Math.min(vw - dialogW - 12, (vw - dialogW) / 2))
   let arrowLeft = 24
 
-  if (rect && typeof window !== 'undefined') {
-    const targetCenterX = rect.left + rect.width / 2
-    leftPos = Math.max(12, Math.min(vw - dialogW - 12, targetCenterX - dialogW / 2))
-    arrowLeft = Math.max(20, Math.min(dialogW - 20, targetCenterX - leftPos))
-
-    if (isTargetInViewport) {
-      const spaceAbove = rect.top - topSafeBoundary
-      const spaceBelow = vh - bottomSafeBoundary - rect.bottom
-
-      if (spaceBelow >= dialogHeight + 12) {
-        // Cukup ruang di bawah elemen target
-        placeAbove = false
-        const desiredTop = rect.bottom + 12
-        clampedTop = Math.max(minDialogTop, Math.min(maxDialogTop, desiredTop))
-      } else if (spaceAbove >= dialogHeight + 12) {
-        // Cukup ruang di atas elemen target
-        placeAbove = true
-        const desiredTop = rect.top - dialogHeight - 12
-        clampedTop = Math.max(minDialogTop, Math.min(maxDialogTop, desiredTop))
-      } else {
-        // Ruang sempit: pilih sisi yang memiliki jarak sisa lebih besar
-        const preferAbove = spaceAbove >= spaceBelow
-        placeAbove = preferAbove
-        const desiredTop = preferAbove ? rect.top - dialogHeight - 12 : rect.bottom + 12
-        clampedTop = Math.max(minDialogTop, Math.min(maxDialogTop, desiredTop))
-      }
+  if (rect && typeof window !== 'undefined' && !isCompact) {
+    const modalRightSpace = vw - (rect.right + 28)
+    const modalLeftSpace = rect.left - 28
+    if (isScannerStep && (modalRightSpace >= dialogW + 16 || modalLeftSpace >= dialogW + 16)) {
+      // Pada desktop saat modal Scan QR terbuka, posisikan kartu panduan di sisi kanan/kiri modal agar tidak menutupi modal
+      placeSide = true
+      leftPos = modalRightSpace >= dialogW + 16
+        ? Math.min(vw - dialogW - 16, rect.right + 28)
+        : Math.max(16, rect.left - dialogW - 28)
+      const centeredY = rect.top + rect.height / 2 - dialogHeight / 2
+      clampedTop = Math.max(minDialogTop, Math.min(maxDialogTop, centeredY))
     } else {
-      // Elemen target tergulir ke luar layar
-      if (rect.bottom <= topSafeBoundary) {
-        // Target tergulir ke atas layar: posisikan tooltip di bawah agar tetap terlihat aman
+      const targetCenterX = rect.left + rect.width / 2
+      leftPos = Math.max(12, Math.min(vw - dialogW - 12, targetCenterX - dialogW / 2))
+      arrowLeft = Math.max(20, Math.min(dialogW - 20, targetCenterX - leftPos))
+
+      if (isTargetInViewport) {
+        const spaceAbove = rect.top - topSafeBoundary
+        const spaceBelow = vh - bottomSafeBoundary - rect.bottom
+
+        if (spaceBelow >= dialogHeight + 12) {
+          placeAbove = false
+          clampedTop = Math.max(minDialogTop, Math.min(maxDialogTop, rect.bottom + 12))
+        } else if (spaceAbove >= dialogHeight + 12) {
+          placeAbove = true
+          clampedTop = Math.max(minDialogTop, Math.min(maxDialogTop, rect.top - dialogHeight - 12))
+        } else {
+          const preferAbove = spaceAbove >= spaceBelow
+          placeAbove = preferAbove
+          const desiredTop = preferAbove ? rect.top - dialogHeight - 12 : rect.bottom + 12
+          clampedTop = Math.max(minDialogTop, Math.min(maxDialogTop, desiredTop))
+        }
+      } else if (rect.bottom <= topSafeBoundary) {
         clampedTop = maxDialogTop
         placeAbove = false
       } else {
-        // Target tergulir ke bawah layar: posisikan tooltip di atas agar tetap terlihat aman
         clampedTop = minDialogTop
         placeAbove = false
       }
     }
   }
 
-  const dialogPositionStyle: React.CSSProperties = isMobile
+  const dialogPositionStyle: React.CSSProperties = isCompact
     ? {
-        ...(sheetAtTop ? { top: 'max(12px, env(safe-area-inset-top))' } : { bottom: 'calc(5.5rem + env(safe-area-inset-bottom))' }),
-        left: '12px',
-        width: 'calc(100vw - 24px)',
-        maxHeight: 'min(44dvh, 340px)',
+        ...(sheetAtTop
+          ? { top: 'max(12px, env(safe-area-inset-top))' }
+          : { bottom: 'max(12px, env(safe-area-inset-bottom))' }),
+        left: '50%',
+        transform: 'translateX(-50%)',
+        width: `${dialogW}px`,
+        maxHeight: 'min(42dvh, 300px)',
       }
     : rect
     ? {
@@ -331,17 +344,11 @@ export function MitraProductTour({
       }
     : {}
 
-  return (
-    <div className="fixed inset-0 z-[80] font-sans" role="dialog" aria-modal="true" aria-labelledby="mitra-tour-title" aria-describedby="mitra-tour-description">
-      <div
-        className={`absolute inset-0 transition-opacity duration-300 ${
-          rect && isTargetInViewport ? 'opacity-100' : 'bg-ink-900/75 opacity-90'
-        }`}
-        aria-hidden="true"
-      />
+  const content = (
+    <div className="pointer-events-none fixed inset-0 z-[100] font-sans" role="dialog" aria-modal="false" aria-labelledby="mitra-tour-title" aria-describedby="mitra-tour-description">
       {rect && isTargetInViewport ? (
         <div
-          className={`pointer-events-none fixed rounded-xl border-[2.5px] border-white ring-2 ring-amber-400/90 will-change-[top,left,width,height] ${
+          className={`pointer-events-none fixed rounded-xl border-2 border-amber-500 bg-amber-400/5 ring-4 ring-amber-400/30 will-change-[top,left,width,height] ${
             isScrolling || reducedMotion
               ? 'transition-none'
               : 'transition-[top,left,width,height] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]'
@@ -351,26 +358,24 @@ export function MitraProductTour({
             top: Math.max(4, rect.top - 6),
             width: rect.width + 12,
             height: rect.height + 12,
-            boxShadow: '0 0 0 9999px rgba(12, 16, 36, 0.72)',
           }}
           aria-hidden="true"
         />
       ) : null}
-      <div className="absolute inset-0" onClick={onClose} aria-hidden="true" />
       <div
         ref={dialogRef}
         style={dialogPositionStyle}
-        className={`fixed z-10 overflow-y-auto rounded-2xl border border-line bg-surface p-4 shadow-float sm:p-5 ${
+        className={`pointer-events-auto fixed z-10 overflow-y-auto rounded-2xl border border-line bg-surface p-4 shadow-2xl ring-1 ring-ink-900/10 sm:p-5 ${
           isScrolling || reducedMotion
             ? 'transition-none'
             : 'transition-[top,left,bottom,transform,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]'
         } ${
-          rect || isMobile
+          rect || isCompact
             ? ''
-            : 'inset-x-3 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] mx-auto max-h-[min(44dvh,310px)] max-w-md sm:bottom-6'
+            : 'inset-x-3 bottom-[max(12px,env(safe-area-inset-bottom))] mx-auto max-h-[min(42dvh,300px)] max-w-md sm:bottom-6'
         }`}
       >
-        {rect && isTargetInViewport && !isMobile ? (
+        {rect && isTargetInViewport && !isCompact && !placeSide ? (
           <div
             className={`pointer-events-none absolute size-3.5 rotate-45 bg-surface transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
               placeAbove
@@ -453,4 +458,6 @@ export function MitraProductTour({
       </div>
     </div>
   )
+
+  return typeof document !== 'undefined' ? createPortal(content, document.body) : content
 }
