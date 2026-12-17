@@ -169,6 +169,9 @@ Before starting, ask the user when antislop applies: during the work, or after i
 ### Catatan Perubahan Harian (Daily Changelog)
 
 #### 2026-12-17
+- **Ranking Mitra Performa Terendah/Tertinggi 7 Hari di Admin AI & Indikator Status Data Belum Di-training di AI Insights (`apps/api/src/modules/assistant/admin-prompt.ts`, `apps/web/src/routes/admin.tsx`)**:
+  - Menambahkan `mitra_performa_terendah_7d` (10 terbawah dari seluruh mitra aktif) dan `mitra_performa_tertinggi_7d` (5 teratas) ke `FAKTA_DATABASE_REALTIME` pada prompt Chat AI Admin agar analisis evaluasi/cutoff mitra berdasarkan pemasukan 100% akurat dari seluruh cabang.
+  - Menambahkan badge status `warning` (`Data terakhir belum di-training & dianalisis`) serta banner peringatan pada halaman AI Insights ketika run terbaru dari Data Science berstatus `draft`, `approved`, atau `failed` (belum dipublikasikan).
 - **Pengamanan Header Respons & Sanitasi Pesan Error Jaringan API (`apps/api/src/app.ts`, `apps/api/src/lib/analysis-actions.ts`, `apps/api/src/modules/analysis/index.ts`, `apps/api/src/modules/assistant/index.ts`)**:
   - Membatasi `exposeHeaders` CORS ke `["Content-Type", "Retry-After"]` agar `Access-Control-Expose-Headers` tidak memantulkan daftar header internal (`cookie`, `cf-connecting-ip`, `x-csrf-token`, `x-real-ip`, dll.) ke tab Network browser, serta menambahkan header keamanan `X-Frame-Options: DENY` dan `X-Permitted-Cross-Domain-Policies: none`.
   - Menyaring seluruh pesan error internal pada pipeline analisis (`analysis-actions.ts`, `analysis/index.ts`) dan SSE stream Chat AI (`assistant/index.ts`) agar detail teknis/infrastruktur hanya dicatat di log server, sedangkan client hanya menerima pesan aman tanpa membocorkan detail sistem.

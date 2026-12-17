@@ -3085,6 +3085,15 @@ function AIInsightsPanel({
               ? `Data aktif: ${data.weekly_facts.metadata.start_date} s/d ${data.weekly_facts.metadata.end_date}`
               : 'Belum ada data terbit'}
           </StatusBadge>
+          {selectedAnalysisRun &&
+          selectedAnalysisRun.id !== analysisRuns.data?.active_run_id &&
+          (selectedAnalysisRun.status === 'draft' ||
+            selectedAnalysisRun.status === 'approved' ||
+            selectedAnalysisRun.status === 'failed') ? (
+            <StatusBadge tone="warning">
+              Data terakhir belum di-training &amp; dianalisis
+            </StatusBadge>
+          ) : null}
           {lastAnalysis ? (
             <StatusBadge tone="neutral" hideDot>
               Diperbarui {formatDetailedDateTime(lastAnalysis)}
@@ -3100,15 +3109,26 @@ function AIInsightsPanel({
         </div>
 
         {selectedAnalysisRun && selectedAnalysisRun.id !== analysisRuns.data?.active_run_id ? (
-          <p className="inline-flex items-center rounded-[var(--r-control)] border border-[var(--border)] bg-[var(--surface-muted)] px-3 py-1.5 text-xs font-medium text-[var(--ink)] tabular-nums">
+          <div
+            role="status"
+            className={`inline-flex flex-wrap items-center gap-2 rounded-[var(--r-control)] border px-3.5 py-2 text-xs font-medium tabular-nums ${
+              selectedAnalysisRun.status === 'draft' ||
+              selectedAnalysisRun.status === 'approved' ||
+              selectedAnalysisRun.status === 'failed'
+                ? 'border-amber-500/35 bg-amber-500/10 text-amber-950'
+                : 'border-[var(--border)] bg-[var(--surface-muted)] text-[var(--ink)]'
+            }`}
+          >
             {selectedAnalysisRun.status === 'creating'
               ? `Menyiapkan data ${selectedAnalysisRun.start_date} s/d ${selectedAnalysisRun.end_date}...`
               : selectedAnalysisRun.status === 'processing'
                 ? `Training model ${selectedAnalysisRun.start_date} s/d ${selectedAnalysisRun.end_date} sedang berjalan...`
                 : selectedAnalysisRun.status === 'draft' || selectedAnalysisRun.status === 'approved'
-                  ? `Data baru (${selectedAnalysisRun.start_date} s/d ${selectedAnalysisRun.end_date}) siap ditinjau. Klik Training model untuk menerapkan.`
-                  : `Laporan ${selectedAnalysisRun.start_date} s/d ${selectedAnalysisRun.end_date} belum diterbitkan.`}
-          </p>
+                  ? `Status data terakhir (${selectedAnalysisRun.start_date} s/d ${selectedAnalysisRun.end_date}): Belum di-training dan belum dianalisis AI. Klik "Training model" untuk menerapkan.`
+                  : selectedAnalysisRun.status === 'failed'
+                    ? `Status data terakhir (${selectedAnalysisRun.start_date} s/d ${selectedAnalysisRun.end_date}): Belum di-training dan belum dianalisis (proses sebelumnya gagal). Klik "Training model" untuk mengulang.`
+                    : `Status data terakhir (${selectedAnalysisRun.start_date} s/d ${selectedAnalysisRun.end_date}): Belum di-training dan belum diterbitkan.`}
+          </div>
         ) : null}
       </div>
 

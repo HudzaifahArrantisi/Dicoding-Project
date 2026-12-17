@@ -121,6 +121,51 @@ export function buildAdminRagPrompt(options: BuildAdminPromptOptions): string {
     regional_hotspots: context.weekly_facts.regional_hotspots,
   } : null;
 
+  const partnerPerformanceRanking7d = context.partners_overview.map((p) => {
+    const totalSold7d = p.stocks.reduce((sum, s) => sum + s.sold_7d, 0);
+    const estimatedRevenue7d = p.stocks.reduce(
+      (sum, s) => sum + s.sold_7d * (retailPriceForProduct(s.product_name) ?? 0),
+      0,
+    );
+    const logs7d = p.stocks.reduce((sum, s) => sum + (s.logs_7d ?? 0), 0);
+    const totalStock = p.stocks.reduce((sum, s) => sum + s.current_qty, 0);
+    const criticalProducts = p.stocks.filter((s) => s.status === "kritis").length;
+    const latestUpdate = p.stocks
+      .map((s) => s.last_updated_date_wib)
+      .filter((d): d is string => Boolean(d))
+      .sort()
+      .pop() ?? null;
+    return {
+      partner_name: p.partner_name,
+      partner_type: p.partner_type,
+      city: p.city,
+      province: p.province,
+      total_sold_7d: totalSold7d,
+      estimated_revenue_7d: estimatedRevenue7d,
+      logs_7d: logs7d,
+      total_current_stock: totalStock,
+      critical_products_count: criticalProducts,
+      last_updated_date_wib: latestUpdate,
+    };
+  });
+
+  const lowestPerformingPartners7d = [...partnerPerformanceRanking7d]
+    .sort((a, b) =>
+      a.estimated_revenue_7d - b.estimated_revenue_7d ||
+      a.total_sold_7d - b.total_sold_7d ||
+      a.logs_7d - b.logs_7d ||
+      a.partner_name.localeCompare(b.partner_name),
+    )
+    .slice(0, 10);
+
+  const highestPerformingPartners7d = [...partnerPerformanceRanking7d]
+    .sort((a, b) =>
+      b.estimated_revenue_7d - a.estimated_revenue_7d ||
+      b.total_sold_7d - a.total_sold_7d ||
+      a.partner_name.localeCompare(b.partner_name),
+    )
+    .slice(0, 5);
+
   const matchedRealtimePartners = userMessage
     ? context.partners_overview
         .map((p) => ({
@@ -234,6 +279,7 @@ PEDOMAN UTAMA:
      * Untuk laporan jaringan, rekap minggu ini, atau ekspor PDF/rangkuman jaringan cabang (seperti "Buatkan rangkuman status kesehatan inventaris seluruh jaringan cabang dan jadikan file PDF"), gunakan data \`current_week_units\`, \`current_week_revenue\`, \`current_week_label\`, serta \`sold_current_week\` dan \`revenue_current_week\` per produk di \`penjualan_dan_omzet_realtime_live.products\` (sinkron dengan Riwayat Penjualan Mingguan di halaman Stok cabang).
      * Jika admin secara khusus menanyakan "7 hari terakhir" (rolling 7x24 jam), gunakan \`rolling_7d_units\`, \`rolling_7d_revenue\`, \`sold_7d\`, dan \`revenue_7d\`. Jika menanyakan "hari ini" untuk seluruh jaringan, gunakan \`today_units\`, \`today_revenue\`, \`sold_today\`, dan \`revenue_today\`.
      * Jika admin menanyakan omzet, penjualan, log stok, stok keluar/masuk, atau restock **untuk mitra tertentu** pada hari ini / sekarang / terbaru, WAJIB baca \`mitra_realtime_sesuai_pertanyaan\` (\`sold_today\`, \`estimated_revenue_today\`, \`restock_today\`, \`logs_today\`, \`total_logs_all_time\`, \`recent_logs\`, serta rincian per produk di \`stocks\`) dan \`FAKTA_KONSUMSI_HARIAN.matched_partners\`. Jangan pernah menjawab "belum tercatat" jika \`logs_today > 0\`, \`sold_today > 0\`, atau ada entri pada \`recent_logs\` / \`FAKTA_KONSUMSI_HARIAN\` untuk mitra tersebut.
+     * Untuk pertanyaan analisis, evaluasi, cutoff/penghentian kerja sama, atau peringkat mitra dengan pemasukan/penjualan terendah (7 hari terakhir), WAJIB gunakan \`mitra_performa_terendah_7d\` (dihitung dari SELURUH mitra aktif, bukan hanya dari \`daftar_cabang_kritis_terkini\`), serta bandingkan dengan \`penarikan_barang_dan_kerugian\` bila relevan.
      * Untuk pertanyaan analisis, evaluasi, barang tidak terjual, penarikan, atau kerugian penarikan **per mitra**, gunakan \`stock_recalls\` di dalam mitra yang cocok pada \`mitra_realtime_sesuai_pertanyaan\`. Data diambil langsung dari tabel penarikan per ID mitra dan berisi alasan, tanggal pengajuan, tanggal selesai dijemput, rincian produk, unit, serta estimasi kerugian. Riwayat yang diberikan dibatasi maksimal 20 penarikan terbaru per mitra; jangan menyebutnya total sepanjang waktu. Jika daftar kosong, nyatakan tidak ada catatan penarikan dalam hasil yang diambil, bukan menyimpulkan bahwa mitra tidak pernah memiliki penarikan.
    - Harga normal/eceran resmi per pcs ada di FAKTA_DATABASE_REALTIME.harga_normal_per_pcs. Seblak Rp27.500; Basreng, Makaroni, dan Keripik Pisang Rp25.000. Daftar harga untuk pengguna hanya memuat nama produk dan harga normal; jangan tampilkan SKU atau kolom harga pasokan B2B. Jangan memakai dokumen lama untuk menjawab harga normal. Estimasi omzet dari log stok keluar memakai harga normal ini.
    - Jangan mengarang angka atau nomor PO yang tidak ada di fakta database.
@@ -284,6 +330,8 @@ ${JSON.stringify({
   pesanan_sedang_dalam_pengiriman: shipmentsList,
   log_mutasi_terbaru: recentLogsList,
   mitra_realtime_sesuai_pertanyaan: matchedRealtimePartners,
+  mitra_performa_terendah_7d: lowestPerformingPartners7d,
+  mitra_performa_tertinggi_7d: highestPerformingPartners7d,
   perbandingan_wilayah_sesuai_pertanyaan: regionalAnalytics.matched_regions.length > 0
     ? {
         regions: regionalAnalytics.matched_regions,
