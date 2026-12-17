@@ -239,7 +239,7 @@ export const analysisModule = new Elysia({ prefix: "/analysis" })
     } else if (run.status === "failed") {
       if (!run.manifest) {
         set.status = 409;
-        return { error: run.error ? `Draft Data Science gagal (${run.error}). Buat analisis baru.` : "Draft Data Science gagal. Buat analisis baru." };
+        return { error: "Draft analisis gagal dibuat sebelumnya. Silakan buat analisis baru." };
       }
       if (user.role !== "admin" && !run.approved_by) {
         set.status = 409;
@@ -271,8 +271,9 @@ export const analysisModule = new Elysia({ prefix: "/analysis" })
     try {
       await processAnalysisRun(params.id, user.userId, body?.training_source);
     } catch (error) {
+      console.error("[ANALYSIS] Gagal memulai proses analisis:", error instanceof Error ? error.message : error);
       set.status = 502;
-      return { error: error instanceof Error ? error.message : "Gagal memulai analisis & training AI" };
+      return { error: "Layanan analisis & training sedang tidak dapat diproses. Silakan coba lagi sebentar." };
     }
     set.status = 202;
     return { id: params.id, status: "processing" };

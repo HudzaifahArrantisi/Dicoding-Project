@@ -4,7 +4,8 @@ export async function dispatchAnalysisAction(stage: "draft" | "train", runId: st
   const token = process.env.GITHUB_ACTIONS_TOKEN?.trim();
   const repository = process.env.GITHUB_ACTIONS_REPOSITORY?.trim();
   if (!token || !repository || !/^[\w.-]+\/[\w.-]+$/.test(repository)) {
-    throw new Error("GitHub Actions belum dikonfigurasi pada API Worker");
+    console.error("[ANALYSIS] Konfigurasi pipeline analisis (GITHUB_ACTIONS_TOKEN/REPOSITORY) tidak lengkap pada API Worker.");
+    throw new Error("Layanan pipeline analisis sedang tidak tersedia. Silakan hubungi administrator.");
   }
   const response = await fetch(`https://api.github.com/repos/${repository}/actions/workflows/${workflow}/dispatches`, {
     method: "POST",
@@ -17,5 +18,8 @@ export async function dispatchAnalysisAction(stage: "draft" | "train", runId: st
     },
     body: JSON.stringify({ ref: "main", inputs: { stage, run_id: runId } }),
   });
-  if (!response.ok) throw new Error(`GitHub Actions menolak job (${response.status})`);
+  if (!response.ok) {
+    console.error(`[ANALYSIS] Pipeline dispatch ditolak dengan HTTP ${response.status}`);
+    throw new Error("Permintaan analisis sedang tidak dapat diproses. Silakan coba lagi sebentar.");
+  }
 }

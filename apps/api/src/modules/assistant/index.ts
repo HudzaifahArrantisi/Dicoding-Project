@@ -174,10 +174,11 @@ function streamAssistantPipeline<T>(
         const payload = await run(emit);
         controller.enqueue(encoder.encode(`data: ${JSON.stringify(payload)}\n\n`));
       } catch (err) {
-        const msg =
-          err instanceof Error
-            ? err.message
-            : "Terjadi kesalahan saat memproses permintaan AI.";
+        console.error(
+          "[ASSISTANT] Stream pipeline error:",
+          err instanceof Error ? err.message : err,
+        );
+        const msg = "Terjadi gangguan saat memproses permintaan AI. Silakan coba lagi.";
         try {
           controller.enqueue(
             encoder.encode(`event: error\ndata: ${JSON.stringify({ error: msg })}\n\n`),

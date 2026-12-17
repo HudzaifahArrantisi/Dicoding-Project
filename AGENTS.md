@@ -169,6 +169,9 @@ Before starting, ask the user when antislop applies: during the work, or after i
 ### Catatan Perubahan Harian (Daily Changelog)
 
 #### 2026-12-17
+- **Pengamanan Header Respons & Sanitasi Pesan Error Jaringan API (`apps/api/src/app.ts`, `apps/api/src/lib/analysis-actions.ts`, `apps/api/src/modules/analysis/index.ts`, `apps/api/src/modules/assistant/index.ts`)**:
+  - Membatasi `exposeHeaders` CORS ke `["Content-Type", "Retry-After"]` agar `Access-Control-Expose-Headers` tidak memantulkan daftar header internal (`cookie`, `cf-connecting-ip`, `x-csrf-token`, `x-real-ip`, dll.) ke tab Network browser, serta menambahkan header keamanan `X-Frame-Options: DENY` dan `X-Permitted-Cross-Domain-Policies: none`.
+  - Menyaring seluruh pesan error internal pada pipeline analisis (`analysis-actions.ts`, `analysis/index.ts`) dan SSE stream Chat AI (`assistant/index.ts`) agar detail teknis/infrastruktur hanya dicatat di log server, sedangkan client hanya menerima pesan aman tanpa membocorkan detail sistem.
 - **Perbaikan HTTP 500 `/admin/weekly-summary` & `/admin/ai-insights` untuk Run Arsip Lama (`apps/api/src/lib/analysis-storage.ts`)**:
   - Menambahkan validasi `isFullWeeklyReportJson()` di `readActiveArtifact("report")`: jika `category_all_data.json` pada run aktif berformat arsip lama (`{ category, items }` tanpa struktur `WeeklyAnalyticsReport`), otomatis fallback ke `weekly_analytics_summary.json` sehingga `/admin/weekly-summary` dan `/admin/ai-insights` tidak lagi gagal `Laporan Data Science tidak valid` (500) di lokal maupun produksi.
 - **Perbaikan Error 500 Cloudflare Workers `handle_cross_request_promise_resolution` pada AI Insights & Chat AI (`apps/api/src/modules/admin/index.ts`, `apps/api/src/modules/assistant/admin-context.ts`, `apps/api/src/modules/assistant/index.ts`)**:

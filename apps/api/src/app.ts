@@ -118,6 +118,8 @@ const routes = new Elysia({ aot: false })
   .onRequest(({ request, set }) => {
     (request as unknown as { _startTime?: number })._startTime = performance.now();
     set.headers["X-Content-Type-Options"] = "nosniff";
+    set.headers["X-Frame-Options"] = "DENY";
+    set.headers["X-Permitted-Cross-Domain-Policies"] = "none";
     set.headers["Referrer-Policy"] = "no-referrer";
     if (!request.url.includes("/events")) {
       set.headers["Cache-Control"] = "no-store";
@@ -165,6 +167,7 @@ const routes = new Elysia({ aot: false })
       credentials: true,
       methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
       allowedHeaders: ["Content-Type", "X-CSRF-Token", "X-Session-Id"],
+      exposeHeaders: ["Content-Type", "Retry-After"],
     }),
   )
   .onBeforeHandle(async ({ request, headers, set }) => {
