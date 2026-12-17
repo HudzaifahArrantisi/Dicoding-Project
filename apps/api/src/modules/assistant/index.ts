@@ -238,7 +238,7 @@ function queueAdminCompaction(key: string, userId: string, sessionId: string, tu
 
 async function activeAdminTurns(userId: string, sessionId: string, waitForCompaction = true) {
   const key = sessionKey("admin", userId, sessionId);
-  if (waitForCompaction) await compactions.get(key);
+  if (waitForCompaction && typeof Bun !== "undefined") await compactions.get(key);
   const cached = getSession(key);
   if (cached.length) return cached;
   const rows = await db.select({
@@ -267,13 +267,13 @@ async function activeAdminTurns(userId: string, sessionId: string, waitForCompac
     });
     if (evicted.length) queueAdminCompaction(key, userId, sessionId, evicted);
   }
-  if (waitForCompaction) await compactions.get(key);
+  if (waitForCompaction && typeof Bun !== "undefined") await compactions.get(key);
   return getSession(key);
 }
 
 async function activeTurns(partnerId: string, userId: string, sessionId: string, waitForCompaction = true) {
   const key = sessionKey(partnerId, userId, sessionId);
-  if (waitForCompaction) await compactions.get(key);
+  if (waitForCompaction && typeof Bun !== "undefined") await compactions.get(key);
   const cached = getSession(key);
   if (cached.length) return cached;
   const rows = await db.select({

@@ -169,6 +169,8 @@ Before starting, ask the user when antislop applies: during the work, or after i
 ### Catatan Perubahan Harian (Daily Changelog)
 
 #### 2026-12-17
+- **Perbaikan Error 500 Cloudflare Workers `handle_cross_request_promise_resolution` pada AI Insights & Chat AI (`apps/api/src/modules/admin/index.ts`, `apps/api/src/modules/assistant/admin-context.ts`, `apps/api/src/modules/assistant/index.ts`)**:
+  - Meniadakan pembagian `Promise` in-flight lintas request (`inflightCompanyAnalytics`, `inflightAdminContext`, dan `await compactions.get(key)`) saat berjalan di runtime Cloudflare Workers (`typeof Bun === "undefined"`), sambil tetap mempertahankan cache nilai data JSON biasa agar tidak memicu error 500 `This promise was created by a request that has since ended`.
 - **Modal Konfirmasi Status Pesanan Restock Mitra & Notifikasi Realtime Restock di Ujung Kanan Admin (`apps/web/src/routes/mitra.tsx`, `apps/web/src/routes/admin.tsx`, `apps/api/src/modules/orders/index.ts`)**:
   - Menambahkan modal konfirmasi (`Konfirmasi pengajuan restock`) di halaman Mitra saat klik `Kirim pengajuan`: menampilkan perkiraan status pesanan (`Diproses` vs `Ditunda / Pre-order pabrik`), rincian item + stok pusat, total pcs, catatan pengiriman, serta 2 pilihan aksi (`Tahan dulu` atau `Ya, kirim restock`).
   - Menyertakan metadata `orderUpdate` (`orderId`, `orderNo`, `partnerId`, `partnerName`, `status`) pada broadcast SSE `publishInventoryChange` di `POST /orders`, dan menampilkan kartu notifikasi melayang di pojok kanan atas halaman Admin (desktop & mobile) bertuliskan `{partnerName} mengajukan restock` lengkap dengan tombol cepat `Lihat pesanan` dan auto-dismiss.

@@ -285,6 +285,12 @@ export async function loadAdminContext(forceRefresh = false): Promise<AdminConte
   if (!forceRefresh && cachedAdminContext && now < cachedAdminContext.expiresAt) {
     return cachedAdminContext.value;
   }
+  // Di Cloudflare Workers, jangan berbagi Promise in-flight lintas request.
+  if (typeof Bun === "undefined") {
+    const value = await fetchAdminContextFresh();
+    cachedAdminContext = { value, expiresAt: Date.now() + ADMIN_CONTEXT_CACHE_TTL_MS };
+    return value;
+  }
   if (!forceRefresh && inflightAdminContext) {
     return inflightAdminContext;
   }

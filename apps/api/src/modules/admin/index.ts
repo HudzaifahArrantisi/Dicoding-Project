@@ -1180,10 +1180,23 @@ async function getRegionalActivity(naiveBayesResult?: NaiveBayesAnalysisResult) 
 
 let cachedCompanyAnalytics: { expiresAt: number; value: Awaited<ReturnType<typeof computeCompanyAiAnalyticsUncached>> } | null = null;
 let inflightCompanyAnalytics: Promise<Awaited<ReturnType<typeof computeCompanyAiAnalyticsUncached>>> | null = null;
+const allowCrossRequestInflightPromise = typeof Bun !== "undefined";
 
 async function computeCompanyAiAnalytics() {
   if (cachedCompanyAnalytics && cachedCompanyAnalytics.expiresAt > Date.now()) {
     return cachedCompanyAnalytics.value;
+  }
+  // Di Cloudflare Workers, dilarang keras berbagi Promise in-flight antar request
+  // (memicu error 500 handle_cross_request_promise_resolution jika request pertama selesai/terputus).
+  if (!allowCrossRequestInflightPromise) {
+    try {
+      const result = await computeCompanyAiAnalyticsUncached();
+      cachedCompanyAnalytics = { expiresAt: Date.now() + 15_000, value: result };
+      return result;
+    } catch (error) {
+      if (cachedCompanyAnalytics) return cachedCompanyAnalytics.value;
+      throw error;
+    }
   }
   if (inflightCompanyAnalytics) {
     return inflightCompanyAnalytics;
