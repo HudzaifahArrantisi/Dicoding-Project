@@ -500,8 +500,9 @@ export const ordersModule = new Elysia({ prefix: "/orders" })
       const uniqueSuffix = crypto.randomUUID().slice(0, 8).toUpperCase();
       const orderNo = `PO-${dateStr}-${uniqueSuffix}`;
 
+      let createdOrderMeta: { id: string; orderNo: string; partnerName: string; status: OrderStatus } | null = null;
       try {
-        await db.transaction(async (tx) => {
+        const created = await db.transaction(async (tx) => {
           const [activeRecall] = await tx
             .select({ id: stockRecalls.id })
             .from(stockRecalls)
@@ -574,6 +575,12 @@ export const ordersModule = new Elysia({ prefix: "/orders" })
           items: insertedItems,
         };
         });
+        createdOrderMeta = {
+          id: created.id,
+          orderNo: created.order_no,
+          partnerName: partner.name,
+          status: created.status as OrderStatus,
+        };
       } catch (error) {
         if (error instanceof OrderWorkflowError) { set.status = error.status; return { error: error.message }; }
         throw error;
@@ -582,6 +589,15 @@ export const ordersModule = new Elysia({ prefix: "/orders" })
       publishInventoryChange({
         partnerId,
         topics: ["orders", "metrics", "notifications"],
+        orderUpdate: createdOrderMeta
+          ? {
+              orderId: createdOrderMeta.id,
+              orderNo: createdOrderMeta.orderNo,
+              partnerId,
+              partnerName: createdOrderMeta.partnerName,
+              status: createdOrderMeta.status,
+            }
+          : undefined,
       });
       publishInventoryChange({ partnerId: null, topics: ["products"] });
 

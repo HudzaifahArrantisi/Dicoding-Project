@@ -175,6 +175,7 @@ function MitraPortal() {
   const [editedStocks, setEditedStocks] = useState<Partial<Record<string, number>>>({})
   const previousStockQtyRef = useRef<Partial<Record<string, number>>>({})
   const [orderItems, setOrderItems] = useState<DraftOrderItem[]>([])
+  const [restockConfirmOpen, setRestockConfirmOpen] = useState(false)
   const [skippedProductIds, setSkippedProductIds] = useState<Set<string>>(
     () => new Set(),
   )
@@ -481,6 +482,7 @@ function MitraPortal() {
     },
     onSuccess: async () => {
       toast.success('Restock diajukan')
+      setRestockConfirmOpen(false)
       setOrderItems([])
       setSkippedProductIds(new Set())
       setOrderNote('')
@@ -795,7 +797,7 @@ function MitraPortal() {
             }
             onQtyChange={setOrderQty}
             onSkipChange={setOrderSkipped}
-            onSubmit={() => createOrder.mutate()}
+            onSubmit={() => setRestockConfirmOpen(true)}
             isSubmitting={createOrder.isPending}
             isRestockLockedByRecall={pendingRecalls.length > 0}
             onOpenRecallDetail={() => setManualRecallModalOpen(true)}
@@ -854,6 +856,126 @@ function MitraPortal() {
           onDeliveryStepChange={setDeliveryTourStep}
         />
       ) : null}
+
+      <AdminModal
+        open={restockConfirmOpen}
+        onOpenChange={(open) => {
+          if (!createOrder.isPending) setRestockConfirmOpen(open)
+        }}
+        title="Konfirmasi pengajuan restock"
+        description="Periksa status pesanan dan jumlah item sebelum dikirim ke Admin Pusat."
+        maxWidthClass="max-w-md"
+        footer={
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <AdminButton
+              type="button"
+              variant="outline"
+              size="md"
+              onClick={() => setRestockConfirmOpen(false)}
+              disabled={createOrder.isPending}
+              className="w-full sm:w-auto"
+            >
+              Tahan dulu
+            </AdminButton>
+            <AdminButton
+              type="button"
+              variant="primary"
+              size="md"
+              onClick={() => createOrder.mutate()}
+              disabled={createOrder.isPending || orderItems.length === 0}
+              className="w-full sm:w-auto"
+            >
+              {createOrder.isPending ? 'Mengirim...' : 'Ya, kirim restock'}
+            </AdminButton>
+          </div>
+        }
+      >
+        {(() => {
+          const productMap = new Map(
+            (centralProductsQuery.data ?? []).map((p) => [p.id, p]),
+          )
+          const rows = orderItems.map((item) => {
+            const qty = Math.max(0, Number(item.qty) || 0)
+            const prod = productMap.get(item.product_id)
+            const centralStock = prod?.central_stock ?? 0
+            return {
+              id: item.product_id,
+              name: prod?.name ?? 'Produk',
+              qty,
+              centralStock,
+              exceedsCentral: qty > centralStock,
+            }
+          })
+          const hasBackorder = rows.some((r) => r.exceedsCentral)
+          const totalQty = rows.reduce((sum, r) => sum + r.qty, 0)
+
+          return (
+            <div className="space-y-4">
+              <div
+                className={`rounded-xl border px-3.5 py-3 text-sm ${
+                  hasBackorder
+                    ? 'border-[var(--warning-border,rgba(217,119,6,0.35))] bg-[var(--warning-soft,rgba(254,243,199,0.55))] text-[var(--ink)]'
+                    : 'border-[var(--border)] bg-[var(--surface-2)] text-[var(--ink)]'
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-[var(--ink-muted)]">
+                    Perkiraan status pesanan
+                  </span>
+                  <span
+                    className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                      hasBackorder
+                        ? 'bg-amber-500/15 text-amber-800'
+                        : 'bg-sky-500/15 text-sky-800'
+                    }`}
+                  >
+                    {hasBackorder ? 'Ditunda (Pre-order pabrik)' : 'Diproses (Menunggu persetujuan)'}
+                  </span>
+                </div>
+                <p className="mt-1.5 text-xs leading-relaxed text-[var(--ink-muted)]">
+                  {hasBackorder
+                    ? 'Sebagian jumlah melebihi stok gudang pusat saat ini sehingga pesanan masuk antrean tunggu pasokan pabrik.'
+                    : 'Stok gudang pusat mencukupi. Pesanan akan langsung dikirim ke Admin Pusat untuk persetujuan.'}
+                </p>
+              </div>
+
+              <div className="divide-y divide-[var(--border)] rounded-xl border border-[var(--border)] bg-[var(--surface)]">
+                {rows.map((row) => (
+                  <div
+                    key={row.id}
+                    className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-sm"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate font-medium text-[var(--ink)]">{row.name}</p>
+                      <p className="text-xs text-[var(--ink-muted)] tabular-nums">
+                        Stok pusat tersedia: {row.centralStock.toLocaleString('id-ID')} pcs
+                      </p>
+                    </div>
+                    <span className="shrink-0 font-semibold tabular-nums text-[var(--ink)]">
+                      {row.qty.toLocaleString('id-ID')} pcs
+                    </span>
+                  </div>
+                ))}
+                <div className="flex items-center justify-between bg-[var(--surface-2)]/60 px-3.5 py-2.5 text-sm font-semibold">
+                  <span>Total pengajuan</span>
+                  <span className="tabular-nums">
+                    {rows.length} produk · {totalQty.toLocaleString('id-ID')} pcs
+                  </span>
+                </div>
+              </div>
+
+              {orderNote.trim() ? (
+                <div className="rounded-lg border border-[var(--border)] bg-[var(--surface-2)]/50 px-3.5 py-2.5">
+                  <p className="text-[11px] font-medium uppercase tracking-wide text-[var(--ink-muted)]">
+                    Catatan pengiriman
+                  </p>
+                  <p className="mt-0.5 text-xs text-[var(--ink)]">{orderNote.trim()}</p>
+                </div>
+              ) : null}
+            </div>
+          )
+        })()}
+      </AdminModal>
 
       <AdminModal
         open={isRecallModalOpen && Boolean(recallModalData)}
