@@ -122,6 +122,25 @@ export async function getStoredModelTimestamp(): Promise<Date | null> {
   return row?.created_at ?? null;
 }
 
+function isFullWeeklyReportJson(rawText: string): boolean {
+  try {
+    const parsed = JSON.parse(rawText) as Record<string, unknown> | null;
+    if (!parsed || typeof parsed !== "object") return false;
+    const meta = parsed.metadata as Record<string, unknown> | undefined;
+    return Boolean(
+      typeof meta?.generated_at === "string" &&
+      Number.isFinite(Date.parse(meta.generated_at)) &&
+      Array.isArray(parsed.products) &&
+      Array.isArray(parsed.partners) &&
+      Array.isArray(parsed.regions) &&
+      Array.isArray(parsed.risk_records) &&
+      Array.isArray(parsed.daily_reporting),
+    );
+  } catch {
+    return false;
+  }
+}
+
 export async function readActiveArtifact(kind: "facts" | "report" | "regional" | "evaluation"): Promise<string> {
   const candidates = kind === "report"
     ? ["category_all_data.json", "weekly_analytics_summary.json"]
@@ -130,7 +149,14 @@ export async function readActiveArtifact(kind: "facts" | "report" | "regional" |
   if (runId) {
     for (const fileName of candidates) {
       const stored = await loadArtifact(runId, fileName);
-      if (stored) return stored.toString("utf8");
+      if (!stored) continue;
+      const text = stored.toString("utf8");
+      // Run arsip lama memiliki category_all_data.json berformat { category, items } (bukan WeeklyAnalyticsReport penuh).
+      // Jika begitu, lanjutkan fallback ke kandidat berikutnya (weekly_analytics_summary.json).
+      if (kind === "report" && fileName === "category_all_data.json" && !isFullWeeklyReportJson(text)) {
+        continue;
+      }
+      return text;
     }
   }
   if (typeof Bun === "undefined") {

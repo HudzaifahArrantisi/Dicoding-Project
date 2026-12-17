@@ -169,6 +169,8 @@ Before starting, ask the user when antislop applies: during the work, or after i
 ### Catatan Perubahan Harian (Daily Changelog)
 
 #### 2026-12-17
+- **Perbaikan HTTP 500 `/admin/weekly-summary` & `/admin/ai-insights` untuk Run Arsip Lama (`apps/api/src/lib/analysis-storage.ts`)**:
+  - Menambahkan validasi `isFullWeeklyReportJson()` di `readActiveArtifact("report")`: jika `category_all_data.json` pada run aktif berformat arsip lama (`{ category, items }` tanpa struktur `WeeklyAnalyticsReport`), otomatis fallback ke `weekly_analytics_summary.json` sehingga `/admin/weekly-summary` dan `/admin/ai-insights` tidak lagi gagal `Laporan Data Science tidak valid` (500) di lokal maupun produksi.
 - **Perbaikan Error 500 Cloudflare Workers `handle_cross_request_promise_resolution` pada AI Insights & Chat AI (`apps/api/src/modules/admin/index.ts`, `apps/api/src/modules/assistant/admin-context.ts`, `apps/api/src/modules/assistant/index.ts`)**:
   - Meniadakan pembagian `Promise` in-flight lintas request (`inflightCompanyAnalytics`, `inflightAdminContext`, dan `await compactions.get(key)`) saat berjalan di runtime Cloudflare Workers (`typeof Bun === "undefined"`), sambil tetap mempertahankan cache nilai data JSON biasa agar tidak memicu error 500 `This promise was created by a request that has since ended`.
 - **Modal Konfirmasi Status Pesanan Restock Mitra & Notifikasi Realtime Restock di Ujung Kanan Admin (`apps/web/src/routes/mitra.tsx`, `apps/web/src/routes/admin.tsx`, `apps/api/src/modules/orders/index.ts`)**:
