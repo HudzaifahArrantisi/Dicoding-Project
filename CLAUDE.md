@@ -166,7 +166,11 @@ daisuki-inventory/
 
 ## Catatan Perubahan Harian (Daily Changelog)
 
+### 2026-12-18
+- **Pengetatan Cross-Tenant Mitra di Jev Gatekeeper (`jev-decision.ts`, `jev-decision.test.ts`)**: Memperluas `CROSS_TENANT_SOFT_PATTERN` untuk memblokir prompt berskala Admin/lintas-cabang di Chat AI Mitra (evaluasi *cutoff*, *"mitra mana saja"*, ranking mitra, mitra pasif/tidak terjual) sebelum mencapai LLM beserta unit test regresi.
+
 ### 2026-12-17
+- **Redesign Header AI Insights Clean & Antislop (`admin.tsx`)**: Menghapus subjudul panjang, 4 pill metadata (*badge soup*), dan peringatan duplikat; menggantinya dengan 1 `StatusBadge` fungsional di samping judul (`Aktif` / `Belum di-training` / `Sedang diproses` / `Training gagal`), 1 baris metadata tanggal lokal kompak (`30 Nov - 6 Des 2026`), tombol `Training model`, dan 1 strip status ringkas khusus saat ada run menunggu/berjalan/gagal.
 - **Ranking Mitra Performa Terendah 7 Hari Admin AI & Badge Belum Di-training AI Insights (`admin-prompt.ts`, `admin.tsx`)**: Menambahkan `mitra_performa_terendah_7d` (top 10 terendah dari seluruh mitra aktif) & `mitra_performa_tertinggi_7d` pada prompt Chat AI Admin, serta badge/banner `warning` yang jelas di halaman AI Insights ketika data terbaru Data Science belum di-training & dianalisis.
 - **Hardening Header Respons & Sanitasi Error API (`app.ts`, `analysis-actions.ts`, `analysis/index.ts`, `assistant/index.ts`)**: Membatasi `Access-Control-Expose-Headers` ke `["Content-Type", "Retry-After"]`, menambahkan `X-Frame-Options: DENY` & `X-Permitted-Cross-Domain-Policies: none`, serta menyaring pesan error internal pipeline analisis & SSE Chat AI agar tidak bocor ke tab Network client.
 - **Perbaikan HTTP 500 `/admin/weekly-summary` & `/admin/ai-insights` (`analysis-storage.ts`)**: Menambahkan cek `isFullWeeklyReportJson()` di `readActiveArtifact("report")` agar run arsip lama yang `category_all_data.json`-nya berformat `{ category, items }` otomatis fallback ke `weekly_analytics_summary.json`.

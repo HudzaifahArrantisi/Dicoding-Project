@@ -168,7 +168,14 @@ Before starting, ask the user when antislop applies: during the work, or after i
 
 ### Catatan Perubahan Harian (Daily Changelog)
 
+#### 2026-12-18
+- **Pengetatan Isolasi Cross-Tenant Mitra pada Jev AI Gatekeeper (`apps/api/src/modules/assistant/jev-decision.ts`, `apps/api/src/modules/assistant/jev-decision.test.ts`)**:
+  - Memperluas `CROSS_TENANT_SOFT_PATTERN` agar prompt berskala Admin/lintas-mitra yang dikirim dari portal Mitra (seperti evaluasi *cutoff* mitra, perbandingan *"mitra mana saja"*, ranking mitra terendah/tertinggi, dan daftar mitra lama tidak terjual) langsung diblokir oleh Jev Gatekeeper sebelum masuk ke LLM, serta menambahkan unit test regresi.
+
 #### 2026-12-17
+- **Redesign Header Halaman AI Insights (Clean & Antislop) (`apps/web/src/routes/admin.tsx`)**:
+  - Merombak header `AI Insights` agar ringkas dan bebas *badge soup*: menghapus subjudul panjang yang mengulang judul kartu serta menghapus 4 pill metadata dan banner duplikat.
+  - Menyajikan 1 `StatusBadge` fungsional di samping judul (`Aktif`, `Belum di-training`, `Sedang diproses`, `Training gagal`, `Belum ada data`), 1 baris metadata ringkas dengan format tanggal lokal kompak (`Periode aktif 30 Nov - 6 Des 2026 · Diperbarui 7 Des 2026, 18.48`), tombol utama `Training model` di kanan, dan 1 strip notifikasi ringkas yang hanya muncul ketika ada data baru yang belum diterapkan atau gagal diproses.
 - **Ranking Mitra Performa Terendah/Tertinggi 7 Hari di Admin AI & Indikator Status Data Belum Di-training di AI Insights (`apps/api/src/modules/assistant/admin-prompt.ts`, `apps/web/src/routes/admin.tsx`)**:
   - Menambahkan `mitra_performa_terendah_7d` (10 terbawah dari seluruh mitra aktif) dan `mitra_performa_tertinggi_7d` (5 teratas) ke `FAKTA_DATABASE_REALTIME` pada prompt Chat AI Admin agar analisis evaluasi/cutoff mitra berdasarkan pemasukan 100% akurat dari seluruh cabang.
   - Menambahkan badge status `warning` (`Data terakhir belum di-training & dianalisis`) serta banner peringatan pada halaman AI Insights ketika run terbaru dari Data Science berstatus `draft`, `approved`, atau `failed` (belum dipublikasikan).

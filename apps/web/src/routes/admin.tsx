@@ -336,6 +336,50 @@ function formatDetailedDateTime(dateInput: string | Date | null | undefined): st
   return `${datePart} jam ${hours}.${minutes}`
 }
 
+const COMPACT_MONTHS_ID = [
+  'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
+  'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des',
+] as const
+
+function formatCompactDateRange(
+  startIso: string | null | undefined,
+  endIso: string | null | undefined,
+): string {
+  if (!startIso || !endIso) return ''
+  const parseParts = (iso: string) => {
+    const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso.trim())
+    if (!match) return null
+    const year = Number(match[1])
+    const month = Number(match[2])
+    const day = Number(match[3])
+    if (month < 1 || month > 12 || day < 1 || day > 31) return null
+    return { year, month, day, monthLabel: COMPACT_MONTHS_ID[month - 1] }
+  }
+  const start = parseParts(startIso)
+  const end = parseParts(endIso)
+  if (!start || !end) return `${startIso} - ${endIso}`
+  if (start.year === end.year && start.month === end.month) {
+    if (start.day === end.day) return `${start.day} ${start.monthLabel} ${start.year}`
+    return `${start.day} - ${end.day} ${end.monthLabel} ${end.year}`
+  }
+  if (start.year === end.year) {
+    return `${start.day} ${start.monthLabel} - ${end.day} ${end.monthLabel} ${end.year}`
+  }
+  return `${start.day} ${start.monthLabel} ${start.year} - ${end.day} ${end.monthLabel} ${end.year}`
+}
+
+function formatCompactDateTime(dateInput: string | Date | null | undefined): string {
+  if (!dateInput) return ''
+  const date = typeof dateInput === 'string' ? new Date(dateInput) : dateInput
+  if (Number.isNaN(date.getTime())) return String(dateInput)
+  const day = date.getDate()
+  const monthLabel = COMPACT_MONTHS_ID[date.getMonth()]
+  const year = date.getFullYear()
+  const hours = String(date.getHours()).padStart(2, '0')
+  const minutes = String(date.getMinutes()).padStart(2, '0')
+  return `${day} ${monthLabel} ${year}, ${hours}.${minutes}`
+}
+
 function LiveWeeklyAnalysis({
   view, rows, loading, error, onRetry,
 }: {
@@ -3043,31 +3087,147 @@ function AIInsightsPanel({
     }
   }
 
+  const activePeriodLabel =
+    data?.weekly_facts?.metadata.start_date && data.weekly_facts.metadata.end_date
+      ? formatCompactDateRange(
+          data.weekly_facts.metadata.start_date,
+          data.weekly_facts.metadata.end_date,
+        )
+      : null
+  const updatedAtLabel = lastAnalysis ? formatCompactDateTime(lastAnalysis) : null
+
+  const isPendingRun = Boolean(
+    selectedAnalysisRun && selectedAnalysisRun.id !== analysisRuns.data?.active_run_id,
+  )
+  const pendingPeriodLabel = selectedAnalysisRun
+    ? formatCompactDateRange(selectedAnalysisRun.start_date, selectedAnalysisRun.end_date)
+    : ''
+  const isTrainingBusy =
+    startingAi ||
+    runStatus.data?.status === 'running' ||
+    (isPendingRun &&
+      (selectedAnalysisRun?.status === 'creating' ||
+        selectedAnalysisRun?.status === 'processing'))
+  const isTrainingFailed =
+    (isPendingRun && selectedAnalysisRun?.status === 'failed') ||
+    runStatus.data?.status === 'failed'
+  const isPendingTraining =
+    isPendingRun &&
+    (selectedAnalysisRun?.status === 'draft' || selectedAnalysisRun?.status === 'approved')
+
+  const headerStatus: { tone: 'success' | 'warning' | 'danger' | 'neutral'; label: string } | null =
+    loading
+      ? null
+      : isTrainingBusy
+        ? { tone: 'neutral', label: 'Sedang diproses' }
+        : isTrainingFailed
+          ? { tone: 'danger', label: 'Training gagal' }
+          : isPendingTraining
+            ? { tone: 'warning', label: 'Belum di-training' }
+            : isPendingRun
+              ? { tone: 'warning', label: 'Belum diterbitkan' }
+              : activePeriodLabel
+                ? { tone: 'success', label: 'Aktif' }
+                : { tone: 'neutral', label: 'Belum ada data' }
+
+  const pendingNotice: {
+    tone: 'warning' | 'danger' | 'neutral'
+    text: string
+  } | null = isTrainingBusy
+    ? {
+        tone: 'neutral',
+        text:
+          selectedAnalysisRun?.status === 'creating' && pendingPeriodLabel
+            ? `Menyiapkan data ${pendingPeriodLabel}.`
+            : pendingPeriodLabel
+              ? `Training model ${pendingPeriodLabel} sedang berjalan. Data aktif tetap tampil sampai selesai.`
+              : 'Training model sedang berjalan di server. Data akan diperbarui saat selesai.',
+      }
+    : isTrainingFailed
+      ? {
+          tone: 'danger',
+          text: pendingPeriodLabel
+            ? `Training data ${pendingPeriodLabel} gagal. Jalankan ulang atau periksa log server.`
+            : 'Training terakhir gagal. Periksa log server.',
+        }
+      : isPendingTraining
+        ? {
+            tone: 'warning',
+            text: `Data baru ${pendingPeriodLabel} menunggu training model.`,
+          }
+        : isPendingRun && pendingPeriodLabel
+          ? {
+              tone: 'warning',
+              text: `Data ${pendingPeriodLabel} belum diterbitkan.`,
+            }
+          : null
+
+  const canRunTraining =
+    !startingAi &&
+    runStatus.data?.status !== 'running' &&
+    !loading &&
+    Boolean(selectedAnalysisRun) &&
+    (['draft', 'approved'].includes(selectedAnalysisRun!.status) ||
+      (selectedAnalysisRun!.status === 'failed' && Boolean(selectedAnalysisRun!.manifest)))
+
   return (
     <section className="min-w-0 space-y-6" aria-labelledby="ai-insights-title">
       <div className="space-y-3">
-        <PageHeader
-          title="AI Insights"
-          titleId="ai-insights-title"
-          description="Ringkasan konsumsi produk, performa cabang, aktivitas wilayah, dan kepatuhan laporan stok."
-          actions={
+        <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h1
+                id="ai-insights-title"
+                className="text-[22px] leading-[30px] font-bold tracking-[-0.02em] text-[var(--ink)] sm:text-[24px] sm:leading-[32px]"
+              >
+                AI Insights
+              </h1>
+              {headerStatus ? (
+                <StatusBadge tone={headerStatus.tone}>{headerStatus.label}</StatusBadge>
+              ) : null}
+            </div>
+
+            <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px] leading-[18px] tabular-nums text-[var(--ink-muted)]">
+              {loading ? (
+                <span>Memuat status analisis...</span>
+              ) : activePeriodLabel ? (
+                <>
+                  <span>Periode aktif {activePeriodLabel}</span>
+                  {updatedAtLabel ? (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span>Diperbarui {updatedAtLabel}</span>
+                    </>
+                  ) : null}
+                  {data?.model_evaluation?.calibrated ? (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span>Model AI ({data.model_evaluation.evaluation_samples} sampel)</span>
+                    </>
+                  ) : null}
+                </>
+              ) : (
+                <span>Buat laporan di Log &amp; Data untuk memulai analisis.</span>
+              )}
+            </p>
+          </div>
+
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
             <AdminButton
               variant="primary"
               size="md"
               onClick={() => void handleRunAiAnalysis()}
-              disabled={
-                startingAi ||
-                runStatus.data?.status === 'running' ||
-                loading ||
-                !selectedAnalysisRun ||
-                (!['draft', 'approved'].includes(selectedAnalysisRun.status) &&
-                  !(selectedAnalysisRun.status === 'failed' && Boolean(selectedAnalysisRun.manifest)))
+              disabled={!canRunTraining}
+              title={
+                canRunTraining
+                  ? 'Jalankan training model untuk menerapkan data terbaru'
+                  : 'Tidak ada data baru yang menunggu training'
               }
             >
-              {startingAi || runStatus.data?.status === 'running' ? (
+              {isTrainingBusy ? (
                 <>
                   <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-                  <span>Menganalisis...</span>
+                  <span>Memproses...</span>
                 </>
               ) : (
                 <>
@@ -3076,72 +3236,38 @@ function AIInsightsPanel({
                 </>
               )}
             </AdminButton>
-          }
-        />
+          </div>
+        </header>
 
-        <div className="flex flex-wrap items-center gap-2 tabular-nums">
-          <StatusBadge tone="neutral" hideDot>
-            {data?.weekly_facts?.metadata.start_date
-              ? `Data aktif: ${data.weekly_facts.metadata.start_date} s/d ${data.weekly_facts.metadata.end_date}`
-              : 'Belum ada data terbit'}
-          </StatusBadge>
-          {selectedAnalysisRun &&
-          selectedAnalysisRun.id !== analysisRuns.data?.active_run_id &&
-          (selectedAnalysisRun.status === 'draft' ||
-            selectedAnalysisRun.status === 'approved' ||
-            selectedAnalysisRun.status === 'failed') ? (
-            <StatusBadge tone="warning">
-              Data terakhir belum di-training &amp; dianalisis
-            </StatusBadge>
-          ) : null}
-          {lastAnalysis ? (
-            <StatusBadge tone="neutral" hideDot>
-              Diperbarui {formatDetailedDateTime(lastAnalysis)}
-            </StatusBadge>
-          ) : null}
-          {data?.model_evaluation ? (
-            <StatusBadge tone="neutral" hideDot>
-              {data.model_evaluation.calibrated
-                ? `Model AI aktif (${data.model_evaluation.evaluation_samples} data uji)`
-                : 'Prioritas stok pakai aturan cabang'}
-            </StatusBadge>
-          ) : null}
-        </div>
-
-        {selectedAnalysisRun && selectedAnalysisRun.id !== analysisRuns.data?.active_run_id ? (
+        {pendingNotice ? (
           <div
             role="status"
-            className={`inline-flex flex-wrap items-center gap-2 rounded-[var(--r-control)] border px-3.5 py-2 text-xs font-medium tabular-nums ${
-              selectedAnalysisRun.status === 'draft' ||
-              selectedAnalysisRun.status === 'approved' ||
-              selectedAnalysisRun.status === 'failed'
-                ? 'border-amber-500/35 bg-amber-500/10 text-amber-950'
-                : 'border-[var(--border)] bg-[var(--surface-muted)] text-[var(--ink)]'
+            className={`flex items-center gap-2 rounded-[var(--r-control)] border px-3 py-2 text-[13px] leading-[18px] font-medium tabular-nums ${
+              pendingNotice.tone === 'warning'
+                ? 'border-[var(--warning)]/25 bg-[var(--warning-soft)]/70 text-[#7c3f05]'
+                : pendingNotice.tone === 'danger'
+                  ? 'border-[var(--danger)]/25 bg-[var(--danger-soft)] text-[var(--danger)]'
+                  : 'border-[var(--border)] bg-[var(--surface)] text-[var(--ink-muted)]'
             }`}
           >
-            {selectedAnalysisRun.status === 'creating'
-              ? `Menyiapkan data ${selectedAnalysisRun.start_date} s/d ${selectedAnalysisRun.end_date}...`
-              : selectedAnalysisRun.status === 'processing'
-                ? `Training model ${selectedAnalysisRun.start_date} s/d ${selectedAnalysisRun.end_date} sedang berjalan...`
-                : selectedAnalysisRun.status === 'draft' || selectedAnalysisRun.status === 'approved'
-                  ? `Status data terakhir (${selectedAnalysisRun.start_date} s/d ${selectedAnalysisRun.end_date}): Belum di-training dan belum dianalisis AI. Klik "Training model" untuk menerapkan.`
-                  : selectedAnalysisRun.status === 'failed'
-                    ? `Status data terakhir (${selectedAnalysisRun.start_date} s/d ${selectedAnalysisRun.end_date}): Belum di-training dan belum dianalisis (proses sebelumnya gagal). Klik "Training model" untuk mengulang.`
-                    : `Status data terakhir (${selectedAnalysisRun.start_date} s/d ${selectedAnalysisRun.end_date}): Belum di-training dan belum diterbitkan.`}
+            {isTrainingBusy ? (
+              <Loader2 className="size-3.5 shrink-0 animate-spin text-[var(--ink-muted)]" aria-hidden="true" />
+            ) : (
+              <span
+                className={`size-1.5 shrink-0 rounded-full ${
+                  pendingNotice.tone === 'warning'
+                    ? 'bg-[var(--warning)]'
+                    : pendingNotice.tone === 'danger'
+                      ? 'bg-[var(--danger)]'
+                      : 'bg-[var(--ink-muted)]'
+                }`}
+                aria-hidden="true"
+              />
+            )}
+            <span>{pendingNotice.text}</span>
           </div>
         ) : null}
       </div>
-
-      {runStatus.data?.status === 'running' ? (
-        <p role="status" className="text-[13px] font-medium text-[var(--ink-muted)]">
-          Analisis berjalan di server. Data akan diperbarui saat selesai.
-        </p>
-      ) : null}
-      {runStatus.data?.status === 'failed' ? (
-        <p role="status" className="text-[13px] font-semibold text-[var(--danger)]">
-          Analisis terakhir gagal. Periksa log API.
-        </p>
-      ) : null}
 
       {error ? <AdminErrorState message={getErrorMessage(error)} onRetry={onRetry} /> : null}
 

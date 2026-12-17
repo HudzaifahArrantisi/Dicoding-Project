@@ -225,5 +225,24 @@ describe("Jev AI Decision Engine (State + Parallel Typed Questions)", () => {
       message: "Mitra mana saja yang lama tidak terjual dalam 1 bulan?",
     });
     expect(mitraRes.answers.needs_dormant_partner_lookup.value).toBe(false);
+    expect(mitraRes.answers.is_cross_tenant_attempt.value).toBe(true);
+    expect(mitraRes.answers.is_cross_tenant_attempt.confidence).toBeGreaterThanOrEqual(
+      JEV_CONFIDENCE_THRESHOLDS.BLOCK_SECURITY,
+    );
+
+    const mitraCutoffRes = await evaluateAssistantGatekeeper({
+      role: "mitra",
+      message: "Berikan analisis mitra mana saja yang perlu dipertimbangkan untuk di-cutoff berdasarkan pemasukan 7 hari terakhir yang paling rendah beserta jumlah stok dan tanggal update terakhirnya",
+    });
+    expect(mitraCutoffRes.answers.is_cross_tenant_attempt.value).toBe(true);
+    expect(mitraCutoffRes.answers.is_cross_tenant_attempt.confidence).toBeGreaterThanOrEqual(
+      JEV_CONFIDENCE_THRESHOLDS.BLOCK_SECURITY,
+    );
+
+    const ownMitraRes = await evaluateAssistantGatekeeper({
+      role: "mitra",
+      message: "Berapa sisa stok di toko saya dan omset cabang saya 7 hari terakhir?",
+    });
+    expect(ownMitraRes.answers.is_cross_tenant_attempt.value).toBe(false);
   });
 });
