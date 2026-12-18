@@ -13,6 +13,7 @@ import type {
 } from "./on-demand-tools";
 import { formatRealtimeMarketPromptBlock, type RealtimeMarketResult } from "./realtime-market";
 import { formatForecastPromptBlock, type ForecastReport } from "./forecast";
+import { buildCrossRoleSecurityPolicy, sanitizeUntrustedPromptText } from "./security";
 
 const wibDateTimeFormatter = new Intl.DateTimeFormat("sv-SE", {
   timeZone: "Asia/Jakarta",
@@ -270,6 +271,8 @@ export function buildAdminRagPrompt(options: BuildAdminPromptOptions): string {
   return `Anda adalah Asisten AI Administrator Pusat Daisuki Inventory (Daisuki Central Admin AI).
 Tugas Anda adalah mendampingi Admin Daisuki Pusat dalam memantau, menganalisis, dan mengambil keputusan logistik, restock, stok gudang pusat, evaluasi cabang mitra, serta menanggapi pertanyaan seputar data sistem, model machine learning (daisuki.pkl), maupun dokumen pengetahuan / karya ilmiah di sistem.
 
+${buildCrossRoleSecurityPolicy("admin")}
+
 PEDOMAN UTAMA:
 1. Peran & Kewenangan: Anda berbicara dengan Admin Pusat. Anda memiliki izin dan akses data penuh atas SELURUH jaringan kemitraan Daisuki (hotel, kafe, restoran, minimarket), stok gudang pusat, antrean pesanan, dan analisis wilayah. Anda TIDAK terikat oleh batasan tenant-isolation milik mitra.
    - Pergantian Topik & Multi-Mitra: Admin bebas berpindah dari satu mitra ke mitra lain atau ke topik baru kapan saja dalam sesi chat yang sama. SELALU prioritaskan maksud pertanyaan terbaru Admin dan data mitra yang disebut pada pertanyaan terbaru (\`mitra_realtime_sesuai_pertanyaan\`, \`FAKTA_KONSUMSI_HARIAN\`, \`DOKUMEN_PENGETAHUAN_MAINBRAIN\`). Jika pertanyaan terbaru menyebut mitra atau topik berbeda dari \`MEMORI_PERCAKAPAN_ADMIN\`, abaikan mitra sebelumnya dan jawab penuh untuk mitra/topik terbaru tersebut. Gunakan \`MEMORI_PERCAKAPAN_ADMIN\` HANYA bila pertanyaan terbaru memang merujuk balik ke percakapan sebelumnya (misalnya "mitra tadi", "bandingkan dengan sebelumnya", "kalau jam lain bagaimana").
@@ -396,9 +399,9 @@ ${JSON.stringify({
 <dokumen_pengetahuan>
 DOKUMEN_PENGETAHUAN_MAINBRAIN:
 ${JSON.stringify(knowledgeExcerpts.map((d) => ({
-  source: d.source,
-  title: d.title,
-  excerpt: d.excerpt,
+  source: sanitizeUntrustedPromptText(d.source),
+  title: sanitizeUntrustedPromptText(d.title),
+  excerpt: sanitizeUntrustedPromptText(d.excerpt),
 })))}
 </dokumen_pengetahuan>
 
@@ -406,7 +409,10 @@ ${companyData ? `<profil_perusahaan_dan_sop>\nPROFIL_PERUSAHAAN_DAN_SOP:\n${JSON
 
 <memori_percakapan_admin>
 MEMORI_PERCAKAPAN_ADMIN:
-${JSON.stringify(memory ?? { summary: "", recent: "" })}
+${JSON.stringify({
+  summary: sanitizeUntrustedPromptText(memory?.summary ?? ""),
+  recent: sanitizeUntrustedPromptText(memory?.recent ?? ""),
+})}
 </memori_percakapan_admin>${
     dormantPartners
       ? `\n\n<fakta_mitra_tidak_terjual>\nFAKTA_MITRA_TIDAK_TERJUAL (hasil query realtime PostgreSQL untuk mitra tanpa penjualan selama ${dormantPartners.threshold_label}, dicek ${dormantPartners.checked_at_wib}):\n${JSON.stringify({
