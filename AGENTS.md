@@ -169,6 +169,8 @@ Before starting, ask the user when antislop applies: during the work, or after i
 ### Catatan Perubahan Harian (Daily Changelog)
 
 #### 2026-12-18
+- **Perbaikan `ValueError: Unsupported vectorizer configuration` pada `export_worker_classifier.py` (`ai/retraining/export_worker_classifier.py`, `ai/retraining/test_monthly_archive.py`, `apps/api/src/modules/assistant/worker-classifier.ts`)**:
+  - Memperbolehkan `CountVectorizer` dengan `ngram_range=(1, 1)` maupun `(1, 2)` pada `export_pipeline()` agar hasil hyperparameter tuning `GridSearchCV` di `train.py` tidak gagal saat ekspor JSON Worker di GitHub Actions, menyertakan field `ngram_range` pada JSON ekspor, serta menyesuaikan `predictWorkerClassifier()` secara *backward-compatible*.
 - **Pengetatan Isolasi Cross-Tenant Mitra pada Jev AI Gatekeeper (`apps/api/src/modules/assistant/jev-decision.ts`, `apps/api/src/modules/assistant/jev-decision.test.ts`)**:
   - Memperluas `CROSS_TENANT_SOFT_PATTERN` agar prompt berskala Admin/lintas-mitra yang dikirim dari portal Mitra (seperti evaluasi *cutoff* mitra, perbandingan *"mitra mana saja"*, ranking mitra terendah/tertinggi, dan daftar mitra lama tidak terjual) langsung diblokir oleh Jev Gatekeeper sebelum masuk ke LLM, serta menambahkan unit test regresi.
 

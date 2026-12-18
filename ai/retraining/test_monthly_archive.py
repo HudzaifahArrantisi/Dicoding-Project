@@ -67,11 +67,38 @@ class MonthlyArchiveTest(unittest.TestCase):
             )
 
             exported = json.loads(worker_path.read_text(encoding="utf-8"))
+            self.assertEqual(exported["intent"]["ngram_range"], [1, 2])
             self.assertEqual(exported["history_months"], {"2026-10": "daisuki-month-2026-10", "2026-11": "daisuki-month-2026-11"})
             self.assertEqual(len(exported["monthly_archive"]), 2)
             oct_shard = json.loads((tmp_dir / "daisuki-month-2026-10.json").read_text(encoding="utf-8"))
             self.assertEqual(oct_shard["format_version"], 1)
             self.assertEqual(oct_shard["monthly_summary"]["total_units_sold"], 1529)
+
+    def test_export_worker_classifier_supports_unigram_tuned_pipeline(self) -> None:
+        intent = Pipeline([("vectorizer", CountVectorizer(ngram_range=(1, 1))), ("classifier", MultinomialNB(alpha=0.25))])
+        intent.fit(["cek stok gudang", "omzet bulan oktober"], ["stock_status", "sales_summary"])
+        risk = Pipeline([("vectorizer", CountVectorizer(ngram_range=(1, 2))), ("classifier", MultinomialNB(alpha=0.1))])
+        risk.fit(["sisa stok kritis habis", "stok aman stabil"], ["urgent_restock", "normal"])
+        bundle = {
+            "metadata": {"name": "Daisuki AI Assistant"},
+            "intent": intent,
+            "risk": risk,
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            pkl_path = tmp_dir / "daisuki.pkl"
+            worker_path = tmp_dir / "daisuki-worker.json"
+            with pkl_path.open("wb") as handle:
+                pickle.dump(bundle, handle)
+
+            subprocess.run(
+                [sys.executable, str(RETRAINING_DIR / "export_worker_classifier.py"), str(pkl_path), str(worker_path)],
+                check=True,
+            )
+
+            exported = json.loads(worker_path.read_text(encoding="utf-8"))
+            self.assertEqual(exported["intent"]["ngram_range"], [1, 1])
+            self.assertEqual(exported["risk"]["ngram_range"], [1, 2])
 
 
 if __name__ == "__main__":

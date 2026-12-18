@@ -3,6 +3,7 @@ export interface WorkerClassifier {
   class_log_prior: number[];
   feature_log_prob: number[][];
   vocabulary: Record<string, number>;
+  ngram_range?: [number, number];
 }
 
 export interface MonthlyRegionEntry {
@@ -81,11 +82,14 @@ export interface WorkerRetrieval {
 
 export function predictWorkerClassifier(model: WorkerClassifier, text: string): { label: string; confidence: number } {
   const tokens = (text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().match(/[\p{L}\p{N}_]{2,}/gu) ?? []);
+  const [minN, maxN] = model.ngram_range ?? [1, 2];
   const counts = new Map<number, number>();
   for (let i = 0; i < tokens.length; i++) {
-    const unigram = model.vocabulary[tokens[i]];
-    if (unigram !== undefined) counts.set(unigram, (counts.get(unigram) ?? 0) + 1);
-    if (i + 1 < tokens.length) {
+    if (minN <= 1 && maxN >= 1) {
+      const unigram = model.vocabulary[tokens[i]];
+      if (unigram !== undefined) counts.set(unigram, (counts.get(unigram) ?? 0) + 1);
+    }
+    if (minN <= 2 && maxN >= 2 && i + 1 < tokens.length) {
       const bigram = model.vocabulary[`${tokens[i]} ${tokens[i + 1]}`];
       if (bigram !== undefined) counts.set(bigram, (counts.get(bigram) ?? 0) + 1);
     }

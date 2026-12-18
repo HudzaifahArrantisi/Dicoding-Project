@@ -167,6 +167,7 @@ daisuki-inventory/
 ## Catatan Perubahan Harian (Daily Changelog)
 
 ### 2026-12-18
+- **Perbaikan Ekspor Worker Classifier `ngram_range=(1, 1)` (`export_worker_classifier.py`, `worker-classifier.ts`, `test_monthly_archive.py`)**: Mengizinkan `ngram_range=(1, 1)` selain `(1, 2)` pada `export_pipeline()` saat GridSearchCV memilih unigram, menyertakan `ngram_range` pada output JSON, dan menyesuaikan `predictWorkerClassifier()` secara *backward-compatible*.
 - **Pengetatan Cross-Tenant Mitra di Jev Gatekeeper (`jev-decision.ts`, `jev-decision.test.ts`)**: Memperluas `CROSS_TENANT_SOFT_PATTERN` untuk memblokir prompt berskala Admin/lintas-cabang di Chat AI Mitra (evaluasi *cutoff*, *"mitra mana saja"*, ranking mitra, mitra pasif/tidak terjual) sebelum mencapai LLM beserta unit test regresi.
 
 ### 2026-12-17

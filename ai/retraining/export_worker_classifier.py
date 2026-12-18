@@ -18,13 +18,17 @@ def export_pipeline(pipeline: Pipeline) -> dict:
     classifier = pipeline.named_steps["classifier"]
     if not isinstance(vectorizer, CountVectorizer) or not isinstance(classifier, MultinomialNB):
         raise TypeError("Only CountVectorizer + MultinomialNB pipelines are supported")
-    if vectorizer.ngram_range != (1, 2) or vectorizer.binary or vectorizer.analyzer != "word":
-        raise ValueError("Unsupported vectorizer configuration")
+    if vectorizer.ngram_range not in ((1, 1), (1, 2)) or vectorizer.binary or vectorizer.analyzer != "word":
+        raise ValueError(
+            f"Unsupported vectorizer configuration: ngram_range={vectorizer.ngram_range!r}, "
+            f"binary={vectorizer.binary!r}, analyzer={vectorizer.analyzer!r}"
+        )
     return {
         "classes": classifier.classes_.tolist(),
         "class_log_prior": [round(float(x), 5) for x in classifier.class_log_prior_.tolist()],
         "feature_log_prob": [[round(float(x), 5) for x in row] for row in classifier.feature_log_prob_.tolist()],
         "vocabulary": {key: int(value) for key, value in vectorizer.vocabulary_.items()},
+        "ngram_range": [int(vectorizer.ngram_range[0]), int(vectorizer.ngram_range[1])],
     }
 
 
