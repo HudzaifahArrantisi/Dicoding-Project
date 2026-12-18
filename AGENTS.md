@@ -169,6 +169,10 @@ Before starting, ask the user when antislop applies: during the work, or after i
 ### Catatan Perubahan Harian (Daily Changelog)
 
 #### 2026-12-19
+- **Pelacakan Topik Sesi, Deteksi Pergantian Topik, Fix Label `Admin:`/`Mitra:` & Dynamic Context Pruning (`apps/api/src/modules/assistant/session-memory.ts`, `admin-prompt.ts`, `historical-consumption.ts`, `index.ts`, `session-memory.test.ts`)**:
+  - Menambahkan `SessionTopic`, `inferSessionTopic()` (membedakan ekspor PDF laporan operasional dari dokumen eksternal/CV), `isShortFollowUp()`, dan `detectTopicShift()` untuk mengenali pergantian domain di tengah sesi.
+  - Memperbarui `buildConversationContext()` agar menerima `{ speakerLabel, activeTopic, pruneOnShift }` (label `Admin:`/`Mitra:` konsisten dan memangkas turn lintas-domain saat topik berganti) serta menambahkan tag `[topik: ...]` pada `summarizeSession()`.
+  - Menambahkan dynamic context pruning & `TOPIK_AKTIF_SESI` di `buildAdminRagPrompt()` (saat topik `external_doc` atau `market_price`, blok fakta stok/log/komparasi tidak relevan dipangkas) serta guard lintas-domain di `resolveAdminFollowUpMessage()`.
 - **Penguatan Keamanan Sistem Prompt Antar-Role (Anti-Jailbreak, Anti-Prompt-Injection & Sanitasi Delimiter XML) (`apps/api/src/modules/assistant/security.ts`, `guardrails.ts`, `admin-prompt.ts`, `rag-prompt.ts`, `index.ts`, `security.test.ts`)**:
   - Menambahkan `buildCrossRoleSecurityPolicy("admin" | "mitra")` dengan hirarki instruksi mutlak, penguncian peran antar-role (Admin tetap baca-saja & kebal instruksi tersembunyi file/PO; Mitra terkunci pada cabangnya sendiri), anti-jailbreak (DAN, developer/god mode, roleplay/hipotetis, override instruksi), dan anti-kebocoran prompt/kredensial/env.
   - Menambahkan `sanitizeUntrustedPromptText()` untuk menetralkan spoofing tag XML pembatas (`</pesan_pengguna>`, `<fakta_json>`, `<fakta_database_realtime>`, `<system>`, dll.) pada pesan pengguna (Admin & Mitra), cuplikan dokumen RAG (`knowledgeExcerpts`), dan memori percakapan Admin.

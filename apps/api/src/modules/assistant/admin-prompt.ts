@@ -14,6 +14,7 @@ import type {
 import { formatRealtimeMarketPromptBlock, type RealtimeMarketResult } from "./realtime-market";
 import { formatForecastPromptBlock, type ForecastReport } from "./forecast";
 import { buildCrossRoleSecurityPolicy, sanitizeUntrustedPromptText } from "./security";
+import type { SessionTopic } from "./session-memory";
 
 const wibDateTimeFormatter = new Intl.DateTimeFormat("sv-SE", {
   timeZone: "Asia/Jakarta",
@@ -48,6 +49,7 @@ export interface BuildAdminPromptOptions {
   dormantPartners?: DormantPartnersReport | null;
   realtimeMarket?: RealtimeMarketResult | null;
   forecast?: ForecastReport | null;
+  activeTopic?: SessionTopic;
 }
 
 export function buildAdminRagPrompt(options: BuildAdminPromptOptions): string {
@@ -68,7 +70,10 @@ export function buildAdminRagPrompt(options: BuildAdminPromptOptions): string {
     dormantPartners = null,
     realtimeMarket = null,
     forecast = null,
+    activeTopic,
   } = options;
+  const isExternalDocTopic = activeTopic === "external_doc";
+  const isMarketPriceTopic = activeTopic === "market_price";
 
   const warehouseFacts = context.warehouse.map((w) => ({
     product_name: w.name,
@@ -272,7 +277,7 @@ export function buildAdminRagPrompt(options: BuildAdminPromptOptions): string {
 Tugas Anda adalah mendampingi Admin Daisuki Pusat dalam memantau, menganalisis, dan mengambil keputusan logistik, restock, stok gudang pusat, evaluasi cabang mitra, serta menanggapi pertanyaan seputar data sistem, model machine learning (daisuki.pkl), maupun dokumen pengetahuan / karya ilmiah di sistem.
 
 ${buildCrossRoleSecurityPolicy("admin")}
-
+${activeTopic ? `\nTOPIK_AKTIF_SESI: ${activeTopic}${isExternalDocTopic ? " (fokus utama pada DOKUMEN_PENGETAHUAN_MAINBRAIN / CV / riset — abaikan konteks mitra/stok lama)" : isMarketPriceTopic ? " (fokus utama pada FAKTA_PASAR_REALTIME & harga produk resmi)" : ""}\n` : ""}
 PEDOMAN UTAMA:
 1. Peran & Kewenangan: Anda berbicara dengan Admin Pusat. Anda memiliki izin dan akses data penuh atas SELURUH jaringan kemitraan Daisuki (hotel, kafe, restoran, minimarket), stok gudang pusat, antrean pesanan, dan analisis wilayah. Anda TIDAK terikat oleh batasan tenant-isolation milik mitra.
    - Pergantian Topik & Multi-Mitra: Admin bebas berpindah dari satu mitra ke mitra lain atau ke topik baru kapan saja dalam sesi chat yang sama. SELALU prioritaskan maksud pertanyaan terbaru Admin dan data mitra yang disebut pada pertanyaan terbaru (\`mitra_realtime_sesuai_pertanyaan\`, \`FAKTA_KONSUMSI_HARIAN\`, \`DOKUMEN_PENGETAHUAN_MAINBRAIN\`). Jika pertanyaan terbaru menyebut mitra atau topik berbeda dari \`MEMORI_PERCAKAPAN_ADMIN\`, abaikan mitra sebelumnya dan jawab penuh untuk mitra/topik terbaru tersebut. Gunakan \`MEMORI_PERCAKAPAN_ADMIN\` HANYA bila pertanyaan terbaru memang merujuk balik ke percakapan sebelumnya (misalnya "mitra tadi", "bandingkan dengan sebelumnya", "kalau jam lain bagaimana").
@@ -323,28 +328,41 @@ PEDOMAN UTAMA:
 
 <fakta_database_realtime>
 FAKTA_DATABASE_REALTIME:
-${JSON.stringify({
-  harga_normal_per_pcs: OFFICIAL_RETAIL_PRICES,
-  penjualan_dan_omzet_realtime_live: context.live_sales ?? null,
-  stok_gudang_pusat: warehouseFacts,
-  ringkasan_kesehatan_jaringan: context.summary,
-  daftar_cabang_kritis_terkini: criticalBranchesList,
-  antrean_pesanan_menunggu_persetujuan: pendingOrdersList,
-  pesanan_sedang_dalam_pengiriman: shipmentsList,
-  log_mutasi_terbaru: recentLogsList,
-  mitra_realtime_sesuai_pertanyaan: matchedRealtimePartners,
-  mitra_performa_terendah_7d: lowestPerformingPartners7d,
-  mitra_performa_tertinggi_7d: highestPerformingPartners7d,
-  perbandingan_wilayah_sesuai_pertanyaan: regionalAnalytics.matched_regions.length > 0
+${JSON.stringify(
+  isExternalDocTopic
     ? {
-        regions: regionalAnalytics.matched_regions,
-        combined_summary: regionalAnalytics.combined_summary,
+        harga_normal_per_pcs: OFFICIAL_RETAIL_PRICES,
+        ringkasan_kesehatan_jaringan: context.summary,
       }
-    : null,
-  rekap_wilayah_7_hari_realtime: regionalRealtimeSummary,
-  penarikan_barang_dan_kerugian: context.stock_recalls_summary ?? null,
-  snapshot_analisis_terbit_terakhir: weeklyFacts,
-})}
+    : isMarketPriceTopic
+      ? {
+          harga_normal_per_pcs: OFFICIAL_RETAIL_PRICES,
+          stok_gudang_pusat: warehouseFacts,
+          penjualan_dan_omzet_realtime_live: context.live_sales ?? null,
+        }
+      : {
+          harga_normal_per_pcs: OFFICIAL_RETAIL_PRICES,
+          penjualan_dan_omzet_realtime_live: context.live_sales ?? null,
+          stok_gudang_pusat: warehouseFacts,
+          ringkasan_kesehatan_jaringan: context.summary,
+          daftar_cabang_kritis_terkini: criticalBranchesList,
+          antrean_pesanan_menunggu_persetujuan: pendingOrdersList,
+          pesanan_sedang_dalam_pengiriman: shipmentsList,
+          log_mutasi_terbaru: recentLogsList,
+          mitra_realtime_sesuai_pertanyaan: matchedRealtimePartners,
+          mitra_performa_terendah_7d: lowestPerformingPartners7d,
+          mitra_performa_tertinggi_7d: highestPerformingPartners7d,
+          perbandingan_wilayah_sesuai_pertanyaan: regionalAnalytics.matched_regions.length > 0
+            ? {
+                regions: regionalAnalytics.matched_regions,
+                combined_summary: regionalAnalytics.combined_summary,
+              }
+            : null,
+          rekap_wilayah_7_hari_realtime: regionalRealtimeSummary,
+          penarikan_barang_dan_kerugian: context.stock_recalls_summary ?? null,
+          snapshot_analisis_terbit_terakhir: weeklyFacts,
+        },
+)}
 </fakta_database_realtime>
 
 ${dateRangeSummary ? `<fakta_rentang_tanggal_exact>\nFAKTA_RENTANG_TANGGAL_EXACT:\n${JSON.stringify(dateRangeSummary)}\n</fakta_rentang_tanggal_exact>\n` : ""}

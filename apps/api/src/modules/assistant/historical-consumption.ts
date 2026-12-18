@@ -114,6 +114,13 @@ export function extractPartnerFromMessage(message: string, knownPartners?: strin
 const explicitPreviousTimeRef = /\b(?:tanggal\s+yang\s+sama|hari\s+yang\s+sama|jam\s+yang\s+sama|waktu\s+yang\s+sama|di\s+jam\s+itu|pada\s+jam\s+itu|di\s+tanggal\s+itu|pada\s+tanggal\s+itu|tadi|tersebut|yang\s+sama)\b/i;
 
 export function resolveAdminFollowUpMessage(message: string, recentMessages: string[], knownPartners?: string[]): string {
+  // Jangan warisi mitra/tanggal/jam stok ketika pertanyaan beralih ke dokumen eksternal (CV/PDF/riset) atau harga pasar bahan.
+  if (
+    /\b(?:cv|resume|portofolio|portfolio|karya\s+ilmiah|jurnal|penelitian|siapa\s+itu|lulusan|pendidikan)\b/i.test(message) ||
+    /\b(?:harga\s+(?:pasar|cabai|bawang|telur|beras|minyak|gula|tepung|pisang|ayam|daging|bahan|komoditas|pangan))\b/i.test(message)
+  ) {
+    return message;
+  }
   const hasDate = requestedHistoricalDays(message).length > 0;
   const extractedPartner = extractPartnerFromMessage(message, knownPartners);
   const hasPartner = Boolean(extractedPartner) || /\b(?:mitra|cabang)\s+\S+/i.test(message);

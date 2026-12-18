@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { addSessionTurn, buildConversationContext, endSession, extractUserGoals, getSession, sessionKey, summarizeSession } from "./session-memory";
+import { addSessionTurn, buildConversationContext, detectTopicShift, endSession, extractUserGoals, getSession, inferSessionTopic, sessionKey, summarizeSession } from "./session-memory";
 
 function turn(id: string, message: string, reply = "Jawaban") {
   return { id, message, reply, intent: null, source: "llm" as const, feedback: null, created_at: new Date() };
@@ -71,4 +71,32 @@ test("summarizeSession membersihkan blok tool, tabel mentah, markdown, duplikat,
   expect(result).not.toContain("**");
   expect(result).not.toContain("Duplikat");
   expect(result).toContain("Rp 49.922.500");
+  expect(result).toContain("[topik: revenue]");
+});
+
+test("detectTopicShift memisahkan pergantian topik dan memangkas riwayat lintas domain dengan label Admin/Mitra", () => {
+  expect(inferSessionTopic("berapa stok Seblak cabang A?")).toBe("inventory");
+  expect(inferSessionTopic("siapa itu Dea menurut CV?")).toBe("external_doc");
+  expect(inferSessionTopic("harga cabai pasar hari ini berapa?")).toBe("market_price");
+  expect(inferSessionTopic("buatkan pdf laporan omset november dan desember")).toBe("revenue");
+
+  const session = [
+    turn("1", "berapa stok Basreng cabang Cendana?", "Sisa 12 pcs"),
+    turn("2", "siapa itu Dea menurut CV?", "Dea adalah spesialis data science."),
+  ];
+  const shift = detectTopicShift("siapa itu Dea menurut CV?", [session[0]]);
+  expect(shift.isTopicShift).toBe(true);
+  expect(shift.currentTopic).toBe("external_doc");
+  expect(shift.previousTopic).toBe("inventory");
+
+  // Follow-up pendek mempertahankan topik CV
+  const followUp = detectTopicShift("dia lulusan mana?", session);
+  expect(followUp.isTopicShift).toBe(false);
+  expect(followUp.currentTopic).toBe("external_doc");
+
+  // Label Admin vs Mitra + pruning saat topik berganti ke external_doc
+  const adminCtx = buildConversationContext(session, { speakerLabel: "Admin", activeTopic: "external_doc", pruneOnShift: true });
+  expect(adminCtx).toContain("Admin: siapa itu Dea menurut CV?");
+  expect(adminCtx).not.toContain("Basreng cabang Cendana");
+  expect(adminCtx).not.toContain("Mitra:");
 });
