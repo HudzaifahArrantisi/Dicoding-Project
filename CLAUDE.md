@@ -167,6 +167,7 @@ daisuki-inventory/
 ## Catatan Perubahan Harian (Daily Changelog)
 
 ### 2026-12-19
+- **Perbaikan Sinkronisasi Stok Modal Penarikan (`admin.tsx`)**: Mengaktifkan `admin-stocks` pada tab `recalls` + auto-refetch saat modal `Tarik stok mitra` dibuka, menghapus auto-select mitra pertama tanpa target, menyinkronkan produk secara reaktif saat ganti mitra, serta menampilkan chip mitra terpilih dan label nama mitra/gabungan di daftar `Produk yang ditarik`.
 - **Penggabungan 3 Kartu Log & Data Menjadi 1 Tabel Terpusat (`admin.tsx`)**: Menggabungkan `Penjualan & pasokan mitra`, `Perbandingan penjualan`, dan `Cabang` menjadi 1 kartu **`Penjualan, pasokan & cabang`** (grid 2×2) dan 1 modal `LiveWeeklyAnalysis` lengkap dengan 4 kartu perbandingan produk interaktif, pencarian, switch mode `Per produk` / `Per cabang`, sort, label periode dinamis, serta reflow mobile.
 
 ### 2026-12-18

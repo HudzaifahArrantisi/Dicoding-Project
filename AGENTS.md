@@ -169,6 +169,9 @@ Before starting, ask the user when antislop applies: during the work, or after i
 ### Catatan Perubahan Harian (Daily Changelog)
 
 #### 2026-12-19
+- **Perbaikan Sinkronisasi Stok & Pilihan Mitra pada Modal Penarikan Stok (`apps/web/src/routes/admin.tsx`)**:
+  - Mengaktifkan query `admin-stocks` saat berada di tab `recalls` serta memicu `query.refetch()` dan `recalls.refetch()` ketika modal `Tarik stok mitra` dibuka agar angka stok selalu sesuai kondisi asli terbaru di database.
+  - Menghapus auto-select mitra pertama saat modal dibuka tanpa target tertentu, mengganti sinkronisasi produk menjadi reaktif (`useEffect`) dengan *functional state update* dan pengurutan produk deterministik, serta menampilkan chip mitra terpilih (lengkap dengan stok & tombol hapus) dan label pemilik stok pada bagian `Produk yang ditarik`.
 - **Integrasi Otomatis Referensi Eksternal (RAG Privat Admin) ke Pipeline Training Analisis (`apps/api/scripts/analysis-actions-runner.ts`, `apps/api/src/lib/analysis-runs.ts`, `ai/retraining/train.py`, `ai/retraining/test_train_modes.py`, `apps/web/src/components/inventory/analysis-run-preview-modal.tsx`, `apps/web/src/routes/admin.tsx`)**:
   - Mengubah staging `stageRawReferences(true)` pada runner GitHub Actions dan lokal agar file unggahan Admin di `Referensi & analisis` selalu ikut di-stage saat tahap training berjalan (tanpa menarik file migrasi yang tidak relevan).
   - Memperbarui `run_retraining_loop()` di `train.py` agar mode `analysis` sekaligus mengindeks file `raw_references` yang tersedia ke `bundle["raw_pdf_retrieval"]` (`visibility: "private"`, terpisah dari data operasional & Mitra) di samping `analysis_retrieval`, mencatat metadata (`raw_reference_files`, `raw_reference_chunks`, `raw_reference_sha256`), serta menampilkan peringatan aman jika ada file yang gagal diekstrak tanpa menggagalkan training analisis mingguan.

@@ -4228,7 +4228,7 @@ function AdminDashboard() {
   const stocks = useQuery<StockItem[]>({
     queryKey: ['admin-stocks'],
     queryFn: () => getStocks(),
-    enabled: user?.role === 'admin' && (tab === 'stocks' || tab === 'orders'),
+    enabled: user?.role === 'admin' && (tab === 'stocks' || tab === 'orders' || tab === 'recalls'),
     staleTime: Infinity,
   })
   const centralProducts = useQuery<Product[]>({
@@ -6178,7 +6178,9 @@ function StockPanel({
         }
       }
     }
-    return Array.from(map.values())
+    return Array.from(map.values()).sort((a, b) =>
+      a.product_name.localeCompare(b.product_name, 'id-ID'),
+    )
   }, [pendingProductIdsByPartner, recallSelectedPartners])
 
   const recallTargetPendingIds = useMemo(
@@ -6206,11 +6208,10 @@ function StockPanel({
   }, [recallSelectedPartners])
 
   const openRecallModal = (targetPartnerId?: string) => {
-    const fallbackPartnerId =
-      targetPartnerId ?? recallablePartners.at(0)?.partner_id ?? ''
-    const initialIds = fallbackPartnerId ? [fallbackPartnerId] : []
-    const group =
-      allPartnerStockGroups.find((g) => g.partner_id === fallbackPartnerId) ?? null
+    const initialIds = targetPartnerId ? [targetPartnerId] : []
+    const group = targetPartnerId
+      ? (allPartnerStockGroups.find((g) => g.partner_id === targetPartnerId) ?? null)
+      : null
     const pendingIds = group
       ? pendingProductIdsByPartner.get(group.partner_id)
       : undefined
@@ -6224,21 +6225,43 @@ function StockPanel({
     setRecallReason('')
     setConfirmPartnerName('')
     setRecallModalOpen(true)
+    void query.refetch()
+    void recalls.refetch()
   }
 
-  const syncProductSelectionForPartners = (nextPartnerIds: string[]) => {
-    const idSet = new Set<string>()
-    for (const pid of nextPartnerIds) {
-      const group = recallablePartners.find((g) => g.partner_id === pid)
-      const pendingIds = pendingProductIdsByPartner.get(pid)
-      for (const item of group?.items ?? []) {
-        if (item.current_qty > 0 && !pendingIds?.has(item.product_id)) {
-          idSet.add(item.product_id)
-        }
-      }
+  const recallPartnerSelectionKey = useMemo(
+    () => [...recallSelectedPartnerIds].sort().join(','),
+    [recallSelectedPartnerIds],
+  )
+  const prevRecallPartnerSelectionKeyRef = useRef<string>('')
+
+  useEffect(() => {
+    if (!recallModalOpen) {
+      prevRecallPartnerSelectionKeyRef.current = ''
+      return
     }
-    setSelectedRecallProductIds(Array.from(idSet))
-  }
+    const partnerSelectionChanged =
+      prevRecallPartnerSelectionKeyRef.current !== recallPartnerSelectionKey
+    prevRecallPartnerSelectionKeyRef.current = recallPartnerSelectionKey
+
+    if (recallSelectedPartnerIds.length === 0) {
+      setSelectedRecallProductIds([])
+      return
+    }
+
+    if (partnerSelectionChanged) {
+      setSelectedRecallProductIds(recallModalEligibleProductIds)
+      return
+    }
+
+    const eligibleSet = new Set(recallModalEligibleProductIds)
+    setSelectedRecallProductIds((prev) => prev.filter((id) => eligibleSet.has(id)))
+  }, [
+    recallModalOpen,
+    recallPartnerSelectionKey,
+    recallSelectedPartnerIds.length,
+    recallModalEligibleProductIds,
+  ])
 
   const createRecall = useMutation({
     mutationFn: async () => {
@@ -7637,14 +7660,14 @@ function StockPanel({
                     <button
                       type="button"
                       onClick={() => {
-                        const nextIds = Array.from(
-                          new Set([
-                            ...recallSelectedPartnerIds,
-                            ...filteredModalPartners.map((g) => g.partner_id),
-                          ]),
+                        setRecallSelectedPartnerIds((prev) =>
+                          Array.from(
+                            new Set([
+                              ...prev,
+                              ...filteredModalPartners.map((g) => g.partner_id),
+                            ]),
+                          ),
                         )
-                        setRecallSelectedPartnerIds(nextIds)
-                        syncProductSelectionForPartners(nextIds)
                         setConfirmPartnerName('')
                       }}
                       disabled={filteredModalPartners.length === 0 || createRecall.isPending}
@@ -7710,6 +7733,47 @@ function StockPanel({
                   </div>
                 </div>
 
+                {recallSelectedPartners.length > 0 ? (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {recallSelectedPartners.slice(0, 6).map((group) => {
+                      const pendingIds = pendingProductIdsByPartner.get(group.partner_id)
+                      const totalAvail = group.items
+                        .filter((item) => item.current_qty > 0 && !pendingIds?.has(item.product_id))
+                        .reduce((sum, item) => sum + item.current_qty, 0)
+                      return (
+                        <span
+                          key={group.partner_id}
+                          className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-crit/30 bg-crit-bg/45 py-1 pl-2.5 pr-1.5 text-xs text-ink-900"
+                        >
+                          <span className="truncate max-w-[180px] font-medium">{group.partner_name}</span>
+                          <span className="shrink-0 tabular-nums text-muted">
+                            {totalAvail.toLocaleString('id-ID')} pcs
+                          </span>
+                          <button
+                            type="button"
+                            disabled={createRecall.isPending}
+                            aria-label={`Batalkan pilihan ${group.partner_name}`}
+                            onClick={() => {
+                              setRecallSelectedPartnerIds((prev) =>
+                                prev.filter((id) => id !== group.partner_id),
+                              )
+                              setConfirmPartnerName('')
+                            }}
+                            className="grid size-5 shrink-0 place-items-center rounded-full text-crit-fg hover:bg-crit/15 cursor-pointer"
+                          >
+                            <X className="size-3" aria-hidden="true" />
+                          </button>
+                        </span>
+                      )
+                    })}
+                    {recallSelectedPartners.length > 6 ? (
+                      <span className="text-xs text-muted tabular-nums">
+                        +{recallSelectedPartners.length - 6} mitra lainnya
+                      </span>
+                    ) : null}
+                  </div>
+                ) : null}
+
                 <div className="max-h-44 divide-y divide-line overflow-y-auto rounded-lg border border-line">
                   {filteredModalPartners.length === 0 ? (
                     <p className="p-4 text-center text-xs text-muted">
@@ -7736,11 +7800,12 @@ function StockPanel({
                               checked={checked}
                               disabled={createRecall.isPending}
                               onChange={(event) => {
-                                const nextIds = event.target.checked
-                                  ? Array.from(new Set([...recallSelectedPartnerIds, group.partner_id]))
-                                  : recallSelectedPartnerIds.filter((id) => id !== group.partner_id)
-                                setRecallSelectedPartnerIds(nextIds)
-                                syncProductSelectionForPartners(nextIds)
+                                const isChecked = event.target.checked
+                                setRecallSelectedPartnerIds((prev) =>
+                                  isChecked
+                                    ? Array.from(new Set([...prev, group.partner_id]))
+                                    : prev.filter((id) => id !== group.partner_id),
+                                )
                                 setConfirmPartnerName('')
                               }}
                               className="size-4 shrink-0 rounded border-line accent-crit"
@@ -7764,9 +7829,17 @@ function StockPanel({
               {recallSelectedPartners.length > 0 ? (
                 <div className="space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-sm font-semibold text-ink-950">
-                      Produk yang ditarik
-                    </span>
+                    <div className="min-w-0">
+                      <span className="text-sm font-semibold text-ink-950">
+                        Produk yang ditarik
+                      </span>
+                      <span className="ml-1.5 text-xs text-muted">
+                        · {recallTarget ? recallTarget.partner_name : `Gabungan ${recallSelectedPartners.length} mitra`}
+                      </span>
+                      {query.isFetching ? (
+                        <span className="ml-2 text-[11px] text-muted">Menyinkronkan stok...</span>
+                      ) : null}
+                    </div>
                     <div className="flex items-center gap-2 text-xs">
                       <button
                         type="button"
@@ -7871,7 +7944,11 @@ function StockPanel({
                     )
                   })()}
                 </div>
-              ) : null}
+              ) : (
+                <div className="rounded-lg border border-dashed border-line bg-paper/50 px-4 py-3 text-center text-xs text-muted">
+                  Pilih minimal 1 mitra cabang di atas untuk melihat rincian stok produk yang bisa ditarik.
+                </div>
+              )}
 
               {/* 3. Alasan Penarikan */}
               <div className="space-y-2">
