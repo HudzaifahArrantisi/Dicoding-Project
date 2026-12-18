@@ -70,6 +70,7 @@ export function AnalysisRunPreviewModal({
   continuing,
   onOpenChange,
   onContinue,
+  externalReferences = [],
 }: {
   run: AnalysisRun | null
   artifacts?: AnalysisArtifacts
@@ -78,6 +79,7 @@ export function AnalysisRunPreviewModal({
   continuing: boolean
   onOpenChange: (open: boolean) => void
   onContinue: () => void
+  externalReferences?: Array<{ id: string; file_name: string; category: string }>
 }) {
   const [showTechnical, setShowTechnical] = useState(false)
   const [technicalTab, setTechnicalTab] = useState<TechnicalTab>('report')
@@ -209,6 +211,22 @@ export function AnalysisRunPreviewModal({
                 unit="catatan"
               />
             </div>
+            {externalReferences.length > 0 ? (
+              <div className="mt-2.5 rounded-[12px] border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[12px] leading-[16px] font-semibold text-[var(--ink)]">
+                    Referensi eksternal (RAG privat Admin)
+                  </span>
+                  <StatusBadge tone="neutral" hideDot>
+                    <span className="tabular-nums">{externalReferences.length} file</span>
+                  </StatusBadge>
+                </div>
+                <p className="mt-1 truncate text-[12px] leading-[17px] text-[var(--ink-muted)]" title={externalReferences.map((f) => f.file_name).join(', ')}>
+                  {externalReferences.slice(0, 3).map((f) => f.file_name).join(', ')}
+                  {externalReferences.length > 3 ? ` +${externalReferences.length - 3} lainnya` : ''}
+                </p>
+              </div>
+            ) : null}
           </section>
 
           <section
@@ -241,6 +259,17 @@ export function AnalysisRunPreviewModal({
                   Konteks jawaban Chatbot AI agar mengikuti data periode ini.
                 </span>
               </li>
+              {externalReferences.length > 0 ? (
+                <li className="flex items-start gap-2">
+                  <span
+                    className="mt-2 size-1.5 shrink-0 rounded-full bg-[var(--brand)]"
+                    aria-hidden="true"
+                  />
+                  <span>
+                    Indeks RAG privat Admin untuk {externalReferences.length} file referensi eksternal (terpisah dari data operasional &amp; Mitra).
+                  </span>
+                </li>
+              ) : null}
             </ul>
           </section>
 

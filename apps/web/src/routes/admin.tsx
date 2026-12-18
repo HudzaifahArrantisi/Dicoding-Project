@@ -3193,6 +3193,16 @@ function AIInsightsPanel({
     queryFn: () => getWeeklySummary(),
   })
 
+  const rawReferencesQuery = useQuery<{ files: RawReference[] }>({
+    queryKey: ['admin-raw-references'],
+    queryFn: getRawReferences,
+    enabled: previewOpen,
+  })
+  const adminExternalReferences = useMemo(
+    () => (rawReferencesQuery.data?.files ?? []).filter((file) => file.origin === 'admin'),
+    [rawReferencesQuery.data?.files],
+  )
+
   const [activeModal, setActiveModal] = useState<
     'products' | 'partners' | 'regions' | 'reporting' | null
   >(null)
@@ -3754,6 +3764,7 @@ function AIInsightsPanel({
             loading={artifacts.isLoading || analysisRuns.isLoading}
             continuing={startingAi || selectedAnalysisRun?.status === 'processing'}
             onContinue={() => void handleContinueWithArtifacts()}
+            externalReferences={adminExternalReferences}
           />
         </>
       )}

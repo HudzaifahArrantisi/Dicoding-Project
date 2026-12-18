@@ -387,18 +387,19 @@ def run_retraining_loop(training_source: str = "analysis") -> bool:
         # 2. Pipeline Klasifikasi Operasional Database & Intent
         texts, labels = csv_texts, csv_labels
         risk_training_source = "data_science_csv"
-        raw_paths = list_raw_references() if training_source == "raw_references" else []
+        raw_paths = list_raw_references()
         raw_input_sha256: str | None = None
-        if training_source == "raw_references":
-            if not raw_paths:
-                raise ValueError("Belum ada file referensi mentah di database untuk training")
-            texts, labels = [], []
-            risk_training_source = "raw_references"
+        if raw_paths:
             raw_digest = hashlib.sha256()
             for path in raw_paths:
                 raw_digest.update(path.relative_to(RAW_DIR).as_posix().encode("utf-8"))
                 raw_digest.update(path.read_bytes())
             raw_input_sha256 = raw_digest.hexdigest()
+        if training_source == "raw_references":
+            if not raw_paths:
+                raise ValueError("Belum ada file referensi mentah di database untuk training")
+            texts, labels = [], []
+            risk_training_source = "raw_references"
         intent_texts, intent_labels = build_intent_samples()
         previous_bundle: dict[str, Any] = {}
         if MODEL_OUTPUT_FILE.is_file():
@@ -447,8 +448,29 @@ def run_retraining_loop(training_source: str = "analysis") -> bool:
                                                   BASE_DIR.parent / "data" / "private" / "runs" / historical_id)
             if training_source == "analysis":
                 historical = build_analysis_index(handoff.parent, historical, stage_dir())
+                if raw_paths:
+                    try:
+                        raw_index = build_raw_reference_index(raw_paths, RAW_DIR)
+                        bundle["raw_pdf_retrieval"] = raw_index
+                        bundle["mainbrain_meta"]["raw_reference_files"] = len(raw_paths)
+                        bundle["mainbrain_meta"]["raw_reference_chunks"] = len(raw_index.get("documents", []))
+                        bundle["mainbrain_meta"]["raw_reference_sha256"] = raw_input_sha256
+                        LOGGER.info(
+                            "Referensi eksternal privat ikut terindeks bersama analisis: %d file, %d cuplikan",
+                            len(raw_paths),
+                            len(raw_index.get("documents", [])),
+                        )
+                    except ValueError as raw_error:
+                        LOGGER.warning(
+                            "Referensi eksternal tidak dapat diindeks bersama analisis (indeks lama dipertahankan): %s",
+                            raw_error,
+                        )
             else:
-                bundle["raw_pdf_retrieval"] = build_raw_reference_index(raw_paths)
+                raw_index = build_raw_reference_index(raw_paths, RAW_DIR)
+                bundle["raw_pdf_retrieval"] = raw_index
+                bundle["mainbrain_meta"]["raw_reference_files"] = len(raw_paths)
+                bundle["mainbrain_meta"]["raw_reference_chunks"] = len(raw_index.get("documents", []))
+                bundle["mainbrain_meta"]["raw_reference_sha256"] = raw_input_sha256
             if historical:
                 bundle["analysis_retrieval"] = historical
         if len(set(labels)) >= 2:

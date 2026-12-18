@@ -132,6 +132,54 @@ class TrainingCommandTests(unittest.TestCase):
             self.assertTrue(matches)
             self.assertEqual(matches[0]["source"], "pdf/CV Contoh.txt")
 
+    def test_analysis_run_also_indexes_staged_raw_references_privately(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            raw = root / "raw"
+            (raw / "docs").mkdir(parents=True)
+            cv = raw / "docs" / "CV Dea.txt"
+            cv.write_text(
+                "Dea adalah spesialis data science yang berpengalaman di bidang inventaris, Python, dan analitik retail.",
+                encoding="utf-8",
+            )
+            csv_file = root / "category_all_data_clean.csv"
+            csv_file.write_text("col\nval\n", encoding="utf-8")
+            model_out = root / "daisuki.pkl"
+            temp_out = root / "daisuki.pkl.tmp"
+            saved_bundle = {}
+
+            def capture_save(bundle, dest, tmp):
+                saved_bundle.update(bundle)
+
+            fake_analysis_index = {"documents": [{"source": "analysis", "period": "2026-12-01 sampai 2026-12-07"}]}
+            with patch.object(train, "RAW_DIR", raw), \
+                 patch.object(train, "MODEL_OUTPUT_FILE", model_out), \
+                 patch.object(train, "TEMP_MODEL_FILE", temp_out), \
+                 patch.object(train, "run_id", return_value="11111111-1111-4111-8111-111111111111"), \
+                 patch.object(train, "source_file", return_value=csv_file), \
+                 patch.object(train, "verify_manifest"), \
+                 patch.object(train, "_emit_ai_category_files"), \
+                 patch.object(train, "prepare_handoff", return_value=(["stok rendah", "stok aman"], ["urgent_restock", "normal"], 2)), \
+                 patch.object(train, "scan_and_generate_mainbrain", return_value={"total": 0, "success": 0, "failed": 0}), \
+                 patch.object(train, "build_intent_samples", return_value=(["halo", "cek stok"], ["sapaan", "cek_stok"])), \
+                 patch.object(train, "train_pipeline", return_value=object()), \
+                 patch.object(train, "collect_mainbrain_knowledge_snippets", return_value=[]), \
+                 patch.object(train, "build_knowledge_index", return_value={"documents": []}), \
+                 patch.object(train, "build_monthly_archive_from_db", return_value=[]), \
+                 patch.object(train, "build_analysis_index", return_value=fake_analysis_index), \
+                 patch.object(train, "list_raw_references", return_value=[cv]), \
+                 patch.object(train, "save_model_safely", side_effect=capture_save):
+                self.assertTrue(train.run_retraining_loop("analysis"))
+
+            self.assertEqual(saved_bundle["analysis_retrieval"], fake_analysis_index)
+            self.assertIn("raw_pdf_retrieval", saved_bundle)
+            matches = search_raw_reference(saved_bundle["raw_pdf_retrieval"], "siapa itu dea?")
+            self.assertTrue(matches)
+            self.assertEqual(matches[0]["source"], "docs/CV Dea.txt")
+            self.assertEqual(matches[0]["visibility"], "private")
+            self.assertEqual(saved_bundle["mainbrain_meta"]["raw_reference_files"], 1)
+            self.assertGreaterEqual(saved_bundle["mainbrain_meta"]["raw_reference_chunks"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()

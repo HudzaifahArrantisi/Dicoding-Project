@@ -169,6 +169,10 @@ Before starting, ask the user when antislop applies: during the work, or after i
 ### Catatan Perubahan Harian (Daily Changelog)
 
 #### 2026-12-19
+- **Integrasi Otomatis Referensi Eksternal (RAG Privat Admin) ke Pipeline Training Analisis (`apps/api/scripts/analysis-actions-runner.ts`, `apps/api/src/lib/analysis-runs.ts`, `ai/retraining/train.py`, `ai/retraining/test_train_modes.py`, `apps/web/src/components/inventory/analysis-run-preview-modal.tsx`, `apps/web/src/routes/admin.tsx`)**:
+  - Mengubah staging `stageRawReferences(true)` pada runner GitHub Actions dan lokal agar file unggahan Admin di `Referensi & analisis` selalu ikut di-stage saat tahap training berjalan (tanpa menarik file migrasi yang tidak relevan).
+  - Memperbarui `run_retraining_loop()` di `train.py` agar mode `analysis` sekaligus mengindeks file `raw_references` yang tersedia ke `bundle["raw_pdf_retrieval"]` (`visibility: "private"`, terpisah dari data operasional & Mitra) di samping `analysis_retrieval`, mencatat metadata (`raw_reference_files`, `raw_reference_chunks`, `raw_reference_sha256`), serta menampilkan peringatan aman jika ada file yang gagal diekstrak tanpa menggagalkan training analisis mingguan.
+  - Menambahkan ringkasan daftar file `Referensi eksternal (RAG privat Admin)` pada modal `Ringkasan Data Training AI` serta unit test regresi di `test_train_modes.py`.
 - **Penggabungan 3 Kartu Log & Data Menjadi 1 Grid & 1 Tabel Terpusat (`apps/web/src/routes/admin.tsx`)**:
   - Menggabungkan kartu `Penjualan & pasokan mitra`, `Perbandingan penjualan`, dan `Cabang` menjadi 1 kartu **`Penjualan, pasokan & cabang`** sehingga grid halaman `Log & Data` menjadi 4 kartu simetris 2×2.
   - Merombak `LiveWeeklyAnalysis` menjadi 1 modal terpusat yang memuat seluruh data ketiga kartu sebelumnya: 4 kartu ringkasan perbandingan produk yang dapat diklik sebagai filter, pencarian mitra/wilayah/produk, tombol switch mode `Per produk` vs `Per cabang`, pengurutan (`Sisa stok terendah`, `Penjualan tertinggi`, `Nama mitra (A-Z)`), label periode dinamis mengikuti filter kalender aktif, serta layout daftar kartu khusus mobile tanpa scroll horizontal.

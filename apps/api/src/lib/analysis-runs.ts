@@ -324,7 +324,7 @@ export async function processAnalysisRun(id: string, actorId: string, requestedT
           await writeFile(resolve(aiRunDir(id), "daisuki.pkl"), previousModel);
         }
       }
-      const staged = await stageRawReferences(trainingSource === "raw_references");
+      const staged = await stageRawReferences(true);
       cleanupRaw = staged.cleanup;
       for (const job of jobs) {
         steps.push({ label: job.label, status: "running" });

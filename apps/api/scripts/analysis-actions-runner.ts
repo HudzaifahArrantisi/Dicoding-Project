@@ -149,7 +149,7 @@ try {
       }
       historicalRunIds.push(previousRun.id);
     }
-    const staged = await stageRawReferences(trainingSource === "raw_references");
+    const staged = await stageRawReferences(true);
     cleanup = staged.cleanup;
     const active = await getActiveRunId();
     if (active) {
