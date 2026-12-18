@@ -28,7 +28,7 @@ export const analysisModule = new Elysia({ prefix: "/analysis" })
     if (user.role !== "admin") { set.status = 403; return { error: "Hanya Admin dapat melihat referensi mentah" }; }
     return { files: await listRawReferences() };
   })
-  .post("/raw-references", async ({ headers, request, set }) => {
+  .post("/raw-references", async ({ headers, body, request, set }) => {
     const user = await getAuthUser(headers);
     if (!user) { set.status = 401; return { error: "Unauthorized" }; }
     if (user.role !== "admin") { set.status = 403; return { error: "Hanya Admin dapat mengunggah referensi mentah" }; }
@@ -37,8 +37,15 @@ export const analysisModule = new Elysia({ prefix: "/analysis" })
     if (!headers["content-type"]?.startsWith("multipart/form-data")) {
       set.status = 415; return { error: "Gunakan unggahan multipart/form-data" };
     }
-    const form = await request.formData();
-    const file = form.get("file");
+    const parsedFile =
+      body && typeof body === "object" && "file" in body
+        ? (body as Record<string, unknown>).file
+        : undefined;
+    const file = parsedFile instanceof File
+      ? parsedFile
+      : request.bodyUsed
+        ? null
+        : (await request.formData()).get("file");
     if (!(file instanceof File)) { set.status = 422; return { error: "Pilih satu file untuk diunggah" }; }
     try {
       const saved = await saveRawReference(file, user.userId);
@@ -198,6 +205,17 @@ export const analysisModule = new Elysia({ prefix: "/analysis" })
     if (user.role !== "data_science" && user.role !== "admin") { set.status = 403; return { error: "Hanya Admin atau Data Science dapat membuat laporan" }; }
     if (!validPeriod(body.start_date, body.end_date)) {
       set.status = 422; return { error: "Periode harus tanggal valid, maksimal 31 hari, dan tidak boleh di masa depan" };
+    }
+    const [activeSamePeriod] = await db.select({ id: analysisRuns.id, status: analysisRuns.status })
+      .from(analysisRuns)
+      .where(and(
+        eq(analysisRuns.start_date, body.start_date),
+        eq(analysisRuns.end_date, body.end_date),
+        inArray(analysisRuns.status, ["creating", "processing"]),
+      )).limit(1);
+    if (activeSamePeriod) {
+      set.status = 409;
+      return { error: "Analisis untuk periode ini masih berjalan. Tunggu sampai selesai." };
     }
     const id = await createAnalysisDraft(body.start_date, body.end_date, user.userId, { async: true });
     set.status = 202;

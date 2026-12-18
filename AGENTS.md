@@ -169,6 +169,14 @@ Before starting, ask the user when antislop applies: during the work, or after i
 ### Catatan Perubahan Harian (Daily Changelog)
 
 #### 2026-12-19
+- **Optimasi Pipeline RAG, Shard Pruning CF KV & Anti-Tumpuk Run Periode Sama (`apps/api/src/modules/assistant/index.ts`, `ai/retraining/analysis_index.py`, `ai/retraining/knowledge_index.py`, `ai/retraining/train.py`, `ai/retraining/export_worker_classifier.py`, `apps/api/src/modules/analysis/index.ts`, `apps/api/src/lib/analysis-runs.ts`, `apps/api/scripts/analysis-actions-runner.ts`)**:
+  - Memisahkan kuota `knowledgeExcerpts` pada Chat AI Admin (`raw` maks 3, `analysis` maks 4, `public` maks 2) agar isi CV/referensi eksternal tidak terpotong oleh `.slice(0, 5)` saat `analysisExcerpts` penuh.
+  - Menambahkan mode `vectorize=False` di `build_analysis_index()` sehingga `train.py` hanya menjalankan `TfidfVectorizer.fit_transform()` **1 kali** di akhir seluruh run historis.
+  - Menambahkan `prune_retrieval_shard()` di `export_worker_classifier.py` agar setiap shard `daisuki-history-*.json` hanya menyimpan vocabulary & IDF fitur yang benar-benar dipakai shard tersebut, serta menambahkan `metadata.indexed_raw_sources`, `metadata.retrieval_stats`, dan log ukuran/chunk/vocab ekspor.
+  - Mengoptimalkan `TfidfVectorizer` di `analysis_index.py` & `knowledge_index.py` (`sublinear_tf=True`, `min_df=2` dengan fallback aman `1`, `max_features=12000`) untuk mengurangi noise n-gram dan ukuran JSON KV.
+  - Mencegah penumpukan run periode sama: `POST /analysis/runs` mengembalikan `409` jika periode yang sama masih `creating`/`processing`, dan `pruneStalePeriodRuns()` otomatis menghapus run lama non-aktif berstatus `draft`/`failed`/`rejected` (`ON DELETE CASCADE` ke `analysis_run_artifacts`) setelah draft baru sukses tersimpan.
+- **Perbaikan HTTP 500 `Body has already been used` saat Upload Referensi Eksternal (`apps/api/src/modules/analysis/index.ts`)**:
+  - Memperbaiki handler `POST /analysis/raw-references` agar mengambil file dari `body.file` yang sudah diparse otomatis oleh Elysia (`aot: false`), dengan fallback `request.formData()` hanya jika `!request.bodyUsed`, sehingga tidak lagi memicu error `Body has already been used` di Cloudflare Workers.
 - **Perbaikan Sinkronisasi Stok & Pilihan Mitra pada Modal Penarikan Stok (`apps/web/src/routes/admin.tsx`)**:
   - Mengaktifkan query `admin-stocks` saat berada di tab `recalls` serta memicu `query.refetch()` dan `recalls.refetch()` ketika modal `Tarik stok mitra` dibuka agar angka stok selalu sesuai kondisi asli terbaru di database.
   - Menghapus auto-select mitra pertama saat modal dibuka tanpa target tertentu, mengganti sinkronisasi produk menjadi reaktif (`useEffect`) dengan *functional state update* dan pengurutan produk deterministik, serta menampilkan chip mitra terpilih (lengkap dengan stok & tombol hapus) dan label pemilik stok pada bagian `Produk yang ditarik`.

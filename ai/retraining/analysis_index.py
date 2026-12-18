@@ -110,7 +110,37 @@ def _load_category_map(folder: Path, all_data_payload: dict) -> dict[str, dict]:
     return categories
 
 
-def build_analysis_index(folder: Path, previous_index: dict | None = None, ai_folder: Path | None = None) -> dict:
+def _fit_analysis_tfidf(docs: list[dict], max_features: int = 12000):
+    texts = [item["excerpt"] for item in docs]
+    min_df = 2 if len(texts) >= 4 else 1
+    try:
+        vectorizer = TfidfVectorizer(
+            analyzer="char_wb",
+            ngram_range=(3, 5),
+            max_features=max_features,
+            sublinear_tf=True,
+            min_df=min_df,
+        )
+        vectors = vectorizer.fit_transform(texts)
+    except ValueError:
+        vectorizer = TfidfVectorizer(
+            analyzer="char_wb",
+            ngram_range=(3, 5),
+            max_features=max_features,
+            sublinear_tf=True,
+            min_df=1,
+        )
+        vectors = vectorizer.fit_transform(texts)
+    return vectorizer, vectors
+
+
+def build_analysis_index(
+    folder: Path,
+    previous_index: dict | None = None,
+    ai_folder: Path | None = None,
+    *,
+    vectorize: bool = True,
+) -> dict:
     all_data_path = folder / "category_all_data.json"
     summary_path = folder / "weekly_analytics_summary.json"
     all_data_payload = (
@@ -292,13 +322,17 @@ def build_analysis_index(folder: Path, previous_index: dict | None = None, ai_fo
                          "excerpt": f"Hasil AI Engineer periode {period}: {json.dumps(facts, ensure_ascii=False)[:1600]}"})
     previous_documents = (previous_index or {}).get("documents") or []
     current_week = categories["partners"]["start_date"]
-    docs.extend(item for item in previous_documents if isinstance(item, dict) and
-                str(item.get("period", "")).split(" sampai ")[0] != current_week and
-                isinstance(item.get("excerpt"), str))
+    docs.extend(
+        item for item in previous_documents
+        if isinstance(item, dict)
+        and str(item.get("period", "")).split(" sampai ")[0] != current_week
+        and isinstance(item.get("excerpt"), str)
+    )
     if not docs:
         return {"documents": []}
-    vectorizer = TfidfVectorizer(analyzer="char_wb", ngram_range=(3, 5), max_features=30000)
-    vectors = vectorizer.fit_transform([item["excerpt"] for item in docs])
+    if not vectorize:
+        return {"documents": docs}
+    vectorizer, vectors = _fit_analysis_tfidf(docs)
     return {"documents": docs, "vectorizer": vectorizer, "vectors": vectors}
 
 

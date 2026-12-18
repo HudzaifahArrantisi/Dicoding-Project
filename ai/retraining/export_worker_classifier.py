@@ -53,6 +53,41 @@ def export_retrieval(index: dict) -> dict | None:
     }
 
 
+def prune_retrieval_shard(index: dict, positions: list[int]) -> dict:
+    """Keep only vocabulary and IDF entries referenced by the selected documents."""
+    used_indices: set[int] = set()
+    for pos in positions:
+        for col, _ in index["vectors"][pos]:
+            used_indices.add(int(col))
+    sorted_old = sorted(used_indices)
+    remap = {old_idx: new_idx for new_idx, old_idx in enumerate(sorted_old)}
+    inverse_vocab = {int(idx): token for token, idx in index["vocabulary"].items()}
+    new_vocab = {inverse_vocab[old_idx]: new_idx for old_idx, new_idx in remap.items() if old_idx in inverse_vocab}
+    new_idf = [index["idf"][old_idx] for old_idx in sorted_old]
+    new_vectors = [
+        [[remap[int(col)], weight] for col, weight in index["vectors"][pos]]
+        for pos in positions
+    ]
+    return {
+        "documents": [index["documents"][pos] for pos in positions],
+        "vocabulary": new_vocab,
+        "idf": new_idf,
+        "vectors": new_vectors,
+        "max_excerpts": index.get("max_excerpts", 3),
+    }
+
+
+def summarize_raw_sources(raw_retrieval: dict | None) -> list[dict]:
+    if not raw_retrieval or not raw_retrieval.get("documents"):
+        return []
+    counts: dict[str, dict] = {}
+    for item in raw_retrieval["documents"]:
+        source = str(item.get("source") or "unknown")
+        entry = counts.setdefault(source, {"source": source, "chunks": 0, "visibility": str(item.get("visibility") or "private")})
+        entry["chunks"] += 1
+    return sorted(counts.values(), key=lambda entry: entry["source"])
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path)
@@ -73,13 +108,16 @@ def main() -> None:
                 continue
             start, end = date.fromisoformat(start_text), date.fromisoformat(end_text)
             positions = [i for i, item in enumerate(analysis["documents"]) if item.get("period") == period]
-            shard = {**analysis, "documents": [analysis["documents"][i] for i in positions],
-                     "vectors": [analysis["vectors"][i] for i in positions]}
+            shard = prune_retrieval_shard(analysis, positions)
             shard_key = f"daisuki-history-{start.isoformat()}"
             shard_path = args.destination.parent / f"{shard_key}.json"
             shard_path.parent.mkdir(parents=True, exist_ok=True)
-            shard_path.write_text(json.dumps({"format_version": 1, "analysis_retrieval": shard}, ensure_ascii=False,
-                                             separators=(",", ":")), encoding="utf-8")
+            shard_text = json.dumps({"format_version": 1, "analysis_retrieval": shard}, ensure_ascii=False, separators=(",", ":"))
+            shard_path.write_text(shard_text, encoding="utf-8")
+            print(
+                f"[EXPORT] shard={shard_key} docs={len(shard['documents'])} "
+                f"vocab={len(shard['vocabulary'])} size_kb={round(len(shard_text.encode('utf-8')) / 1024, 1)}"
+            )
             current = start
             while current <= end:
                 history_days[current.isoformat()] = shard_key
@@ -98,20 +136,43 @@ def main() -> None:
                 encoding="utf-8",
             )
             history_months[ym] = month_key
+    retrieval = export_retrieval(bundle.get("retrieval") or {})
+    raw_retrieval = export_retrieval(bundle.get("raw_pdf_retrieval") or {})
+    metadata = dict(bundle.get("metadata") or {})
+    indexed_raw_sources = summarize_raw_sources(raw_retrieval)
+    metadata["indexed_raw_sources"] = indexed_raw_sources
+    metadata["retrieval_stats"] = {
+        "public_docs": len(retrieval["documents"]) if retrieval else 0,
+        "public_vocab": len(retrieval["vocabulary"]) if retrieval else 0,
+        "raw_docs": len(raw_retrieval["documents"]) if raw_retrieval else 0,
+        "raw_vocab": len(raw_retrieval["vocabulary"]) if raw_retrieval else 0,
+        "latest_analysis_docs": len(latest_analysis["documents"]) if latest_analysis else 0,
+        "latest_analysis_vocab": len(latest_analysis["vocabulary"]) if latest_analysis else 0,
+    }
     exported = {
         "format_version": 1,
-        "metadata": bundle.get("metadata") or {},
+        "metadata": metadata,
         "intent": export_pipeline(bundle["intent"]),
         "risk": export_pipeline(bundle["risk"]) if "risk" in bundle else None,
-        "retrieval": export_retrieval(bundle.get("retrieval") or {}),
-        "raw_retrieval": export_retrieval(bundle.get("raw_pdf_retrieval") or {}),
+        "retrieval": retrieval,
+        "raw_retrieval": raw_retrieval,
         "analysis_retrieval": latest_analysis,
         "history_days": history_days,
         "history_months": history_months,
         "monthly_archive": monthly_archive,
     }
     args.destination.parent.mkdir(parents=True, exist_ok=True)
-    args.destination.write_text(json.dumps(exported, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    exported_text = json.dumps(exported, ensure_ascii=False, separators=(",", ":"))
+    args.destination.write_text(exported_text, encoding="utf-8")
+    print(
+        f"[EXPORT] bundle={args.destination.name} size_kb={round(len(exported_text.encode('utf-8')) / 1024, 1)} "
+        f"public_docs={metadata['retrieval_stats']['public_docs']} "
+        f"raw_docs={metadata['retrieval_stats']['raw_docs']} "
+        f"raw_files={len(indexed_raw_sources)} "
+        f"analysis_docs={metadata['retrieval_stats']['latest_analysis_docs']}"
+    )
+    if indexed_raw_sources:
+        print(f"[EXPORT] raw_sources={json.dumps(indexed_raw_sources, ensure_ascii=False)}")
 
 
 if __name__ == "__main__":

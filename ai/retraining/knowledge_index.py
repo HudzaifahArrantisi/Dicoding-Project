@@ -12,6 +12,29 @@ from doc_loader import (RAW_DIR, extract_text_from_docx,
 DATA_DIR = Path(__file__).resolve().parents[1] / "data"
 
 
+def _fit_char_tfidf(texts: list[str], max_features: int = 12000):
+    min_df = 2 if len(texts) >= 4 else 1
+    try:
+        vectorizer = TfidfVectorizer(
+            analyzer="char_wb",
+            ngram_range=(3, 5),
+            max_features=max_features,
+            sublinear_tf=True,
+            min_df=min_df,
+        )
+        vectors = vectorizer.fit_transform(texts)
+    except ValueError:
+        vectorizer = TfidfVectorizer(
+            analyzer="char_wb",
+            ngram_range=(3, 5),
+            max_features=max_features,
+            sublinear_tf=True,
+            min_df=1,
+        )
+        vectors = vectorizer.fit_transform(texts)
+    return vectorizer, vectors
+
+
 def build_knowledge_index(data_dir: Path = DATA_DIR, shared_summaries: list[dict] | None = None) -> dict:
     policy = json.loads((data_dir / "mainbrain/corporate_knowledge/rag_policy.json").read_text(encoding="utf-8"))
     blocked = [re.compile(pattern, re.I) for pattern in policy["blocked_content_patterns"]]
@@ -51,8 +74,7 @@ def build_knowledge_index(data_dir: Path = DATA_DIR, shared_summaries: list[dict
                           "aliases": approved.get("aliases", [])})
     if not documents:
         return {"documents": [], "policy_version": policy["version"]}
-    vectorizer = TfidfVectorizer(analyzer="char_wb", ngram_range=(3, 5), max_features=30000)
-    vectors = vectorizer.fit_transform([item["excerpt"] for item in documents])
+    vectorizer, vectors = _fit_char_tfidf([item["excerpt"] for item in documents])
     return {"documents": documents, "vectorizer": vectorizer, "vectors": vectors,
             "policy_version": policy["version"], "max_excerpts": policy["max_excerpts"]}
 
@@ -125,8 +147,7 @@ def build_raw_reference_index(paths: list[Path], raw_dir: Path = RAW_DIR) -> dic
         raise ValueError("Tidak ada teks referensi yang cukup panjang untuk diindeks")
     if not documents:
         return {"documents": []}
-    vectorizer = TfidfVectorizer(analyzer="char_wb", ngram_range=(3, 5), max_features=30000)
-    vectors = vectorizer.fit_transform([item["excerpt"] for item in documents])
+    vectorizer, vectors = _fit_char_tfidf([item["excerpt"] for item in documents])
     return {"documents": documents, "vectorizer": vectorizer, "vectors": vectors}
 
 

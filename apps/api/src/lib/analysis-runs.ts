@@ -1,7 +1,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { db, sql as rawSql } from "../db/client";
 import { analysisRuns, auditLogs, notifications, products, restockRecommendations } from "../db/schema";
 import { aiRunDir, clearActiveRun, dataScienceRunDir, activeRunId, publishActiveRun, workspaceRoot } from "./analysis-artifacts";
@@ -41,6 +41,19 @@ async function pythonJob(script: string, runId: string, args: string[] = [], raw
   ]);
   if (code !== 0) throw new Error((stderr.trim() || stdout.trim() || "Job Python gagal").slice(0, 600));
   return stdout;
+}
+
+export async function pruneStalePeriodRuns(currentId: string, startDate: string, endDate: string): Promise<number> {
+  const deleted = await db.delete(analysisRuns)
+    .where(and(
+      ne(analysisRuns.id, currentId),
+      eq(analysisRuns.start_date, startDate),
+      eq(analysisRuns.end_date, endDate),
+      eq(analysisRuns.is_active, false),
+      inArray(analysisRuns.status, ["draft", "failed", "rejected"]),
+    ))
+    .returning({ id: analysisRuns.id });
+  return deleted.length;
 }
 
 export async function listAnalysisRuns() {
@@ -116,6 +129,7 @@ export async function createAnalysisDraft(
         throw error;
       }
       await db.update(analysisRuns).set({ status: "draft", current_step: null, steps: [...steps], manifest }).where(eq(analysisRuns.id, id));
+      await pruneStalePeriodRuns(id, startDate, endDate);
       if (actorId) {
         await db.insert(auditLogs).values({
           actor_id: actorId,

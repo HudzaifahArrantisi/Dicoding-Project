@@ -444,10 +444,14 @@ def run_retraining_loop(training_source: str = "analysis") -> bool:
             historical = bundle.get("analysis_retrieval")
             for historical_id in filter(None, os.environ.get("DAISUKI_HISTORICAL_RUN_IDS", "").split(",")):
                 historical_folder = RUNS / str(uuid.UUID(historical_id))
-                historical = build_analysis_index(historical_folder, historical,
-                                                  BASE_DIR.parent / "data" / "private" / "runs" / historical_id)
+                historical = build_analysis_index(
+                    historical_folder,
+                    historical,
+                    BASE_DIR.parent / "data" / "private" / "runs" / historical_id,
+                    vectorize=False,
+                )
             if training_source == "analysis":
-                historical = build_analysis_index(handoff.parent, historical, stage_dir())
+                historical = build_analysis_index(handoff.parent, historical, stage_dir(), vectorize=True)
                 if raw_paths:
                     try:
                         raw_index = build_raw_reference_index(raw_paths, RAW_DIR)
@@ -466,6 +470,10 @@ def run_retraining_loop(training_source: str = "analysis") -> bool:
                             raw_error,
                         )
             else:
+                if historical and "vectorizer" not in historical and historical.get("documents"):
+                    from analysis_index import _fit_analysis_tfidf
+                    vec, mat = _fit_analysis_tfidf(historical["documents"])
+                    historical = {"documents": historical["documents"], "vectorizer": vec, "vectors": mat}
                 raw_index = build_raw_reference_index(raw_paths, RAW_DIR)
                 bundle["raw_pdf_retrieval"] = raw_index
                 bundle["mainbrain_meta"]["raw_reference_files"] = len(raw_paths)

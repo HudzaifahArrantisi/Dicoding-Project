@@ -5,7 +5,7 @@ import { db, sql } from "../src/db/client";
 import { analysisRuns } from "../src/db/schema";
 import { aiRunDir, dataScienceRunDir, workspaceRoot } from "../src/lib/analysis-artifacts";
 import { getActiveRunId, hydrateDataScienceArtifacts, loadArtifact, saveAiArtifacts, saveDataScienceArtifacts, stageRawReferences } from "../src/lib/analysis-storage";
-import { publishRecommendations } from "../src/lib/analysis-runs";
+import { publishRecommendations, pruneStalePeriodRuns } from "../src/lib/analysis-runs";
 
 const [stage, id] = process.argv.slice(2);
 if ((stage !== "draft" && stage !== "train") || !id || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
@@ -118,6 +118,8 @@ try {
     await saveDataScienceArtifacts(id);
     await finishStep();
     await db.update(analysisRuns).set({ status: "draft", manifest }).where(eq(analysisRuns.id, id));
+    const pruned = await pruneStalePeriodRuns(id, run.start_date, run.end_date);
+    if (pruned > 0) console.log(`Run lama periode ${run.start_date} s/d ${run.end_date} dibersihkan: ${pruned}`);
     console.log(`Laporan ${id} siap ditinjau Admin`);
   } else {
     if (run.status !== "processing" || !run.processed_by) throw new Error("Run belum diklaim untuk training");
