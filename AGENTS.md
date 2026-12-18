@@ -168,6 +168,11 @@ Before starting, ask the user when antislop applies: during the work, or after i
 
 ### Catatan Perubahan Harian (Daily Changelog)
 
+#### 2026-12-19
+- **Penggabungan 3 Kartu Log & Data Menjadi 1 Grid & 1 Tabel Terpusat (`apps/web/src/routes/admin.tsx`)**:
+  - Menggabungkan kartu `Penjualan & pasokan mitra`, `Perbandingan penjualan`, dan `Cabang` menjadi 1 kartu **`Penjualan, pasokan & cabang`** sehingga grid halaman `Log & Data` menjadi 4 kartu simetris 2×2.
+  - Merombak `LiveWeeklyAnalysis` menjadi 1 modal terpusat yang memuat seluruh data ketiga kartu sebelumnya: 4 kartu ringkasan perbandingan produk yang dapat diklik sebagai filter, pencarian mitra/wilayah/produk, tombol switch mode `Per produk` vs `Per cabang`, pengurutan (`Sisa stok terendah`, `Penjualan tertinggi`, `Nama mitra (A-Z)`), label periode dinamis mengikuti filter kalender aktif, serta layout daftar kartu khusus mobile tanpa scroll horizontal.
+
 #### 2026-12-18
 - **Perbaikan `ValueError: Unsupported vectorizer configuration` pada `export_worker_classifier.py` (`ai/retraining/export_worker_classifier.py`, `ai/retraining/test_monthly_archive.py`, `apps/api/src/modules/assistant/worker-classifier.ts`)**:
   - Memperbolehkan `CountVectorizer` dengan `ngram_range=(1, 1)` maupun `(1, 2)` pada `export_pipeline()` agar hasil hyperparameter tuning `GridSearchCV` di `train.py` tidak gagal saat ekspor JSON Worker di GitHub Actions, menyertakan field `ngram_range` pada JSON ekspor, serta menyesuaikan `predictWorkerClassifier()` secara *backward-compatible*.

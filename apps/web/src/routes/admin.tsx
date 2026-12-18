@@ -381,53 +381,440 @@ function formatCompactDateTime(dateInput: string | Date | null | undefined): str
 }
 
 function LiveWeeklyAnalysis({
-  view, rows, loading, error, onRetry,
+  rows,
+  loading,
+  error,
+  rangeLabel,
+  shortRangeLabel,
+  onRetry,
 }: {
-  view: 'supply' | 'comparison' | 'branches'
   rows: LiveWeeklyDetail[]
   loading: boolean
   error: Error | null
+  rangeLabel: string
+  shortRangeLabel: string
   onRetry: () => void
 }) {
-  const entries = new Map<string, { name: string; detail: string; consumed: number; stock: number }>()
-  for (const row of rows) {
-    const key = view === 'comparison' ? row.product_id : view === 'branches' ? row.partner_id : `${row.partner_id}:${row.product_id}`
-    const current = entries.get(key) ?? {
-      name: view === 'comparison' ? row.product_name : row.partner_name,
-      detail: view === 'comparison' ? 'Seluruh cabang' : view === 'branches' ? row.city : row.product_name,
-      consumed: 0,
-      stock: 0,
+  const [groupMode, setGroupMode] = useState<'detail' | 'branches'>('detail')
+  const [selectedProductId, setSelectedProductId] = useState<string | null>(null)
+  const [sortBy, setSortBy] = useState<'stock_asc' | 'consumed_desc' | 'name_asc'>('stock_asc')
+  const [searchQuery, setSearchQuery] = useState('')
+  const deferredSearch = useDeferredValue(searchQuery.trim().toLowerCase())
+
+  const productSummaries = useMemo(() => {
+    const map = new Map<
+      string,
+      { product_id: string; product_name: string; consumed: number; stock: number; zeroCount: number }
+    >()
+    for (const row of rows) {
+      const current = map.get(row.product_id) ?? {
+        product_id: row.product_id,
+        product_name: row.product_name,
+        consumed: 0,
+        stock: 0,
+        zeroCount: 0,
+      }
+      current.consumed += row.consumed
+      current.stock += row.current_qty
+      if (row.current_qty <= 0) current.zeroCount += 1
+      map.set(row.product_id, current)
     }
-    current.consumed += row.consumed
-    current.stock += row.current_qty
-    entries.set(key, current)
+    return [...map.values()].sort(
+      (a, b) => b.consumed - a.consumed || a.product_name.localeCompare(b.product_name, 'id-ID'),
+    )
+  }, [rows])
+
+  const maxProductConsumed = useMemo(
+    () => Math.max(1, ...productSummaries.map((item) => item.consumed)),
+    [productSummaries],
+  )
+
+  const tableRows = useMemo(() => {
+    const scopedRows = selectedProductId
+      ? rows.filter((row) => row.product_id === selectedProductId)
+      : rows
+
+    if (groupMode === 'branches') {
+      const byBranch = new Map<
+        string,
+        {
+          id: string
+          partner_name: string
+          city: string
+          product_label: string
+          consumed: number
+          stock: number
+          zero_items: number
+          products: Array<{ name: string; consumed: number; stock: number }>
+        }
+      >()
+      for (const row of scopedRows) {
+        const current = byBranch.get(row.partner_id) ?? {
+          id: row.partner_id,
+          partner_name: row.partner_name,
+          city: row.city,
+          product_label: '',
+          consumed: 0,
+          stock: 0,
+          zero_items: 0,
+          products: [],
+        }
+        current.consumed += row.consumed
+        current.stock += row.current_qty
+        if (row.current_qty <= 0) current.zero_items += 1
+        current.products.push({
+          name: row.product_name,
+          consumed: row.consumed,
+          stock: row.current_qty,
+        })
+        byBranch.set(row.partner_id, current)
+      }
+
+      const branchList = [...byBranch.values()].map((item) => ({
+        ...item,
+        product_label:
+          item.products.length === 1
+            ? item.products[0].name
+            : item.zero_items > 0
+              ? `${item.products.length} produk (${item.zero_items} kosong)`
+              : `${item.products.length} produk`,
+      }))
+
+      const filtered = deferredSearch
+        ? branchList.filter(
+            (item) =>
+              item.partner_name.toLowerCase().includes(deferredSearch) ||
+              item.city.toLowerCase().includes(deferredSearch) ||
+              item.products.some((p) => p.name.toLowerCase().includes(deferredSearch)),
+          )
+        : branchList
+
+      return filtered.sort((a, b) => {
+        if (sortBy === 'stock_asc') {
+          return a.stock - b.stock || b.consumed - a.consumed || a.partner_name.localeCompare(b.partner_name, 'id-ID')
+        }
+        if (sortBy === 'name_asc') {
+          return a.partner_name.localeCompare(b.partner_name, 'id-ID')
+        }
+        return b.consumed - a.consumed || a.stock - b.stock || a.partner_name.localeCompare(b.partner_name, 'id-ID')
+      })
+    }
+
+    const byPair = new Map<
+      string,
+      {
+        id: string
+        partner_name: string
+        city: string
+        product_label: string
+        consumed: number
+        stock: number
+        zero_items: number
+      }
+    >()
+    for (const row of scopedRows) {
+      const key = `${row.partner_id}:${row.product_id}`
+      const current = byPair.get(key) ?? {
+        id: key,
+        partner_name: row.partner_name,
+        city: row.city,
+        product_label: row.product_name,
+        consumed: 0,
+        stock: 0,
+        zero_items: 0,
+      }
+      current.consumed += row.consumed
+      current.stock += row.current_qty
+      if (current.stock <= 0) current.zero_items = 1
+      byPair.set(key, current)
+    }
+
+    const detailList = [...byPair.values()]
+    const filtered = deferredSearch
+      ? detailList.filter(
+          (item) =>
+            item.partner_name.toLowerCase().includes(deferredSearch) ||
+            item.city.toLowerCase().includes(deferredSearch) ||
+            item.product_label.toLowerCase().includes(deferredSearch),
+        )
+      : detailList
+
+    return filtered.sort((a, b) => {
+      if (sortBy === 'stock_asc') {
+        return a.stock - b.stock || b.consumed - a.consumed || a.partner_name.localeCompare(b.partner_name, 'id-ID')
+      }
+      if (sortBy === 'name_asc') {
+        return a.partner_name.localeCompare(b.partner_name, 'id-ID') || a.product_label.localeCompare(b.product_label, 'id-ID')
+      }
+      return b.consumed - a.consumed || a.stock - b.stock || a.partner_name.localeCompare(b.partner_name, 'id-ID')
+    })
+  }, [rows, selectedProductId, groupMode, deferredSearch, sortBy])
+
+  const selectedProductName = useMemo(
+    () => productSummaries.find((item) => item.product_id === selectedProductId)?.product_name ?? null,
+    [productSummaries, selectedProductId],
+  )
+
+  const hasFilters = Boolean(selectedProductId || searchQuery.trim())
+
+  const handleModeChange = (nextMode: 'detail' | 'branches') => {
+    setGroupMode(nextMode)
+    setSortBy(nextMode === 'branches' ? 'consumed_desc' : 'stock_asc')
   }
-  const ranked = [...entries.values()].sort((a, b) => view === 'supply'
-    ? a.stock - b.stock || b.consumed - a.consumed
-    : b.consumed - a.consumed || a.name.localeCompare(b.name, 'id-ID'))
-  if (loading) return <LoadingState label="Memuat stok dan konsumsi minggu ini..." />
+
+  const handleResetFilters = () => {
+    setSelectedProductId(null)
+    setSearchQuery('')
+  }
+
+  if (loading) return <LoadingState label="Memuat data penjualan, pasokan, dan cabang..." />
   if (error) return <ErrorState message={getErrorMessage(error)} onRetry={onRetry} />
+  if (rows.length === 0) {
+    return (
+      <EmptyState
+        title="Belum ada data mitra"
+        description="Data penjualan dan stok akan muncul setelah mitra melaporkan stok pada periode ini."
+      />
+    )
+  }
+
   return (
-    <div className="min-w-0">
-      <p className="mb-3 text-sm text-muted">Data langsung dari log mitra sejak Senin minggu ini. Diperbarui saat ada perubahan stok.</p>
-      {ranked.length === 0 ? <EmptyState title="Belum ada data mitra" description="Data akan muncul setelah mitra dan produk tersedia." /> : (
-        <div className="max-h-[65vh] overflow-auto rounded-lg border border-line">
-          <table className="w-full min-w-[460px] border-collapse text-left text-sm">
-            <thead className="sticky top-0 bg-paper text-xs font-semibold text-ink-800">
-              <tr><th scope="col" className="px-3 py-3">{view === 'comparison' ? 'Produk' : 'Mitra'}</th><th scope="col" className="px-3 py-3">{view === 'branches' ? 'Wilayah' : view === 'supply' ? 'Produk' : 'Cakupan'}</th><th scope="col" className="px-3 py-3 text-right">Berkurang minggu ini</th><th scope="col" className="px-3 py-3 text-right">Sisa stok</th></tr>
-            </thead>
-            <tbody className="divide-y divide-line">
-              {ranked.map((row, index) => (
-                <tr key={`${row.name}:${row.detail}:${index}`} className="odd:bg-surface even:bg-paper/60">
-                  <th scope="row" className="px-3 py-3 font-semibold text-ink-900">{row.name}</th>
-                  <td className="px-3 py-3 text-muted">{row.detail}</td>
-                  <td className="px-3 py-3 text-right tabular-nums">{row.consumed.toLocaleString('id-ID')} pcs</td>
-                  <td className="px-3 py-3 text-right tabular-nums">{row.stock.toLocaleString('id-ID')} pcs</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+    <div className="min-w-0 space-y-4">
+      <p className="text-[13px] leading-[18px] text-[var(--ink-muted)]">
+        Data langsung dari log mitra untuk periode {rangeLabel}. Klik salah satu produk untuk memfilter tabel.
+      </p>
+
+      {/* Ringkasan perbandingan 4 produk (pengganti kartu Perbandingan penjualan) */}
+      <div
+        className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4"
+        aria-label="Perbandingan penjualan per produk"
+      >
+        {productSummaries.map((product) => {
+          const isActive = selectedProductId === product.product_id
+          const barPct = Math.max(6, Math.round((product.consumed / maxProductConsumed) * 100))
+          return (
+            <button
+              key={product.product_id}
+              type="button"
+              aria-pressed={isActive}
+              onClick={() =>
+                setSelectedProductId((prev) => (prev === product.product_id ? null : product.product_id))
+              }
+              className={`min-h-[44px] min-w-0 cursor-pointer rounded-[var(--r-control)] border p-3 text-left transition-colors ${
+                isActive
+                  ? 'border-[var(--brand)] bg-[var(--brand-soft)]/55'
+                  : 'border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-muted)]/60'
+              }`}
+            >
+              <div className="flex items-start justify-between gap-2">
+                <span className="line-clamp-1 text-[13px] font-semibold text-[var(--ink)]">
+                  {product.product_name}
+                </span>
+                {isActive ? (
+                  <span className="shrink-0 text-[11px] font-semibold text-[var(--brand)]">Aktif</span>
+                ) : null}
+              </div>
+              <div className="mt-2 flex items-baseline justify-between gap-2">
+                <span className="text-[16px] font-bold tabular-nums text-[var(--ink)]">
+                  {product.consumed.toLocaleString('id-ID')} pcs
+                </span>
+                <span className="text-[12px] tabular-nums text-[var(--ink-muted)]">
+                  Sisa {product.stock.toLocaleString('id-ID')} pcs
+                </span>
+              </div>
+              <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-muted)]">
+                <div
+                  className={`h-full rounded-full ${isActive ? 'bg-[var(--brand)]' : 'bg-[var(--ink)]/75'}`}
+                  style={{ width: `${barPct}%` }}
+                />
+              </div>
+            </button>
+          )
+        })}
+      </div>
+
+      {/* Kontrol pencarian, mode tabel (Per produk / Per cabang), dan urutan */}
+      <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
+        <div className="relative min-w-0 flex-1">
+          <Search
+            className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[var(--ink-muted)]"
+            aria-hidden="true"
+          />
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(event) => setSearchQuery(event.target.value)}
+            placeholder="Cari mitra, wilayah, atau produk..."
+            aria-label="Cari mitra, wilayah, atau produk"
+            className={`${uiAdminInputClass} min-h-11 w-full pl-9 pr-11 text-sm`}
+          />
+          {searchQuery ? (
+            <button
+              type="button"
+              onClick={() => setSearchQuery('')}
+              aria-label="Hapus pencarian"
+              className="absolute right-0 top-1/2 grid size-11 -translate-y-1/2 place-items-center rounded-md text-[var(--ink-muted)] hover:bg-[var(--surface-muted)] hover:text-[var(--ink)]"
+            >
+              <X className="size-4" aria-hidden="true" />
+            </button>
+          ) : null}
         </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div
+            className="inline-flex rounded-[var(--r-control)] border border-[var(--border)] bg-[var(--surface)] p-0.5"
+            role="group"
+            aria-label="Mode ringkasan tabel"
+          >
+            <button
+              type="button"
+              aria-pressed={groupMode === 'detail'}
+              onClick={() => handleModeChange('detail')}
+              className={`min-h-11 cursor-pointer rounded-[8px] px-3.5 text-[13px] font-semibold transition-colors ${
+                groupMode === 'detail'
+                  ? 'bg-[var(--ink)] text-white'
+                  : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
+              }`}
+            >
+              Per produk
+            </button>
+            <button
+              type="button"
+              aria-pressed={groupMode === 'branches'}
+              onClick={() => handleModeChange('branches')}
+              className={`min-h-11 cursor-pointer rounded-[8px] px-3.5 text-[13px] font-semibold transition-colors ${
+                groupMode === 'branches'
+                  ? 'bg-[var(--ink)] text-white'
+                  : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
+              }`}
+            >
+              Per cabang
+            </button>
+          </div>
+
+          <select
+            aria-label="Urutkan tabel"
+            value={sortBy}
+            onChange={(event) =>
+              setSortBy(event.target.value as 'stock_asc' | 'consumed_desc' | 'name_asc')
+            }
+            className={`${uiAdminSelectClass} min-h-11 text-[13px]`}
+          >
+            <option value="stock_asc">Sisa stok terendah</option>
+            <option value="consumed_desc">Penjualan tertinggi</option>
+            <option value="name_asc">Nama mitra (A-Z)</option>
+          </select>
+        </div>
+      </div>
+
+      {/* Informasi jumlah baris & reset filter */}
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-[var(--ink-muted)]">
+        <span>
+          Menampilkan <strong className="tabular-nums text-[var(--ink)]">{tableRows.length.toLocaleString('id-ID')}</strong>{' '}
+          {groupMode === 'branches' ? 'cabang' : 'pasangan mitra-produk'}
+          {selectedProductName ? ` untuk ${selectedProductName}` : ''}
+        </span>
+        {hasFilters ? (
+          <button
+            type="button"
+            onClick={handleResetFilters}
+            className="min-h-11 cursor-pointer rounded-md px-3 text-[12px] font-semibold text-[var(--brand)] hover:bg-[var(--brand-soft)]"
+          >
+            Reset filter
+          </button>
+        ) : null}
+      </div>
+
+      {tableRows.length === 0 ? (
+        <div className="rounded-[var(--r-card)] border border-[var(--border)] bg-[var(--surface)] px-4 py-8 text-center">
+          <p className="text-sm font-semibold text-[var(--ink)]">Tidak ada data yang cocok dengan filter</p>
+          <p className="mt-1 text-[13px] text-[var(--ink-muted)]">
+            Ubah kata kunci pencarian atau tampilkan semua produk untuk melihat seluruh cabang.
+          </p>
+          <button
+            type="button"
+            onClick={handleResetFilters}
+            className="mt-3 inline-flex min-h-11 cursor-pointer items-center justify-center rounded-[var(--r-control)] border border-[var(--border)] bg-[var(--surface-muted)] px-4 text-[13px] font-semibold text-[var(--ink)] hover:bg-[var(--border)]/60"
+          >
+            Reset filter
+          </button>
+        </div>
+      ) : (
+        <>
+          {/* Tampilan mobile: daftar kartu bertumpuk tanpa scroll horizontal */}
+          <ul
+            className="divide-y divide-[var(--border)] overflow-hidden rounded-[var(--r-control)] border border-[var(--border)] bg-[var(--surface)] sm:hidden"
+            aria-label="Daftar penjualan, pasokan, dan cabang"
+          >
+            {tableRows.map((row) => (
+              <li key={row.id} className="space-y-1.5 px-3.5 py-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="truncate text-[14px] font-semibold text-[var(--ink)]">{row.partner_name}</p>
+                    <p className="truncate text-[12px] text-[var(--ink-muted)]">
+                      {row.city} · {row.product_label}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center justify-between gap-3 pt-1 text-[12px]">
+                  <span className="text-[var(--ink-muted)]">
+                    Berkurang ({shortRangeLabel}):{' '}
+                    <strong className="tabular-nums text-[var(--ink)]">
+                      {row.consumed.toLocaleString('id-ID')} pcs
+                    </strong>
+                  </span>
+                  <span
+                    className={`tabular-nums font-semibold ${
+                      row.stock <= 0 ? 'text-[var(--danger)]' : 'text-[var(--ink)]'
+                    }`}
+                  >
+                    Sisa {row.stock.toLocaleString('id-ID')} pcs
+                  </span>
+                </div>
+              </li>
+            ))}
+          </ul>
+
+          {/* Tampilan desktop & tablet: satu tabel terpusat */}
+          <div className="admin-scroll-thin hidden max-h-[54vh] overflow-auto rounded-[var(--r-control)] border border-[var(--border)] bg-[var(--surface)] sm:block">
+            <table className="w-full min-w-[600px] border-collapse text-left text-sm">
+              <thead className="sticky top-0 z-10 border-b border-[var(--border)] bg-[var(--surface-muted)] text-xs font-semibold text-[var(--ink-muted)]">
+                <tr>
+                  <th scope="col" className="px-3.5 py-3">Mitra</th>
+                  <th scope="col" className="px-3.5 py-3">Wilayah</th>
+                  <th scope="col" className="px-3.5 py-3">
+                    {groupMode === 'branches' ? 'Cakupan produk' : 'Produk'}
+                  </th>
+                  <th scope="col" className="px-3.5 py-3 text-right">
+                    Berkurang ({shortRangeLabel})
+                  </th>
+                  <th scope="col" className="px-3.5 py-3 text-right">Sisa stok</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--border)]">
+                {tableRows.map((row) => (
+                  <tr key={row.id} className="bg-[var(--surface)] transition-colors hover:bg-[var(--surface-muted)]/55">
+                    <th scope="row" className="px-3.5 py-3 font-semibold text-[var(--ink)]">
+                      {row.partner_name}
+                    </th>
+                    <td className="px-3.5 py-3 text-[var(--ink-muted)]">{row.city}</td>
+                    <td className="px-3.5 py-3 text-[var(--ink)]">{row.product_label}</td>
+                    <td className="px-3.5 py-3 text-right tabular-nums text-[var(--ink)]">
+                      {row.consumed.toLocaleString('id-ID')} pcs
+                    </td>
+                    <td
+                      className={`px-3.5 py-3 text-right tabular-nums ${
+                        row.stock <= 0 ? 'font-semibold text-[var(--danger)]' : 'text-[var(--ink)]'
+                      }`}
+                    >
+                      {row.stock.toLocaleString('id-ID')} pcs
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
       )}
     </div>
   )
@@ -482,7 +869,7 @@ function DataSciencePanel({
   const [deleteReferenceTarget, setDeleteReferenceTarget] = useState<RawReference | null>(null)
   const [deletingReference, setDeletingReference] = useState(false)
   const [showAllReferences, setShowAllReferences] = useState(false)
-  const [activeSection, setActiveSection] = useState<'reference' | 'weekly' | 'supply' | 'comparison' | 'branches' | 'logs' | null>(null)
+  const [activeSection, setActiveSection] = useState<'reference' | 'weekly' | 'supply' | 'logs' | null>(null)
   const referenceInputRef = useRef<HTMLInputElement>(null)
   const rawReferences = useQuery<{ files: RawReference[] }>({
     queryKey: ['admin-raw-references'],
@@ -570,7 +957,7 @@ function DataSciencePanel({
         start_date: logDataRange.start,
         end_date: logDataRange.end,
       }),
-    enabled: activeSection === 'supply' || activeSection === 'comparison' || activeSection === 'branches',
+    enabled: activeSection === 'supply',
     refetchInterval: 30_000,
   })
 
@@ -780,7 +1167,7 @@ function DataSciencePanel({
       />
 
       <div
-        className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-3 sm:gap-4"
+        className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4"
         aria-label="Kategori Log & Data"
       >
         {([
@@ -808,32 +1195,14 @@ function DataSciencePanel({
           },
           {
             id: 'supply',
-            title: 'Penjualan & pasokan mitra',
-            description: 'Pantau pergerakan stok keluar dan pasokan',
+            title: 'Penjualan, pasokan & cabang',
+            description: 'Perbandingan produk, rincian stok mitra, dan ringkasan cabang',
             metric: summaryLoading ? (
-              <SkeletonPill className="h-5 w-28" />
+              <SkeletonPill className="h-5 w-36" />
             ) : (
-              `${(summary?.total_units_consumed ?? 0).toLocaleString('id-ID')} pcs · ${formatLogDataShortBadge(logDataRange)}`
+              `${(summary?.total_units_consumed ?? 0).toLocaleString('id-ID')} pcs · ${summary?.active_partners_count ?? 0}/${totalPartners} cabang`
             ),
             Icon: Truck,
-          },
-          {
-            id: 'comparison',
-            title: 'Perbandingan penjualan',
-            description: 'Bandingkan konsumsi antar produk dan cabang',
-            metric: `Grafik · ${formatLogDataShortBadge(logDataRange)}`,
-            Icon: BarChart3,
-          },
-          {
-            id: 'branches',
-            title: 'Cabang',
-            description: 'Ringkasan konsumsi dan sisa stok per cabang',
-            metric: summaryLoading ? (
-              <SkeletonPill className="h-5 w-28" />
-            ) : (
-              `${summary?.active_partners_count ?? 0} / ${totalPartners} cabang aktif`
-            ),
-            Icon: Store,
           },
           {
             id: 'logs',
@@ -886,11 +1255,11 @@ function DataSciencePanel({
       <Dialog.Root open={activeSection !== null} onOpenChange={(open) => { if (!open) setActiveSection(null) }}>
         <Dialog.Portal>
           <Dialog.Overlay className="fixed inset-0 z-50 bg-ink-900/60" />
-          <Dialog.Content className="fixed inset-x-2 top-1/2 z-50 mx-auto flex max-h-[calc(100dvh-1rem)] w-auto max-w-6xl -translate-y-1/2 flex-col overflow-hidden rounded-xl bg-paper shadow-2xl focus:outline-none sm:inset-x-6 sm:max-h-[calc(100dvh-3rem)]">
+          <Dialog.Content className="admin-modal fixed inset-x-2 top-1/2 z-50 mx-auto flex max-h-[calc(100dvh-1rem)] w-auto max-w-6xl -translate-y-1/2 flex-col overflow-hidden rounded-xl bg-paper shadow-2xl focus:outline-none sm:inset-x-6 sm:max-h-[calc(100dvh-3rem)]">
             <div className="flex shrink-0 items-center justify-between gap-3 border-b border-line bg-surface px-4 py-3 sm:px-6">
               <div className="min-w-0">
                 <Dialog.Title className="min-w-0 font-display text-base font-semibold text-ink-900 sm:text-lg">
-                  {{ reference: 'Referensi & analisis', weekly: 'Analisis Perubahan Stok Mingguan per Mitra', supply: 'Penjualan & pasokan mitra', comparison: 'Perbandingan penjualan', branches: 'Cabang', logs: 'Log perkembangan per mitra' }[activeSection ?? 'reference']}
+                  {{ reference: 'Referensi & analisis', weekly: 'Analisis Perubahan Stok Mingguan per Mitra', supply: 'Penjualan, pasokan & cabang', logs: 'Log perkembangan per mitra' }[activeSection ?? 'reference']}
                 </Dialog.Title>
                 {activeSection && activeSection !== 'reference' ? (
                   <p className="mt-0.5 truncate text-xs text-muted">
@@ -979,9 +1348,15 @@ function DataSciencePanel({
         onRetry={onRetry}
       />}
 
-      {(activeSection === 'supply' || activeSection === 'comparison' || activeSection === 'branches') && (
-        <LiveWeeklyAnalysis view={activeSection} rows={liveDetails.data ?? []} loading={liveDetails.isLoading}
-          error={liveDetails.error} onRetry={() => void liveDetails.refetch()} />
+      {activeSection === 'supply' && (
+        <LiveWeeklyAnalysis
+          rows={liveDetails.data ?? []}
+          loading={liveDetails.isLoading}
+          error={liveDetails.error}
+          rangeLabel={formatLogDataRangeLabel(logDataRange)}
+          shortRangeLabel={formatLogDataShortBadge(logDataRange)}
+          onRetry={() => void liveDetails.refetch()}
+        />
       )}
 
       {activeSection === 'logs' && <div className="dashboard-surface overflow-hidden">

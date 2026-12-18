@@ -166,6 +166,9 @@ daisuki-inventory/
 
 ## Catatan Perubahan Harian (Daily Changelog)
 
+### 2026-12-19
+- **Penggabungan 3 Kartu Log & Data Menjadi 1 Tabel Terpusat (`admin.tsx`)**: Menggabungkan `Penjualan & pasokan mitra`, `Perbandingan penjualan`, dan `Cabang` menjadi 1 kartu **`Penjualan, pasokan & cabang`** (grid 2×2) dan 1 modal `LiveWeeklyAnalysis` lengkap dengan 4 kartu perbandingan produk interaktif, pencarian, switch mode `Per produk` / `Per cabang`, sort, label periode dinamis, serta reflow mobile.
+
 ### 2026-12-18
 - **Perbaikan Ekspor Worker Classifier `ngram_range=(1, 1)` (`export_worker_classifier.py`, `worker-classifier.ts`, `test_monthly_archive.py`)**: Mengizinkan `ngram_range=(1, 1)` selain `(1, 2)` pada `export_pipeline()` saat GridSearchCV memilih unigram, menyertakan `ngram_range` pada output JSON, dan menyesuaikan `predictWorkerClassifier()` secara *backward-compatible*.
 - **Pengetatan Cross-Tenant Mitra di Jev Gatekeeper (`jev-decision.ts`, `jev-decision.test.ts`)**: Memperluas `CROSS_TENANT_SOFT_PATTERN` untuk memblokir prompt berskala Admin/lintas-cabang di Chat AI Mitra (evaluasi *cutoff*, *"mitra mana saja"*, ranking mitra, mitra pasif/tidak terjual) sebelum mencapai LLM beserta unit test regresi.
