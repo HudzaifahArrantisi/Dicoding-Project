@@ -285,6 +285,18 @@ def evaluate_feature_engineering_impact(active_df: pd.DataFrame) -> dict[str, An
     (perbandingan metrik sebelum vs sesudah memakai fitur pola harian:
     weekend_share, midweek_share, daily_cv).
     """
+    n_samples = len(active_df)
+    valid_ks = [k for k in (2, 3, 4) if k < n_samples]
+    if not valid_ks:
+        return {
+            "metric_comparison": [],
+            "note": f"Sampel cabang aktif terlalu sedikit ({n_samples}) untuk perbandingan klaster k=2..4.",
+            "business_impact_summary": (
+                "Perbandingan metrik sebelum/sesudah feature engineering dilewati pada periode singkat ini "
+                f"karena hanya terdapat {n_samples} cabang aktif."
+            ),
+        }
+
     features_before = [
         "partner_stock_utilization_ratio",
         "partner_total_weekly_consumption",
@@ -296,18 +308,18 @@ def evaluate_feature_engineering_impact(active_df: pd.DataFrame) -> dict[str, An
     X_after = StandardScaler().fit_transform(active_df[features_after].values.astype(float))
 
     comparison = []
-    for k in [2, 3, 4]:
+    for k in valid_ks:
         # Sebelum Feature Engineering (Hanya Volume & Latensi)
         km_before = KMeans(n_clusters=k, random_state=42, n_init=20)
         labels_before = km_before.fit_predict(X_before)
-        sil_before = round(float(silhouette_score(X_before, labels_before)), 4)
-        db_before = round(float(davies_bouldin_score(X_before, labels_before)), 4)
+        sil_before = round(float(silhouette_score(X_before, labels_before)), 4) if len(np.unique(labels_before)) > 1 else 0.0
+        db_before = round(float(davies_bouldin_score(X_before, labels_before)), 4) if len(np.unique(labels_before)) > 1 else 0.0
 
         # Sesudah Feature Engineering (Dengan Pola Harian Tiket #2)
         km_after = KMeans(n_clusters=k, random_state=42, n_init=20)
         labels_after = km_after.fit_predict(X_after)
-        sil_after = round(float(silhouette_score(X_after, labels_after)), 4)
-        db_after = round(float(davies_bouldin_score(X_after, labels_after)), 4)
+        sil_after = round(float(silhouette_score(X_after, labels_after)), 4) if len(np.unique(labels_after)) > 1 else 0.0
+        db_after = round(float(davies_bouldin_score(X_after, labels_after)), 4) if len(np.unique(labels_after)) > 1 else 0.0
 
         comparison.append({
             "k": k,
@@ -408,32 +420,47 @@ def run_partner_clustering(
     print(f" - Cabang Baru / Inaktif              : {n_inactive}")
 
     # Ekstraksi matriks fitur untuk mitra aktif
-    X_active_raw = active_df[CLUSTER_FEATURES].values.astype(float)
-    scaler = StandardScaler()
-    X_active_scaled = scaler.fit_transform(X_active_raw)
-
-    # Evaluasi Elbow, Silhouette, dan Davies-Bouldin untuk k = 2 s/d 4 pada mitra aktif
-    eval_active = evaluate_kmeans_options(X_active_scaled, max_k=4)
-
-    # Evaluasi DBSCAN pada berbagai konfigurasi parameter
-    eval_dbscan = evaluate_dbscan_options(X_active_scaled)
-
-    # Evaluasi Pembuktian Dampak Feature Engineering Tiket #2
-    eval_fe_impact = evaluate_feature_engineering_impact(active_df)
+    if n_active > 0:
+        X_active_raw = active_df[CLUSTER_FEATURES].values.astype(float)
+        scaler: StandardScaler | None = StandardScaler()
+        X_active_scaled = scaler.fit_transform(X_active_raw)
+        eval_active = evaluate_kmeans_options(X_active_scaled, max_k=4)
+        eval_dbscan = evaluate_dbscan_options(X_active_scaled) if n_active >= 2 else []
+        eval_fe_impact = evaluate_feature_engineering_impact(active_df)
+    else:
+        scaler = None
+        X_active_scaled = np.empty((0, len(CLUSTER_FEATURES)))
+        eval_active = {"evaluations": [], "recommended_k": 0}
+        eval_dbscan = []
+        eval_fe_impact = evaluate_feature_engineering_impact(active_df)
 
     # Evaluasi untuk populasi total (sebagai perbandingan metodologi)
-    X_all_raw = partner_df[CLUSTER_FEATURES].values.astype(float)
-    scaler_all = StandardScaler()
-    X_all_scaled = scaler_all.fit_transform(X_all_raw)
-    eval_all = evaluate_kmeans_options(X_all_scaled, max_k=5)
+    if total_partners >= 3:
+        X_all_raw = partner_df[CLUSTER_FEATURES].values.astype(float)
+        scaler_all = StandardScaler()
+        X_all_scaled = scaler_all.fit_transform(X_all_raw)
+        eval_all = evaluate_kmeans_options(X_all_scaled, max_k=5)
+    else:
+        eval_all = {"evaluations": [], "recommended_k": 0}
 
-    # Memilih k=4 berdasarkan skor Silhouette tertinggi (0.4339) dan Davies-Bouldin terendah (0.6176)
-    OPTIMAL_K = 4
-    kmeans = KMeans(n_clusters=OPTIMAL_K, random_state=42, n_init=20)
-    active_labels = kmeans.fit_predict(X_active_scaled)
-
-    # Petakan klaster numerik ke kode profil bisnis
-    active_clustered, cluster_mapping = map_active_clusters(active_df, active_labels)
+    # Memilih k optimal (target 4 jika sampel cukup; fallback aman untuk periode singkat/1 hari)
+    if n_active == 0:
+        OPTIMAL_K = 0
+        kmeans: KMeans | None = None
+        active_clustered = active_df.copy()
+        active_clustered["raw_cluster"] = pd.Series(dtype=int)
+        active_clustered["cluster_code"] = pd.Series(dtype=str)
+        cluster_mapping: dict[int, str] = {}
+    elif n_active == 1:
+        OPTIMAL_K = 1
+        kmeans = None
+        active_labels = np.zeros(n_active, dtype=int)
+        active_clustered, cluster_mapping = map_active_clusters(active_df, active_labels)
+    else:
+        OPTIMAL_K = min(4, n_active)
+        kmeans = KMeans(n_clusters=OPTIMAL_K, random_state=42, n_init=20)
+        active_labels = kmeans.fit_predict(X_active_scaled)
+        active_clustered, cluster_mapping = map_active_clusters(active_df, active_labels)
 
     # Isi detail segmen dan strategi pengiriman untuk mitra aktif
     active_clustered["cluster_id"] = active_clustered["raw_cluster"]

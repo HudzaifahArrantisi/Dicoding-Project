@@ -169,6 +169,9 @@ Before starting, ask the user when antislop applies: during the work, or after i
 ### Catatan Perubahan Harian (Daily Changelog)
 
 #### 2026-12-19
+- **Perbaikan `ValueError: n_samples=1 should be >= n_clusters=2` pada `partner_clustering.py` untuk Periode Singkat (`data-science/src/partner_clustering.py`)**:
+  - Menjaga `evaluate_feature_engineering_impact()` agar hanya mengevaluasi `k` dalam `(2, 3, 4)` yang `< n_samples` (serta guard `len(np.unique(labels)) > 1` sebelum `silhouette_score`/`davies_bouldin_score`) sehingga periode 1 hari dengan sedikit cabang aktif tidak lagi gagal di GitHub Actions.
+  - Menambahkan fallback aman di `run_partner_clustering()` untuk `n_active == 0`, `1`, `2`, `3` (`OPTIMAL_K = min(4, n_active)`, lewati `KMeans`/`DBSCAN` saat sampel kurang, dan `eval_all` hanya saat `total_partners >= 3`).
 - **Pelacakan Topik Sesi, Deteksi Pergantian Topik, Fix Label `Admin:`/`Mitra:` & Dynamic Context Pruning (`apps/api/src/modules/assistant/session-memory.ts`, `admin-prompt.ts`, `historical-consumption.ts`, `index.ts`, `session-memory.test.ts`)**:
   - Menambahkan `SessionTopic`, `inferSessionTopic()` (membedakan ekspor PDF laporan operasional dari dokumen eksternal/CV), `isShortFollowUp()`, dan `detectTopicShift()` untuk mengenali pergantian domain di tengah sesi.
   - Memperbarui `buildConversationContext()` agar menerima `{ speakerLabel, activeTopic, pruneOnShift }` (label `Admin:`/`Mitra:` konsisten dan memangkas turn lintas-domain saat topik berganti) serta menambahkan tag `[topik: ...]` pada `summarizeSession()`.
