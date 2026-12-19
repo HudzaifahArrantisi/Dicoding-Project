@@ -851,6 +851,7 @@ function DataSciencePanel({
   const [startingAi, setStartingAi] = useState(false)
   const [trackingRunId, setTrackingRunId] = useState<string | null>(null)
   const handledRunIdRef = useRef<string | null>(null)
+  const sawTrackedRunRef = useRef(false)
   const [periodModalOpen, setPeriodModalOpen] = useState(false)
   const todayWib = useMemo(() => new Date(Date.now() + 7 * 60 * 60_000).toISOString().slice(0, 10), [])
   const defaultWeekRange = useMemo(() => {
@@ -924,9 +925,23 @@ function DataSciencePanel({
   }, [trackedRun, startingAi])
 
   useEffect(() => {
-    if (!trackingRunId || !trackedRun) return
+    sawTrackedRunRef.current = false
+  }, [trackingRunId])
+
+  useEffect(() => {
+    if (!trackingRunId) return
+    if (handledRunIdRef.current === trackingRunId) return
+    if (!trackedRun) {
+      if (sawTrackedRunRef.current && analysisRunsQuery.data && !analysisRunsQuery.isFetching && !startingAi) {
+        handledRunIdRef.current = trackingRunId
+        setTrackingRunId(null)
+        void queryClient.invalidateQueries({ queryKey: ['analysis-runs'] })
+        toast.error('Analisis data gagal. Data sementara telah dibersihkan — silakan jalankan Perbarui analisis lagi.')
+      }
+      return
+    }
     if (trackedRun.id !== trackingRunId) return
-    if (handledRunIdRef.current === trackedRun.id) return
+    sawTrackedRunRef.current = true
 
     if (trackedRun.status === 'draft') {
       handledRunIdRef.current = trackedRun.id
@@ -940,9 +955,9 @@ function DataSciencePanel({
     } else if (trackedRun.status === 'failed') {
       handledRunIdRef.current = trackedRun.id
       setTrackingRunId(null)
-      toast.error(trackedRun.error || 'Analisis data gagal dijalankan.')
+      toast.error(trackedRun.error || 'Analisis data gagal. Silakan jalankan Perbarui analisis lagi.')
     }
-  }, [trackingRunId, trackedRun, queryClient, onAnalysisCreated])
+  }, [trackingRunId, trackedRun, analysisRunsQuery.data, analysisRunsQuery.isFetching, startingAi, queryClient, onAnalysisCreated])
   const visibleReferences = rawReferences.data?.files.filter((file) => showAllReferences || file.origin === 'admin') ?? []
   const adminReferenceCount = rawReferences.data?.files.filter((file) => file.origin === 'admin').length ?? 0
   const partnerLogs = useQuery<StockLog[]>({
@@ -3151,16 +3166,19 @@ function AIInsightsPanel({
     staleTime: CACHE_POLICIES.ANALYTICS.staleTime,
     gcTime: CACHE_POLICIES.ANALYTICS.gcTime,
     refetchInterval: (query) => {
-      const runs = query.state.data?.runs ?? []
+      const runs = (query.state.data?.runs ?? []).filter((run) => !(run.status === 'failed' && !run.manifest))
       const trackedRun = requestedRunId
         ? runs.find((run) => run.id === requestedRunId)
         : runs[0]
       return trackedRun && ['processing', 'creating'].includes(trackedRun.status) ? 5000 : false
     },
   })
+  const visibleAnalysisRuns = (analysisRuns.data?.runs ?? []).filter(
+    (run) => !(run.status === 'failed' && !run.manifest),
+  )
   const selectedAnalysisRun = requestedRunId
-    ? analysisRuns.data?.runs.find((run) => run.id === requestedRunId) ?? null
-    : analysisRuns.data?.runs[0] ?? null
+    ? visibleAnalysisRuns.find((run) => run.id === requestedRunId) ?? null
+    : visibleAnalysisRuns[0] ?? null
   const artifacts = useQuery<AnalysisArtifacts>({
     queryKey: ['analysis-artifacts', selectedAnalysisRun?.id],
     queryFn: () => getAnalysisArtifacts(selectedAnalysisRun!.id),

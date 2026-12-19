@@ -1,6 +1,6 @@
 import { readFile, readdir, mkdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { db, sql } from "../src/db/client";
 import { analysisRuns } from "../src/db/schema";
 import { aiRunDir, dataScienceRunDir, workspaceRoot } from "../src/lib/analysis-artifacts";
@@ -200,10 +200,16 @@ try {
 } catch (error) {
   const message = error instanceof Error ? error.message : "Pipeline gagal";
   if (started) {
-    const current = trackedSteps[trackedSteps.length - 1];
-    if (current?.status === "running") current.status = "failed";
-    await db.update(analysisRuns).set({ status: "failed", current_step: null, steps: [...trackedSteps], error: message.slice(0, 600) })
-      .where(eq(analysisRuns.id, id));
+    if (stage === "draft") {
+      // Hapus draft yang gagal agar data sementara/parsial tidak menumpuk atau dilempar ke AI Insights.
+      await db.delete(analysisRuns).where(and(eq(analysisRuns.id, id), eq(analysisRuns.is_active, false)));
+      console.error(`[ANALYSIS] Draft ${id} gagal dan telah dibersihkan dari database: ${message}`);
+    } else {
+      const current = trackedSteps[trackedSteps.length - 1];
+      if (current?.status === "running") current.status = "failed";
+      await db.update(analysisRuns).set({ status: "failed", current_step: null, steps: [...trackedSteps], error: message.slice(0, 600) })
+        .where(eq(analysisRuns.id, id));
+    }
   }
   console.error(message);
   const cause = error instanceof Error ? error.cause : undefined;

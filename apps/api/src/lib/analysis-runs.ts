@@ -140,12 +140,10 @@ export async function createAnalysisDraft(
       }
       publishInventoryChange({ partnerId: null, topics: ["ai"] });
     } catch (error) {
-      await db.update(analysisRuns).set({
-        status: "failed",
-        current_step: null,
-        steps,
-        error: error instanceof Error ? error.message.slice(0, 600) : "Gagal membuat laporan",
-      }).where(eq(analysisRuns.id, id));
+      const errorMessage = error instanceof Error ? error.message.slice(0, 600) : "Gagal membuat laporan";
+      console.error("[ANALYSIS] Draft analisis gagal, menghapus data sementara:", id, errorMessage);
+      await db.delete(analysisRuns)
+        .where(and(eq(analysisRuns.id, id), eq(analysisRuns.is_active, false)));
       publishInventoryChange({ partnerId: null, topics: ["ai"] });
       if (!options?.async) throw error;
     }
@@ -156,11 +154,8 @@ export async function createAnalysisDraft(
       await dispatchAnalysisAction("draft", id);
       return id;
     } catch (error) {
-      await db.update(analysisRuns).set({
-        status: "failed",
-        current_step: null,
-        error: error instanceof Error ? error.message.slice(0, 600) : "Gagal memulai GitHub Actions",
-      }).where(eq(analysisRuns.id, id));
+      await db.delete(analysisRuns)
+        .where(and(eq(analysisRuns.id, id), eq(analysisRuns.is_active, false)));
       throw error;
     }
   }
@@ -186,9 +181,11 @@ export async function createScheduledAnalysisDraft(): Promise<void> {
 }
 
 export async function recoverInterruptedAnalysisRuns(): Promise<void> {
+  await db.delete(analysisRuns)
+    .where(and(eq(analysisRuns.status, "creating"), eq(analysisRuns.is_active, false)));
   await db.update(analysisRuns).set({ status: "failed", current_step: null,
-    error: "Proses terputus saat server dimulai ulang. Buat laporan baru untuk mencoba lagi." })
-    .where(inArray(analysisRuns.status, ["creating", "processing"]));
+    error: "Proses terputus saat server dimulai ulang. Jalankan ulang training atau perbarui analisis." })
+    .where(eq(analysisRuns.status, "processing"));
 }
 
 export async function remindPendingAnalysisRuns(): Promise<void> {
