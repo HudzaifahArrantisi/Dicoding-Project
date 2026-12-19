@@ -509,7 +509,7 @@ export function generateDaisukiPdf(data: PdfExportData): boolean {
         doc.setTextColor(106, 100, 115)
         doc.text(wk.date_range, margin + 46, y + 5)
         doc.setTextColor(28, 26, 36)
-        doc.text(`${Number(wk.units_sold ?? 0).toLocaleString('id-ID')} pcs`, margin + 108, y + 5, { align: 'right' })
+        doc.text(`${Number(wk.units_sold).toLocaleString('id-ID')} pcs`, margin + 108, y + 5, { align: 'right' })
         doc.setFont('helvetica', 'bold')
         doc.text(formatRupiah(wk.omzet_rp), margin + 146, y + 5, { align: 'right' })
 
@@ -536,7 +536,7 @@ export function generateDaisukiPdf(data: PdfExportData): boolean {
       doc.setFontSize(7.8)
       doc.setTextColor(28, 26, 36)
       doc.text(`Subtotal ${month.month_label}`, margin + 3.5, y + 5.1)
-      doc.text(`${Number(month.total_units_sold ?? 0).toLocaleString('id-ID')} pcs`, margin + 108, y + 5.1, { align: 'right' })
+      doc.text(`${Number(month.total_units_sold).toLocaleString('id-ID')} pcs`, margin + 108, y + 5.1, { align: 'right' })
       doc.setTextColor(217, 48, 42)
       doc.text(formatRupiah(month.total_omzet_rp), margin + 146, y + 5.1, { align: 'right' })
       y += 7.8
