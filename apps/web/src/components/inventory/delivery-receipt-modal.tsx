@@ -92,18 +92,22 @@ export function DeliveryReceiptModal({
     Promise.all([import('qrcode'), import('jsbarcode')])
       .then(async ([QRCode, JsBarcode]) => {
         const image = await QRCode.toDataURL(order.delivery_qr_token!, {
-          width: 320,
+          width: 640,
           margin: 2,
           errorCorrectionLevel: 'M',
+          color: {
+            dark: '#000000',
+            light: '#ffffff',
+          },
         })
         if (!alive || !barcodeRef.current) return
         JsBarcode.default(barcodeRef.current, order.delivery_code!, {
           format: 'CODE128',
-          width: 1.6,
-          height: 44,
+          width: 1.8,
+          height: 50,
           margin: 4,
           displayValue: true,
-          fontSize: 11,
+          fontSize: 14,
           background: '#ffffff',
           lineColor: '#000000',
         })
@@ -286,42 +290,58 @@ export function DeliveryReceiptModal({
     }
     .sj-verification {
       display: flex;
-      justify-content: space-between;
       align-items: center;
-      border: 1px solid #111827;
-      border-radius: 4px;
-      padding: 10px 14px;
-      margin-bottom: 14px;
-      gap: 14px;
+      border: 1.5px solid #111827;
+      border-radius: 6px;
+      padding: 16px 18px;
+      margin-top: 16px;
+      margin-bottom: 16px;
+      gap: 20px;
+      break-inside: avoid;
+      page-break-inside: avoid;
     }
-    .sj-verif-left {
-      display: flex;
-      align-items: center;
-      gap: 12px;
+    .sj-verif-qr-box {
+      flex-shrink: 0;
+      border: 1.5px solid #111827;
+      border-radius: 4px;
+      padding: 2.5mm;
+      background: #ffffff;
     }
     .sj-verif-qr {
-      width: 96px;
-      height: 96px;
-      flex-shrink: 0;
+      display: block;
+      width: 58mm;
+      height: 58mm;
+      image-rendering: crisp-edges;
+      image-rendering: pixelated;
+    }
+    .sj-verif-body {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 12px;
     }
     .sj-verif-text h4 {
-      font-size: 9.5pt;
-      font-weight: 700;
+      font-size: 13pt;
+      font-weight: 800;
       color: #111827;
-      margin-bottom: 3px;
+      margin-bottom: 4px;
     }
     .sj-verif-text p {
-      font-size: 8.5pt;
+      font-size: 9.5pt;
       color: #374151;
-      line-height: 1.35;
-      max-width: 310px;
+      line-height: 1.4;
     }
     .sj-verif-barcode {
-      text-align: center;
-      flex-shrink: 0;
+      border-top: 1px dashed #d1d5db;
+      padding-top: 10px;
+      text-align: left;
     }
     .sj-verif-barcode svg {
-      max-width: 185px;
+      display: block;
+      width: 100%;
+      max-width: 82mm;
       height: auto;
     }
     .sj-signatures {
@@ -427,15 +447,17 @@ export function DeliveryReceiptModal({
     </table>
 
     <div class="sj-verification">
-      <div class="sj-verif-left">
-        <img src="${qr}" class="sj-verif-qr" alt="QR Code" />
+      <div class="sj-verif-qr-box">
+        <img src="${qr}" class="sj-verif-qr" alt="QR Code Verifikasi" />
+      </div>
+      <div class="sj-verif-body">
         <div class="sj-verif-text">
           <h4>Konfirmasi Penerimaan</h4>
-          <p>Scan QR atau masukkan kode di portal Mitra.</p>
+          <p>Pindai QR code atau masukkan kode surat jalan di portal Mitra saat barang tiba.</p>
         </div>
-      </div>
-      <div class="sj-verif-barcode">
-        ${barcodeSvgHtml}
+        <div class="sj-verif-barcode">
+          ${barcodeSvgHtml}
+        </div>
       </div>
     </div>
 
@@ -865,39 +887,42 @@ export function DeliveryReceiptModal({
                     </tfoot>
                   </table>
 
-                  {/* QR Code & Barcode Ringkas */}
-                  <div className="mt-4 flex flex-col items-center justify-between gap-3 rounded-lg border border-line p-3 sm:flex-row">
-                    <div className="flex items-center gap-3">
+                  {/* QR Code & Barcode (proporsional dengan cetakan A4 58mm) */}
+                  <div className="mt-4 flex flex-col items-center gap-4 rounded-lg border border-ink-900/80 p-4 sm:flex-row sm:gap-5 sm:p-5">
+                    <div className="shrink-0 rounded-md border border-ink-900 bg-white p-2">
                       {qr ? (
                         <img
                           src={qr}
                           alt="QR Code Verifikasi"
-                          className="size-20 shrink-0 border border-line bg-white p-1"
+                          className="block size-40 bg-white [image-rendering:pixelated] sm:size-52"
                         />
                       ) : (
-                        <div className="flex size-20 shrink-0 items-center justify-center rounded-md bg-ink-100 text-[10px] text-muted">
+                        <div className="flex size-40 items-center justify-center rounded-sm bg-ink-100 text-xs text-muted sm:size-52">
                           Memuat QR...
                         </div>
                       )}
-                      <div>
-                        <p className="text-xs font-bold text-ink-900">
-                          Konfirmasi Penerimaan
-                        </p>
-                        <p className="mt-0.5 text-[11px] text-muted">
-                          Scan QR atau masukkan kode di portal Mitra.
-                        </p>
-                      </div>
                     </div>
 
-                    <div className="shrink-0 text-center">
-                      {barcodeSvgHtml ? (
-                        <div
-                          className="[&_svg]:h-auto [&_svg]:max-w-[175px]"
-                          dangerouslySetInnerHTML={{ __html: barcodeSvgHtml }}
-                        />
-                      ) : (
-                        <div className="h-10 w-28 animate-pulse rounded bg-ink-100" />
-                      )}
+                    <div className="flex w-full min-w-0 flex-1 flex-col justify-center gap-3 text-center sm:text-left">
+                      <div>
+                        <p className="text-sm font-extrabold text-ink-900 sm:text-base">
+                          Konfirmasi Penerimaan
+                        </p>
+                        <p className="mt-1 text-xs leading-relaxed text-muted">
+                          Pindai QR code atau masukkan kode surat jalan di portal Mitra saat barang tiba.
+                        </p>
+                      </div>
+
+                      <div className="flex justify-center border-t border-dashed border-line pt-3 sm:justify-start">
+                        {barcodeSvgHtml ? (
+                          <div
+                            className="w-full max-w-[270px] [&_svg]:block [&_svg]:h-auto [&_svg]:w-full"
+                            dangerouslySetInnerHTML={{ __html: barcodeSvgHtml }}
+                          />
+                        ) : (
+                          <div className="h-14 w-full max-w-[270px] animate-pulse rounded bg-ink-100" />
+                        )}
+                      </div>
                     </div>
                   </div>
 

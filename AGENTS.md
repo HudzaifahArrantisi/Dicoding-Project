@@ -168,6 +168,12 @@ Before starting, ask the user when antislop applies: during the work, or after i
 
 ### Catatan Perubahan Harian (Daily Changelog)
 
+#### 2026-12-20
+- **Perbesar QR Code & Perjelas Barcode pada Surat Jalan A4 (`apps/web/src/components/inventory/delivery-receipt-modal.tsx`)**:
+  - Menaikkan resolusi QR code dari `320px` menjadi `640px` dengan warna hitam/putih eksplisit serta `image-rendering: crisp-edges; pixelated` agar tetap tajam saat dicetak pada kertas A4.
+  - Memperbesar ukuran QR code di dokumen cetak A4 dari `96px` (~25mm) menjadi `58mm × 58mm` dalam bingkai putih berbatas tegas (`border: 1.5px solid #111827`), menyusun teks instruksi dan barcode `CODE128` secara proporsional di sebelah kanan tanpa celah kosong berlebih, serta menambahkan `break-inside: avoid`.
+  - Memperbesar pratinjau QR code di modal Admin dari `size-20` (80px) menjadi `size-40 sm:size-52` (160px di mobile tanpa overflow horizontal, 208px di desktop agar proporsional dengan cetakan A4 58mm), serta menaikkan keterbacaan teks barcode (`width: 1.8`, `height: 50`, `fontSize: 14`).
+
 #### 2026-12-19
 - **Perbaikan Laporan PDF Omset Bulanan (4 Produk Lengkap, Rincian Minggu 1–4 & Minggu Tertinggi) (`apps/api/src/modules/assistant/worker-classifier.ts`, `historical-consumption.ts`, `admin-prompt.ts`, `index.ts`, `historical-consumption.test.ts`, `apps/web/src/lib/pdf/sales-report-pdf.ts`, `apps/web/src/components/inventory/chat-tools.tsx`)**:
   - Menambahkan `weekly_breakdown` (Minggu 1–4) dan `highest_week` ke `MonthlyArchiveEntry` & `loadMonthlySummaryFromDb()`; otomatis mengambil ulang dari PostgreSQL jika pertanyaan meminta PDF/mingguan dan cache KV lama belum memiliki breakdown mingguan.
