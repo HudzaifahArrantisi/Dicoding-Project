@@ -1,6 +1,6 @@
 import { RETAIL_PRICE_OTHER, RETAIL_PRICE_SEBLAK } from "@daisuki/shared";
 import { sql } from "../../db/client";
-import { partnerNameSimilarity, type MonthlyArchiveEntry, type MonthlyRegionEntry } from "./worker-classifier";
+import { partnerNameSimilarity, type MonthlyArchiveEntry, type MonthlyRegionEntry, type MonthlyWeekEntry } from "./worker-classifier";
 import { extractMentionedRegions, hasAnyRegionMention, normalizeRegionGroup } from "./region-analytics";
 import { normalizeAssistantQuery } from "./query-rewrite";
 
@@ -595,7 +595,10 @@ function monthRangeUtc(ym: string): { startIso: string; endIso: string; label: s
 
 async function loadMonthlySummaryFromDb(ym: string, message = ""): Promise<MonthlyArchiveEntry> {
   const { startIso, endIso, label } = monthRangeUtc(ym);
-  const [productRows, partnerRows, probRows] = await Promise.all([
+  const [yStr, mStr] = ym.split("-");
+  const daysInMonth = new Date(Date.UTC(Number(yStr), Number(mStr), 0)).getUTCDate();
+  const shortMonth = (MONTH_LABELS_ID[Number(mStr) - 1] ?? ym).slice(0, 3);
+  const [productRows, partnerRows, probRows, weeklyRows] = await Promise.all([
     sql<Array<{
       product_name: string;
       units_sold: number;
@@ -663,7 +666,53 @@ async function loadMonthlySummaryFromDb(ym: string, message = ""): Promise<Month
         AND ar.end_date >= ${startIso.slice(0, 10)}::date
       ORDER BY ar.published_at DESC
     `,
+    sql<Array<{
+      week_number: number;
+      units_sold: number;
+      omzet_rp: string;
+    }>>`
+      SELECT
+        LEAST(4, GREATEST(1, CEIL(EXTRACT(DAY FROM sl.created_at AT TIME ZONE 'Asia/Jakarta') / 7.0)))::int AS week_number,
+        COALESCE(SUM(GREATEST(sl.qty_before - sl.qty_after, 0))
+          FILTER (WHERE sl.source = 'manual_update' AND sl.qty_before > sl.qty_after), 0)::int AS units_sold,
+        COALESCE(SUM(GREATEST(sl.qty_before - sl.qty_after, 0) *
+          CASE WHEN pr.sku = 'DSK-SB-001' THEN ${RETAIL_PRICE_SEBLAK}::bigint ELSE ${RETAIL_PRICE_OTHER}::bigint END)
+          FILTER (WHERE sl.source = 'manual_update' AND sl.qty_before > sl.qty_after), 0)::text AS omzet_rp
+      FROM stock_logs sl
+      JOIN products pr ON pr.id = sl.product_id
+      WHERE sl.created_at >= ${startIso}::timestamptz AND sl.created_at < ${endIso}::timestamptz
+        AND pr.name IN ('Seblak Jadul Instan', 'Basreng Daun Jeruk', 'Makaroni Daun Jeruk', 'Keripik Pisang Rasa Coklat')
+      GROUP BY 1
+      ORDER BY 1 ASC
+    `,
   ]);
+
+  const weeklyMap = new Map<number, { units_sold: number; omzet_rp: number }>();
+  for (const row of weeklyRows) {
+    weeklyMap.set(Number(row.week_number), {
+      units_sold: Number(row.units_sold ?? 0),
+      omzet_rp: Number(row.omzet_rp ?? 0),
+    });
+  }
+  const weekRanges: Array<[number, number, number]> = [
+    [1, 1, 7],
+    [2, 8, 14],
+    [3, 15, 21],
+    [4, 22, daysInMonth],
+  ];
+  const weekly_breakdown: MonthlyWeekEntry[] = weekRanges.map(([wk, dStart, dEnd]) => {
+    const agg = weeklyMap.get(wk) ?? { units_sold: 0, omzet_rp: 0 };
+    return {
+      week_number: wk,
+      week_label: `Minggu ${wk}`,
+      date_range: `${dStart}–${dEnd} ${shortMonth}`,
+      units_sold: agg.units_sold,
+      omzet_rp: agg.omzet_rp,
+    };
+  });
+  const highest_week = weekly_breakdown.some((w) => w.units_sold > 0 || w.omzet_rp > 0)
+    ? [...weekly_breakdown].sort((a, b) => b.omzet_rp - a.omzet_rp || b.units_sold - a.units_sold)[0]
+    : null;
 
   const products = [...productRows].map((row) => {
     const units = Number(row.units_sold);
@@ -784,10 +833,132 @@ async function loadMonthlySummaryFromDb(ym: string, message = ""): Promise<Month
     active_partners_count: partnersList.length,
     products,
     top_partners: partnersList.slice(0, 10),
+    weekly_breakdown,
+    highest_week,
     regions: allRegions.slice(0, 12).map((r) => ({ ...r, top_partners: r.top_partners.slice(0, 3) })),
     ...(matchedRegions.length > 0 ? { matched_regions: matchedRegions } : {}),
     probability_summary,
   };
+}
+
+const OFFICIAL_PRODUCT_ORDER = [
+  "Seblak Jadul Instan",
+  "Basreng Daun Jeruk",
+  "Makaroni Daun Jeruk",
+  "Keripik Pisang Rasa Coklat",
+] as const;
+
+export function enrichAdminMonthlyPdfReply(
+  reply: string,
+  monthlySummaries: MonthlyArchiveEntry[],
+  warehouseStocks: Array<{ name: string; central_stock: number }> = [],
+): string {
+  if (!reply || !monthlySummaries.length) return reply;
+  const pdfBlockRegex = /```tool:pdf_export\s*([\s\S]*?)```/i;
+  const match = reply.match(pdfBlockRegex);
+  if (!match) return reply;
+
+  let parsed: Record<string, unknown>;
+  try {
+    const raw = JSON.parse(match[1].trim());
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return reply;
+    parsed = raw as Record<string, unknown>;
+  } catch {
+    return reply;
+  }
+
+  const centralMap = new Map(warehouseStocks.map((w) => [w.name.toLowerCase(), w.central_stock]));
+  const productTotals = new Map<string, { units_sold: number; omzet_rp: number }>();
+  for (const name of OFFICIAL_PRODUCT_ORDER) {
+    productTotals.set(name, { units_sold: 0, omzet_rp: 0 });
+  }
+  for (const month of monthlySummaries) {
+    for (const p of month.products ?? []) {
+      const key = OFFICIAL_PRODUCT_ORDER.find((name) => name.toLowerCase() === String(p.product_name).toLowerCase()) ?? p.product_name;
+      const prev = productTotals.get(key) ?? { units_sold: 0, omzet_rp: 0 };
+      const units = Number(p.units_sold ?? 0);
+      const unitPrice = key.toLowerCase().includes("seblak") ? RETAIL_PRICE_SEBLAK : RETAIL_PRICE_OTHER;
+      const omzet = Number(p.omzet_rp ?? units * unitPrice);
+      productTotals.set(key, {
+        units_sold: prev.units_sold + units,
+        omzet_rp: prev.omzet_rp + omzet,
+      });
+    }
+  }
+
+  const items = Array.from(productTotals.entries())
+    .map(([product_name, agg]) => {
+      const unit_price = product_name.toLowerCase().includes("seblak") ? RETAIL_PRICE_SEBLAK : RETAIL_PRICE_OTHER;
+      const current_stock = centralMap.get(product_name.toLowerCase());
+      const stock_status =
+        typeof current_stock !== "number"
+          ? "tersedia"
+          : current_stock <= 0
+            ? "habis"
+            : current_stock < 100
+              ? "menipis"
+              : "tersedia";
+      return {
+        product_name,
+        sold_qty: agg.units_sold,
+        unit_price,
+        subtotal: agg.omzet_rp,
+        ...(typeof current_stock === "number" ? { current_stock } : {}),
+        stock_status,
+      };
+    })
+    .sort((a, b) => b.subtotal - a.subtotal || b.sold_qty - a.sold_qty);
+
+  const total_units_sold = items.reduce((sum, item) => sum + item.sold_qty, 0);
+  const total_revenue = items.reduce((sum, item) => sum + item.subtotal, 0);
+  const top_product = items[0]?.product_name ?? "-";
+
+  const monthly_breakdowns = monthlySummaries.map((m) => ({
+    month: m.month,
+    month_label: m.month_label,
+    total_units_sold: m.total_units_sold,
+    total_omzet_rp: m.total_omzet_rp,
+    weekly_breakdown: m.weekly_breakdown ?? [],
+    highest_week: m.highest_week ?? null,
+  }));
+
+  const peakSummaryLines = monthly_breakdowns
+    .filter((m) => m.highest_week)
+    .map(
+      (m) =>
+        `${m.month_label}: puncak di ${m.highest_week!.week_label} (${m.highest_week!.date_range}) sebesar ${m.highest_week!.units_sold.toLocaleString("id-ID")} pcs (Rp ${m.highest_week!.omzet_rp.toLocaleString("id-ID")})`,
+    );
+
+  const periodLabel =
+    monthlySummaries.length === 1
+      ? monthlySummaries[0].month_label
+      : `${monthlySummaries[0].month_label} – ${monthlySummaries[monthlySummaries.length - 1].month_label}`;
+
+  const enriched = {
+    ...parsed,
+    period: periodLabel,
+    partner_name: "Admin Daisuki Pusat",
+    city: "Pusat",
+    summary_metrics: {
+      total_units_sold,
+      total_revenue,
+      formatted_revenue: `Rp ${total_revenue.toLocaleString("id-ID")}`,
+      top_product,
+    },
+    items,
+    monthly_breakdowns,
+    recommendation:
+      peakSummaryLines.length > 0
+        ? `Rincian mencakup seluruh 4 produk resmi Daisuki. ${peakSummaryLines.join(". ")}.`
+        : typeof parsed.recommendation === "string" && parsed.recommendation.trim()
+          ? parsed.recommendation
+          : "Rincian mencakup seluruh 4 produk resmi Daisuki berdasarkan data penjualan tercatat.",
+  };
+
+  return reply.replace(
+    pdfBlockRegex,
+    `\`\`\`tool:pdf_export\n${JSON.stringify(enriched, null, 2)}\n\`\`\``,
+  );
 }
 
 export async function loadMonthlyHistoricalSummaries(
@@ -817,12 +988,18 @@ export async function loadMonthlyHistoricalSummaries(
     if (entry?.month) archiveMap.set(entry.month, entry);
   }
   const needsRegionDetail = hasAnyRegionMention(message);
+  const needsWeeklyBreakdown = /\b(?:pdf|cetak|unduh|ekspor|export|laporan|minggu|mingguan|pekan|tertinggi|puncak|rincian)\b/i.test(message);
 
   return Promise.all(requested.map(async (ym) => {
     const cached = archiveMap.get(ym);
     // Bulan lampau yang sudah tersimpan di otak model (daisuki.pkl / Cloudflare KV) langsung dipakai tanpa scan ulang,
-    // kecuali jika pertanyaan meminta agregat wilayah spesifik sementara cache arsip lama belum menyimpan field regions.
-    if (cached && ym < currentYm && (!needsRegionDetail || (cached.regions?.length ?? 0) > 0)) {
+    // kecuali jika pertanyaan meminta agregat wilayah spesifik atau rincian Minggu 1-4 / PDF yang belum ada di cache lama.
+    if (
+      cached &&
+      ym < currentYm &&
+      (!needsRegionDetail || (cached.regions?.length ?? 0) > 0) &&
+      (!needsWeeklyBreakdown || (cached.weekly_breakdown?.length ?? 0) > 0)
+    ) {
       const cachedRegions = cached.regions ?? [];
       const matched = needsRegionDetail && cachedRegions.length > 0
         ? extractMentionedRegions(message, cachedRegions.map((r) => r.region))

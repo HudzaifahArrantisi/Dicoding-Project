@@ -9,6 +9,23 @@ export interface PdfExportItem {
   stock_status?: string
 }
 
+export interface PdfMonthlyWeekItem {
+  week_number: number
+  week_label: string
+  date_range: string
+  units_sold: number
+  omzet_rp: number
+}
+
+export interface PdfMonthlyBreakdown {
+  month: string
+  month_label: string
+  total_units_sold: number
+  total_omzet_rp: number
+  weekly_breakdown: PdfMonthlyWeekItem[]
+  highest_week?: PdfMonthlyWeekItem | null
+}
+
 export interface PdfExportData {
   title?: string
   file_name?: string
@@ -24,6 +41,7 @@ export interface PdfExportData {
     top_product?: string
   }
   items?: PdfExportItem[]
+  monthly_breakdowns?: PdfMonthlyBreakdown[]
   recommendation?: string
 }
 
@@ -300,7 +318,7 @@ export function generateDaisukiPdf(data: PdfExportData): boolean {
       doc.setTextColor(106, 100, 115)
       doc.text('Produk', col.product, startY + 5.2)
       doc.text('Terjual', col.soldRight, startY + 5.2, { align: 'right' })
-      doc.text('Harga B2B', col.priceRight, startY + 5.2, { align: 'right' })
+      doc.text('Harga Satuan', col.priceRight, startY + 5.2, { align: 'right' })
       doc.text('Subtotal omset', col.subtotalRight, startY + 5.2, { align: 'right' })
       doc.text('Sisa stok', col.stockRight, startY + 5.2, { align: 'right' })
       doc.text('Status', col.statusCenter, startY + 5.2, { align: 'center' })
@@ -350,7 +368,8 @@ export function generateDaisukiPdf(data: PdfExportData): boolean {
         doc.text(prodLines, col.product, textY)
 
         const soldQty = Number(item.sold_qty ?? 0)
-        const unitPrice = typeof item.unit_price === 'number' ? item.unit_price : 15000
+        const defaultPrice = (item.product_name || '').toLowerCase().includes('seblak') ? 27500 : 25000
+        const unitPrice = typeof item.unit_price === 'number' ? item.unit_price : defaultPrice
         const subtotal =
           typeof item.subtotal === 'number' ? item.subtotal : soldQty * unitPrice
 
@@ -425,6 +444,102 @@ export function generateDaisukiPdf(data: PdfExportData): boolean {
       doc.setTextColor(217, 48, 42)
       doc.text(totalRevText, col.subtotalRight, y + 5.5, { align: 'right' })
       y += 8.5
+    }
+
+    // 4b. Tabel Rincian Mingguan per Bulan (Minggu 1 - Minggu 4 & Minggu Tertinggi)
+    const monthlyBreakdowns = Array.isArray(data.monthly_breakdowns) ? data.monthly_breakdowns : []
+    for (const month of monthlyBreakdowns) {
+      const weeks = Array.isArray(month.weekly_breakdown) ? month.weekly_breakdown : []
+      if (!weeks.length) continue
+      const sectionHeight = 16 + weeks.length * 7.8 + 8.5
+      if (y + sectionHeight > pageHeight - 48) {
+        doc.addPage()
+        y = 18
+      }
+
+      y += 7
+      doc.setFont('helvetica', 'bold')
+      doc.setFontSize(10)
+      doc.setTextColor(28, 26, 36)
+      doc.text(`Rincian mingguan — ${month.month_label}`, margin, y)
+      if (month.highest_week) {
+        doc.setFont('helvetica', 'normal')
+        doc.setFontSize(7.6)
+        doc.setTextColor(217, 48, 42)
+        doc.text(
+          `Tertinggi: ${month.highest_week.week_label} (${month.highest_week.date_range})`,
+          pageWidth - margin,
+          y,
+          { align: 'right' },
+        )
+      }
+      y += 3.5
+
+      doc.setFillColor(246, 241, 238)
+      doc.setDrawColor(235, 227, 222)
+      doc.setLineWidth(0.25)
+      doc.roundedRect(margin, y, contentWidth, 7.6, 1.8, 1.8, 'FD')
+      doc.setFont('helvetica', 'bold')
+      doc.setFontSize(7.3)
+      doc.setTextColor(106, 100, 115)
+      doc.text('Minggu', margin + 3.5, y + 5)
+      doc.text('Rentang Tanggal', margin + 46, y + 5)
+      doc.text('Terjual', margin + 108, y + 5, { align: 'right' })
+      doc.text('Omset', margin + 146, y + 5, { align: 'right' })
+      doc.text('Keterangan', margin + 168, y + 5, { align: 'center' })
+      y += 7.6
+
+      weeks.forEach((wk, idx) => {
+        const isPeak = Boolean(month.highest_week && month.highest_week.week_number === wk.week_number && (wk.omzet_rp > 0 || wk.units_sold > 0))
+        if (isPeak) {
+          doc.setFillColor(254, 242, 242)
+          doc.rect(margin, y, contentWidth, 7.6, 'F')
+        } else if (idx % 2 === 1) {
+          doc.setFillColor(252, 250, 248)
+          doc.rect(margin, y, contentWidth, 7.6, 'F')
+        }
+        doc.setDrawColor(235, 227, 222)
+        doc.setLineWidth(0.2)
+        doc.line(margin, y + 7.6, pageWidth - margin, y + 7.6)
+
+        doc.setFont('helvetica', isPeak ? 'bold' : 'normal')
+        doc.setFontSize(8)
+        doc.setTextColor(28, 26, 36)
+        doc.text(wk.week_label, margin + 3.5, y + 5)
+        doc.setTextColor(106, 100, 115)
+        doc.text(wk.date_range, margin + 46, y + 5)
+        doc.setTextColor(28, 26, 36)
+        doc.text(`${Number(wk.units_sold ?? 0).toLocaleString('id-ID')} pcs`, margin + 108, y + 5, { align: 'right' })
+        doc.setFont('helvetica', 'bold')
+        doc.text(formatRupiah(wk.omzet_rp), margin + 146, y + 5, { align: 'right' })
+
+        if (isPeak) {
+          doc.setFillColor(217, 48, 42)
+          doc.roundedRect(margin + 157, y + 1.5, 21, 4.6, 2, 2, 'F')
+          doc.setFont('helvetica', 'bold')
+          doc.setFontSize(6.5)
+          doc.setTextColor(255, 255, 255)
+          doc.text('TERTINGGI', margin + 167.5, y + 4.7, { align: 'center' })
+        } else {
+          doc.setFont('helvetica', 'normal')
+          doc.setFontSize(7.2)
+          doc.setTextColor(130, 124, 138)
+          doc.text('-', margin + 167.5, y + 5, { align: 'center' })
+        }
+        y += 7.6
+      })
+
+      doc.setFillColor(250, 246, 243)
+      doc.setDrawColor(235, 227, 222)
+      doc.rect(margin, y, contentWidth, 7.8, 'FD')
+      doc.setFont('helvetica', 'bold')
+      doc.setFontSize(7.8)
+      doc.setTextColor(28, 26, 36)
+      doc.text(`Subtotal ${month.month_label}`, margin + 3.5, y + 5.1)
+      doc.text(`${Number(month.total_units_sold ?? 0).toLocaleString('id-ID')} pcs`, margin + 108, y + 5.1, { align: 'right' })
+      doc.setTextColor(217, 48, 42)
+      doc.text(formatRupiah(month.total_omzet_rp), margin + 146, y + 5.1, { align: 'right' })
+      y += 7.8
     }
 
     y += 7

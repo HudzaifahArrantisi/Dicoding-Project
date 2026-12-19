@@ -19,6 +19,14 @@ export interface MonthlyRegionEntry {
   }>;
 }
 
+export interface MonthlyWeekEntry {
+  week_number: number;
+  week_label: string;
+  date_range: string;
+  units_sold: number;
+  omzet_rp: number;
+}
+
 export interface MonthlyArchiveEntry {
   month: string;
   month_label: string;
@@ -33,6 +41,8 @@ export interface MonthlyArchiveEntry {
   active_partners_count: number;
   products: Array<{ product_name: string; units_sold: number; omzet_rp: number }>;
   top_partners: Array<{ partner_name: string; units_sold: number; omzet_rp: number; log_count: number }>;
+  weekly_breakdown?: MonthlyWeekEntry[];
+  highest_week?: MonthlyWeekEntry | null;
   regions?: MonthlyRegionEntry[];
   matched_regions?: MonthlyRegionEntry[];
   probability_summary: {

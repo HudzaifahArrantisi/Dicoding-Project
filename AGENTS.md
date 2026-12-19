@@ -169,6 +169,10 @@ Before starting, ask the user when antislop applies: during the work, or after i
 ### Catatan Perubahan Harian (Daily Changelog)
 
 #### 2026-12-19
+- **Perbaikan Laporan PDF Omset Bulanan (4 Produk Lengkap, Rincian Minggu 1–4 & Minggu Tertinggi) (`apps/api/src/modules/assistant/worker-classifier.ts`, `historical-consumption.ts`, `admin-prompt.ts`, `index.ts`, `historical-consumption.test.ts`, `apps/web/src/lib/pdf/sales-report-pdf.ts`, `apps/web/src/components/inventory/chat-tools.tsx`)**:
+  - Menambahkan `weekly_breakdown` (Minggu 1–4) dan `highest_week` ke `MonthlyArchiveEntry` & `loadMonthlySummaryFromDb()`; otomatis mengambil ulang dari PostgreSQL jika pertanyaan meminta PDF/mingguan dan cache KV lama belum memiliki breakdown mingguan.
+  - Menambahkan `enrichAdminMonthlyPdfReply()` agar setiap blok `tool:pdf_export` bulanan/multi-bulan dari Chat AI Admin **pasti** memuat seluruh 4 produk resmi Daisuki dengan total eksak, `weekly_breakdown` (Minggu 1–4 per bulan), serta `highest_week` (meski LLM hanya menulis 1 produk).
+  - Memperbaiki label kolom `Harga B2B` → `Harga Satuan` dan fallback harga di `sales-report-pdf.ts` (`27.500` Seblak / `25.000` lainnya), serta merender tabel **Rincian mingguan (Minggu 1–4)** dengan badge **`TERTINGGI`** di file PDF dan ringkasan puncak mingguan di kartu `ChatToolPdfExport`.
 - **Auto-Hapus Draft Analisis Data Science yang Gagal & Bersihkan Antrean AI Insights (`apps/api/src/lib/analysis-runs.ts`, `apps/api/scripts/analysis-actions-runner.ts`, `apps/web/src/routes/admin.tsx`)**:
   - Ketika tahap `draft` (Data Science / `Log & Data`) gagal di lokal, GitHub Actions, atau saat dispatch/restart server, baris `analysis_runs` non-aktif otomatis dihapus (beserta artefak parsial via `ON DELETE CASCADE`) sehingga tidak menumpuk atau dilempar ke **AI Insights**.
   - Menjaga UI `Log & Data` (`sawTrackedRunRef`) agar langsung menampilkan saran menjalankan **Perbarui analisis** lagi bila draft yang sedang dipantau gagal dan dibersihkan server, serta menyaring run gagal tanpa `manifest` (`status === 'failed' && !manifest`) dari `AIInsightsPanel`.

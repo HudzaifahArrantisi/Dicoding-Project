@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import {
+  enrichAdminMonthlyPdfReply,
   exactStockLogReply,
   extractPartnerFromMessage,
   historicalComparisonReply,
@@ -275,5 +276,57 @@ describe("historical consumption", () => {
     expect(summaries[1].total_units_sold).toBe(23226);
     expect(summaries[1].probability_summary.available).toBe(true);
     expect(summaries[1].probability_summary.peak_stockout_probability).toBe(75.0);
+  });
+
+  it("enrichAdminMonthlyPdfReply melengkapi ke-4 produk resmi, total eksak, dan rincian Minggu 1-4 + minggu tertinggi", () => {
+    const llmDraft = `Omset bulan November 2026: Rp 102.500.\n\n\`\`\`tool:pdf_export\n{\n  "title": "Laporan Omset Bulanan",\n  "file_name": "laporan_omset_nov_2026.pdf",\n  "doc_type": "sales_summary",\n  "items": [{ "product_name": "Basreng Daun Jeruk", "sold_qty": 1, "unit_price": 25000, "subtotal": 25000 }]\n}\n\`\`\``;
+    const result = enrichAdminMonthlyPdfReply(
+      llmDraft,
+      [
+        {
+          month: "2026-11",
+          month_label: "November 2026",
+          source: "neon:stock_logs+analysis_runs",
+          total_units_sold: 4,
+          total_omzet_rp: 102500,
+          manual_log_count: 4,
+          restock_units: 0,
+          restock_log_count: 0,
+          total_log_count: 4,
+          active_partners_count: 2,
+          products: [
+            { product_name: "Seblak Jadul Instan", units_sold: 1, omzet_rp: 27500 },
+            { product_name: "Basreng Daun Jeruk", units_sold: 1, omzet_rp: 25000 },
+            { product_name: "Makaroni Daun Jeruk", units_sold: 1, omzet_rp: 25000 },
+            { product_name: "Keripik Pisang Rasa Coklat", units_sold: 1, omzet_rp: 25000 },
+          ],
+          top_partners: [],
+          weekly_breakdown: [
+            { week_number: 1, week_label: "Minggu 1", date_range: "1–7 Nov", units_sold: 0, omzet_rp: 0 },
+            { week_number: 2, week_label: "Minggu 2", date_range: "8–14 Nov", units_sold: 2, omzet_rp: 52500 },
+            { week_number: 3, week_label: "Minggu 3", date_range: "15–21 Nov", units_sold: 1, omzet_rp: 25000 },
+            { week_number: 4, week_label: "Minggu 4", date_range: "22–30 Nov", units_sold: 1, omzet_rp: 25000 },
+          ],
+          highest_week: { week_number: 2, week_label: "Minggu 2", date_range: "8–14 Nov", units_sold: 2, omzet_rp: 52500 },
+          probability_summary: { available: false },
+        },
+      ],
+      [
+        { name: "Seblak Jadul Instan", central_stock: 500 },
+        { name: "Basreng Daun Jeruk", central_stock: 621 },
+        { name: "Makaroni Daun Jeruk", central_stock: 400 },
+        { name: "Keripik Pisang Rasa Coklat", central_stock: 350 },
+      ],
+    );
+    const jsonMatch = result.match(/```tool:pdf_export\s*([\s\S]*?)```/);
+    expect(jsonMatch).not.toBeNull();
+    const parsed = JSON.parse(jsonMatch![1]);
+    expect(parsed.items).toHaveLength(4);
+    expect(parsed.summary_metrics.total_units_sold).toBe(4);
+    expect(parsed.summary_metrics.total_revenue).toBe(102500);
+    expect(parsed.summary_metrics.top_product).toBe("Seblak Jadul Instan");
+    expect(parsed.monthly_breakdowns).toHaveLength(1);
+    expect(parsed.monthly_breakdowns[0].weekly_breakdown).toHaveLength(4);
+    expect(parsed.monthly_breakdowns[0].highest_week.week_label).toBe("Minggu 2");
   });
 });

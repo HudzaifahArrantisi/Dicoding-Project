@@ -440,9 +440,19 @@ export function ChatToolPdfExport({ data }: { data: PdfExportData }) {
 
       {/* Items Count Preview */}
       {data.items && data.items.length > 0 && (
-        <div className="mt-2.5 flex items-center justify-between text-[11px] text-muted">
-          <span>Memuat rincian {data.items.length} produk resmi Daisuki</span>
-          <span className="text-[11px] tabular-nums text-muted">{data.file_name || 'Laporan.pdf'}</span>
+        <div className="mt-2.5 space-y-1 text-[11px] text-muted">
+          <div className="flex items-center justify-between gap-2">
+            <span>Memuat rincian {data.items.length} produk resmi Daisuki</span>
+            <span className="truncate tabular-nums text-muted">{data.file_name || 'Laporan.pdf'}</span>
+          </div>
+          {data.monthly_breakdowns && data.monthly_breakdowns.length > 0 ? (
+            <div className="text-[11px] text-ink-700">
+              {data.monthly_breakdowns
+                .filter((m) => m.highest_week)
+                .map((m) => `${m.month_label}: puncak ${m.highest_week!.week_label} (${m.highest_week!.date_range})`)
+                .join(' • ')}
+            </div>
+          ) : null}
         </div>
       )}
 
