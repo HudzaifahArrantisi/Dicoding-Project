@@ -3192,7 +3192,7 @@ function AIInsightsPanel({
     [visibleAnalysisRuns],
   )
   const activeRunIdFromList = analysisRuns.data?.active_run_id ?? null
-  const viewedRunId = selectedRunId ?? activeRunIdFromList ?? publishedAnalysisRuns[0]?.id ?? null
+  const viewedRunId = selectedRunId ?? activeRunIdFromList ?? publishedAnalysisRuns.at(0)?.id ?? null
   const viewedRun = publishedAnalysisRuns.find((run) => run.id === viewedRunId) ?? null
   const isViewingHistoricalRun = Boolean(
     selectedRunId && activeRunIdFromList && selectedRunId !== activeRunIdFromList,
