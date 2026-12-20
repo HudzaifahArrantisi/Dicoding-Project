@@ -4095,6 +4095,7 @@ function AdminDashboard() {
   const userPickedOrderCategoryRef = useRef(false)
   const dirtyApprovalOrderIds = useRef(new Set<string>())
   const seenPendingOrderIdsRef = useRef<Set<string> | null>(null)
+  const restockAlertTimersRef = useRef<Map<string, number>>(new Map())
   const [restockAlerts, setRestockAlerts] = useState<
     Array<{
       id: string
@@ -4104,6 +4105,14 @@ function AdminDashboard() {
       status: string
     }>
   >([])
+
+  useEffect(() => {
+    const timers = restockAlertTimersRef.current
+    return () => {
+      timers.forEach((timerId) => window.clearTimeout(timerId))
+      timers.clear()
+    }
+  }, [])
 
   const readSessionSeenRestockIds = useCallback((): Set<string> => {
     try {
@@ -4130,6 +4139,11 @@ function AdminDashboard() {
   }, [readSessionSeenRestockIds])
 
   const dismissRestockAlert = useCallback((alertId: string) => {
+    const timerId = restockAlertTimersRef.current.get(alertId)
+    if (timerId !== undefined) {
+      window.clearTimeout(timerId)
+      restockAlertTimersRef.current.delete(alertId)
+    }
     setRestockAlerts((prev) => prev.filter((item) => item.id !== alertId))
   }, [])
 
@@ -4142,13 +4156,17 @@ function AdminDashboard() {
       seenPendingOrderIdsRef.current.add(payload.orderId)
       markSessionSeenRestockId(payload.orderId)
       const alertId = `${payload.orderId}-${Date.now()}`
-      setRestockAlerts((prev) => [
-        { id: alertId, ...payload },
-        ...prev.filter((item) => item.orderId !== payload.orderId),
-      ].slice(0, 3))
-      window.setTimeout(() => {
+      setRestockAlerts((prev) =>
+        [
+          { id: alertId, ...payload },
+          ...prev.filter((item) => item.orderId !== payload.orderId),
+        ].slice(0, 3),
+      )
+      const timerId = window.setTimeout(() => {
+        restockAlertTimersRef.current.delete(alertId)
         setRestockAlerts((prev) => prev.filter((item) => item.id !== alertId))
       }, 12_000)
+      restockAlertTimersRef.current.set(alertId, timerId)
     },
     [markSessionSeenRestockId, readSessionSeenRestockIds],
   )
@@ -4541,32 +4559,36 @@ function AdminDashboard() {
         ? createPortal(
             <div
               aria-live="polite"
+              aria-relevant="additions"
               aria-label="Notifikasi restock mitra"
-              className="pointer-events-none fixed top-3 right-3 z-[110] flex w-[min(calc(100vw-1.5rem),360px)] flex-col gap-2 sm:top-5 sm:right-5"
+              className="admin-modal pointer-events-none fixed top-[max(0.75rem,env(safe-area-inset-top))] right-3 z-[110] flex w-[min(calc(100vw-1.5rem),380px)] flex-col gap-2.5 sm:top-5 sm:right-5"
             >
               {restockAlerts.map((alert) => (
                 <div
                   key={alert.id}
-                  className="pointer-events-auto flex items-start gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3.5 shadow-2xl ring-1 ring-ink-900/10 animate-in fade-in slide-in-from-right-4 duration-200"
+                  className="pointer-events-auto flex items-start gap-3 rounded-[var(--r-card)] border border-[var(--border)] bg-[var(--surface)] p-3.5 text-[var(--ink)] shadow-[var(--shadow-modal)] animate-in fade-in slide-in-from-right-4 duration-200"
                 >
-                  <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-amber-500/15 text-amber-700">
-                    <Package className="size-4.5" aria-hidden="true" />
+                  <span className="grid size-10 shrink-0 place-items-center rounded-[var(--r-control)] bg-[var(--warning-soft)] text-[var(--warning)]">
+                    <Package className="size-5" aria-hidden="true" />
                   </span>
                   <div className="min-w-0 flex-1">
-                    <p className="text-[13px] leading-[18px] font-semibold text-[var(--ink)]">
+                    <p className="break-words text-[13px] leading-[18px] font-semibold text-[var(--ink)]">
                       {alert.partnerName} mengajukan restock
                     </p>
-                    <p className="mt-0.5 truncate text-[12px] leading-[16px] text-[var(--ink-muted)]">
-                      {alert.orderNo} · {alert.status === 'ditunda' ? 'Pre-order (Ditunda)' : 'Menunggu persetujuan'}
+                    <p className="mt-0.5 text-[12px] leading-[17px] text-[var(--ink-muted)]">
+                      <span className="font-medium tabular-nums">{alert.orderNo}</span>
+                      <span className="block">
+                        {alert.status === 'ditunda' ? 'Pre-order (Ditunda)' : 'Menunggu persetujuan'}
+                      </span>
                     </p>
-                    <div className="mt-2 flex items-center gap-2">
+                    <div className="mt-2.5 flex items-center gap-2">
                       <button
                         type="button"
                         onClick={() => {
                           dismissRestockAlert(alert.id)
                           handleViewOrderDetail(alert.orderId, 'menunggu')
                         }}
-                        className="inline-flex min-h-8 cursor-pointer items-center rounded-lg bg-[var(--ink)] px-2.5 text-[11px] font-semibold text-[var(--surface)] transition-opacity hover:opacity-90"
+                        className="inline-flex min-h-11 cursor-pointer items-center justify-center rounded-[var(--r-control)] bg-[var(--ink)] px-3.5 text-[12px] font-semibold text-[var(--surface)] transition-opacity hover:opacity-90 sm:min-h-9"
                       >
                         Lihat pesanan
                       </button>
@@ -4576,9 +4598,9 @@ function AdminDashboard() {
                     type="button"
                     onClick={() => dismissRestockAlert(alert.id)}
                     aria-label="Tutup notifikasi restock"
-                    className="grid size-8 shrink-0 place-items-center rounded-full text-[var(--ink-muted)] transition-colors hover:bg-[var(--surface-2)] hover:text-[var(--ink)]"
+                    className="-mr-1.5 -mt-1.5 grid size-11 shrink-0 cursor-pointer place-items-center rounded-full text-[var(--ink-muted)] transition-colors hover:bg-[var(--surface-muted)] hover:text-[var(--ink)] sm:size-9"
                   >
-                    <X className="size-3.5" />
+                    <X className="size-4" aria-hidden="true" />
                   </button>
                 </div>
               ))}

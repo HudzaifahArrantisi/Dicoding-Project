@@ -169,6 +169,9 @@ Before starting, ask the user when antislop applies: during the work, or after i
 ### Catatan Perubahan Harian (Daily Changelog)
 
 #### 2026-12-20
+- **Perbaikan Tampilan Transparan & Tata Letak Notifikasi Restock Dashboard Admin (`apps/web/src/routes/admin.tsx`)**:
+  - Menambahkan class `.admin-modal` pada portal notifikasi `restockAlerts` (`createPortal(..., document.body)`) agar seluruh token desain `admin-tokens.css` (`--surface`, `--surface-muted`, `--border`, `--ink`, `--ink-muted`, `--warning`, `--warning-soft`, `--r-card`, `--r-control`, `--shadow-modal`, `--font-admin`, `:focus-visible`) aktif sehingga kartu dan tombol `Lihat pesanan` kembali solid putih / gelap kontras tinggi tanpa tembus pandang oleh `Rp | $ USD` atau kartu di belakangnya.
+  - Memperbaiki hover tombol tutup dari token tidak terdefinisi `--surface-2` ke `--surface-muted`, menata nomor PO (`tabular-nums`) dan status (`Menunggu persetujuan` / `Pre-order (Ditunda)`) dalam dua baris tanpa pemotongan maupun titik `·` menggantung, menaikkan target sentuh mobile menjadi `44px` (`min-h-11` / `size-11`), memperlebar kartu desktop ke `380px` dengan `safe-area-inset-top`, serta menambahkan pelacakan dan pembersihan timer `window.setTimeout` saat dismiss/unmount.
 - **Perbesar QR Code & Perjelas Barcode pada Surat Jalan A4 (`apps/web/src/components/inventory/delivery-receipt-modal.tsx`)**:
   - Menaikkan resolusi QR code dari `320px` menjadi `640px` dengan warna hitam/putih eksplisit serta `image-rendering: crisp-edges; pixelated` agar tetap tajam saat dicetak pada kertas A4.
   - Memperbesar ukuran QR code di dokumen cetak A4 dari `96px` (~25mm) menjadi `58mm × 58mm` dalam bingkai putih berbatas tegas (`border: 1.5px solid #111827`), menyusun teks instruksi dan barcode `CODE128` secara proporsional di sebelah kanan tanpa celah kosong berlebih, serta menambahkan `break-inside: avoid`.

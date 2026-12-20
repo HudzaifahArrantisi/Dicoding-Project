@@ -167,6 +167,7 @@ daisuki-inventory/
 ## Catatan Perubahan Harian (Daily Changelog)
 
 ### 2026-12-20
+- **Perbaikan Notifikasi Restock Transparan Dashboard Admin (`apps/web/src/routes/admin.tsx`)**: Menambahkan class `.admin-modal` pada portal `restockAlerts` agar token CSS `admin-tokens.css` (`--surface`, `--surface-muted`, `--border`, `--ink`, `--ink-muted`, `--warning`, `--warning-soft`, `--shadow-modal`, `--font-admin`) terbaca dan tidak lagi tembus pandang, mengganti hover `--surface-2` ke `--surface-muted`, menumpuk nomor PO (`tabular-nums`) & status agar tidak terpotong atau meninggalkan titik `·`, menaikkan target sentuh mobile ke `44px` dengan `safe-area-inset-top`, serta menambahkan cleanup timer `setTimeout` saat dismiss/unmount.
 - **Perbesar QR Code & Perjelas Barcode pada Surat Jalan A4 (`apps/web/src/components/inventory/delivery-receipt-modal.tsx`)**:
   - Menaikkan resolusi QR code dari `320px` menjadi `640px` dengan warna hitam/putih eksplisit serta `image-rendering: crisp-edges; pixelated` agar tajam saat dicetak pada kertas A4.
   - Memperbesar ukuran QR code pada hasil cetak A4 dari `96px` (~25mm) menjadi `58mm × 58mm` dalam bingkai putih berbatas tegas, menyusun instruksi dan barcode `CODE128` secara sejajar di sebelah kanan (`break-inside: avoid`), serta menyesuaikan pratinjau modal Admin menjadi `size-40 sm:size-52` (proporsional dengan cetakan A4 dan tetap aman di mobile) dengan teks barcode lebih jelas (`width: 1.8`, `height: 50`, `fontSize: 14`).
