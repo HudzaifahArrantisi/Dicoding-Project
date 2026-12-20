@@ -141,22 +141,38 @@ function isFullWeeklyReportJson(rawText: string): boolean {
   }
 }
 
-export async function readActiveArtifact(kind: "facts" | "report" | "regional" | "evaluation"): Promise<string> {
-  const candidates = kind === "report"
+function artifactCandidates(kind: "facts" | "report" | "regional" | "evaluation"): string[] {
+  return kind === "report"
     ? ["category_all_data.json", "weekly_analytics_summary.json"]
     : [{ facts: "weekly_operational_facts.json", regional: "regional_stockout_insights.json", evaluation: "model_evaluation.json" }[kind]];
+}
+
+export async function readArtifactForRun(runId: string, kind: "facts" | "report" | "regional" | "evaluation"): Promise<string> {
+  const candidates = artifactCandidates(kind);
+  for (const fileName of candidates) {
+    const stored = await loadArtifact(runId, fileName);
+    if (!stored) continue;
+    const text = stored.toString("utf8");
+    // Run arsip lama memiliki category_all_data.json berformat { category, items } (bukan WeeklyAnalyticsReport penuh).
+    // Jika begitu, lanjutkan fallback ke kandidat berikutnya (weekly_analytics_summary.json).
+    if (kind === "report" && fileName === "category_all_data.json" && !isFullWeeklyReportJson(text)) {
+      continue;
+    }
+    return text;
+  }
+  const error = new Error(`Artefak ${candidates[0]} untuk run ${runId} belum tersimpan di Neon`) as NodeJS.ErrnoException;
+  error.code = "ENOENT";
+  throw error;
+}
+
+export async function readActiveArtifact(kind: "facts" | "report" | "regional" | "evaluation"): Promise<string> {
+  const candidates = artifactCandidates(kind);
   const runId = await getActiveRunId();
   if (runId) {
-    for (const fileName of candidates) {
-      const stored = await loadArtifact(runId, fileName);
-      if (!stored) continue;
-      const text = stored.toString("utf8");
-      // Run arsip lama memiliki category_all_data.json berformat { category, items } (bukan WeeklyAnalyticsReport penuh).
-      // Jika begitu, lanjutkan fallback ke kandidat berikutnya (weekly_analytics_summary.json).
-      if (kind === "report" && fileName === "category_all_data.json" && !isFullWeeklyReportJson(text)) {
-        continue;
-      }
-      return text;
+    try {
+      return await readArtifactForRun(runId, kind);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     }
   }
   if (typeof Bun === "undefined") {

@@ -1,11 +1,12 @@
 import { getWeeklyPipelineStatus } from "../../lib/weekly-pipeline";
-import { readActiveArtifact } from "../../lib/analysis-storage";
+import { getActiveRunId, readActiveArtifact, readArtifactForRun } from "../../lib/analysis-storage";
 import { loadWeeklyAnalyticsReport } from "../../lib/weekly-analytics-report";
 import { getModelSyncStatus, loadWeeklyFacts } from "../assistant/facts";
 import { Elysia, t } from "elysia";
 import { desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { db, sql as postgres } from "../../db/client";
 import {
+  analysisRuns,
   auditLogs,
   orders,
   orderItems,
@@ -59,6 +60,33 @@ function resolveAdminDateRange(startParam?: string, endParam?: string) {
     startIso: `${startDate}T00:00:00+07:00`,
     endExclusiveIso: `${nextDayStr}T00:00:00+07:00`,
   };
+}
+
+const ANALYSIS_RUN_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+async function resolveRequestedInsightsRun(rawRunId?: string): Promise<
+  | { ok: true; runId?: string; isActiveRun: boolean }
+  | { ok: false; status: 400 | 404 | 409; error: string }
+> {
+  const trimmed = rawRunId?.trim();
+  if (!trimmed) {
+    return { ok: true, runId: undefined, isActiveRun: true };
+  }
+  if (!ANALYSIS_RUN_UUID_RE.test(trimmed)) {
+    return { ok: false, status: 400, error: "ID run analisis tidak valid." };
+  }
+  const [run] = await db
+    .select({ id: analysisRuns.id, status: analysisRuns.status, is_active: analysisRuns.is_active })
+    .from(analysisRuns)
+    .where(eq(analysisRuns.id, trimmed))
+    .limit(1);
+  if (!run) {
+    return { ok: false, status: 404, error: "Run analisis tidak ditemukan." };
+  }
+  if (run.status !== "published") {
+    return { ok: false, status: 409, error: "Run analisis ini belum selesai dipublikasikan." };
+  }
+  return { ok: true, runId: run.id, isActiveRun: run.is_active };
 }
 
 export const adminModule = new Elysia({ prefix: "/admin" })
@@ -838,24 +866,45 @@ export const adminModule = new Elysia({ prefix: "/admin" })
       end_date: t.Optional(t.String()),
     }),
   })
-  .get("/weekly-summary", async ({ headers, set }) => {
+  .get("/weekly-summary", async ({ headers, query, set }) => {
     const user = await getAuthUser(headers);
     if (!user) { set.status = 401; return { error: "Unauthorized" }; }
     if (user.role !== "admin") { set.status = 403; return { error: "Forbidden: Admin only" }; }
-    const [report, facts] = await Promise.all([loadWeeklyAnalyticsReport(), loadWeeklyFacts()]);
+    const targetRun = await resolveRequestedInsightsRun(query.run_id);
+    if (!targetRun.ok) {
+      set.status = targetRun.status;
+      return { error: targetRun.error };
+    }
+    const [report, facts] = await Promise.all([
+      loadWeeklyAnalyticsReport(targetRun.runId),
+      loadWeeklyFacts(targetRun.runId),
+    ]);
     if (!report || facts?.metadata.source_generated_at !== report.metadata.generated_at) {
-      set.status = 503;
-      return { error: "Laporan Data Science belum siap. Jalankan Perbarui Analisis." };
+      set.status = targetRun.runId ? 404 : 503;
+      return {
+        error: targetRun.runId
+          ? "Artefak laporan untuk periode yang dipilih belum lengkap."
+          : "Laporan Data Science belum siap. Jalankan Perbarui Analisis.",
+      };
     }
     return { data: {
+      run_id: targetRun.runId ?? (await getActiveRunId()),
+      start_date: report.metadata.start_date,
+      end_date: report.metadata.end_date,
       total_logs_this_week: report.daily_reporting.reduce((total, day) => total + day.log_count, 0),
       active_partners_count: report.partners.filter((partner) => partner.active_days > 0).length,
       total_units_consumed: report.network_sales.total_sold_7d,
       daily_update_breakdown: report.daily_reporting,
-      partner_daily_log_breakdown: report.partner_daily_log_breakdown,
+      partner_daily_log_breakdown: Array.isArray(report.partner_daily_log_breakdown)
+        ? report.partner_daily_log_breakdown
+        : [],
     } };
+  }, {
+    query: t.Object({
+      run_id: t.Optional(t.String()),
+    }),
   })
-  .get("/ai-insights", async ({ headers, set }) => {
+  .get("/ai-insights", async ({ headers, query, set }) => {
     const user = await getAuthUser(headers);
     if (!user) {
       set.status = 401;
@@ -865,14 +914,28 @@ export const adminModule = new Elysia({ prefix: "/admin" })
       set.status = 403;
       return { error: "Forbidden: Admin only" };
     }
+    const targetRun = await resolveRequestedInsightsRun(query.run_id);
+    if (!targetRun.ok) {
+      set.status = targetRun.status;
+      return { error: targetRun.error };
+    }
 
-    const [analytics, weeklyFacts, report, model, evaluation] = await Promise.all([
-      computeCompanyAiAnalytics(), loadWeeklyFacts(), loadWeeklyAnalyticsReport(), loadRegionalModel(), loadModelEvaluation(),
+    const [activeRunId, analytics, weeklyFacts, report, model, evaluation] = await Promise.all([
+      getActiveRunId(),
+      computeCompanyAiAnalytics(),
+      loadWeeklyFacts(targetRun.runId),
+      loadWeeklyAnalyticsReport(targetRun.runId),
+      loadRegionalModel(targetRun.runId),
+      loadModelEvaluation(targetRun.runId),
     ]);
+    const selectedRunId = targetRun.runId ?? activeRunId ?? null;
+    const isActiveRun = targetRun.runId ? targetRun.isActiveRun : true;
     const modelSync = await getModelSyncStatus(weeklyFacts);
     if (!report || weeklyFacts?.metadata.source_generated_at !== report.metadata.generated_at ||
       model?.source_generated_at !== report.metadata.generated_at) {
       return { data: { ...analytics,
+        selected_run_id: selectedRunId,
+        is_active_run: isActiveRun,
         partner_analysis: report ? { metadata: report.metadata, rows: report.partners } : undefined,
         weekly_facts: weeklyFacts, model_sync: modelSync, model_evaluation: evaluation } };
     }
@@ -918,8 +981,14 @@ export const adminModule = new Elysia({ prefix: "/admin" })
       reason: "Perhitungan Data Science dari laporan mingguan",
     })).sort((a, b) => b.weekly_consumption - a.weekly_consumption);
     return { data: { ...analytics, fast_moving_products: fastMoving,
+      selected_run_id: selectedRunId,
+      is_active_run: isActiveRun,
       partner_analysis: { metadata: report.metadata, rows: report.partners },
       regional_activity: regionalActivity, weekly_facts: weeklyFacts, model_sync: modelSync, model_evaluation: evaluation } };
+  }, {
+    query: t.Object({
+      run_id: t.Optional(t.String()),
+    }),
   })
   .get("/ai-insights/run", async ({ headers, set }) => {
     const user = await getAuthUser(headers);
@@ -982,9 +1051,10 @@ type RegionalModel = {
   }>;
 };
 
-async function loadRegionalModel(): Promise<RegionalModel | null> {
+async function loadRegionalModel(runId?: string): Promise<RegionalModel | null> {
   try {
-    const parsed: unknown = JSON.parse(await readActiveArtifact("regional"));
+    const raw = runId ? await readArtifactForRun(runId, "regional") : await readActiveArtifact("regional");
+    const parsed: unknown = JSON.parse(raw);
     if (!parsed || typeof parsed !== "object" || !("regional_rankings" in parsed) ||
         !Array.isArray(parsed.regional_rankings)) {
       throw new Error("Format hasil model wilayah tidak valid");
@@ -996,9 +1066,10 @@ async function loadRegionalModel(): Promise<RegionalModel | null> {
   }
 }
 
-async function loadModelEvaluation(): Promise<{ source_run_id: string; calibrated: boolean; decision: string; evaluation_samples: number; evaluation_events: number } | null> {
+async function loadModelEvaluation(runId?: string): Promise<{ source_run_id: string; calibrated: boolean; decision: string; evaluation_samples: number; evaluation_events: number } | null> {
   try {
-    return JSON.parse(await readActiveArtifact("evaluation"));
+    const raw = runId ? await readArtifactForRun(runId, "evaluation") : await readActiveArtifact("evaluation");
+    return JSON.parse(raw);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
     throw error;

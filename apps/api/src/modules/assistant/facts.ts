@@ -1,6 +1,6 @@
 import { stat } from "node:fs/promises";
 import { activeArtifact, activeRunId } from "../../lib/analysis-artifacts";
-import { getStoredModelTimestamp, readActiveArtifact } from "../../lib/analysis-storage";
+import { getStoredModelTimestamp, readActiveArtifact, readArtifactForRun } from "../../lib/analysis-storage";
 
 export interface WeeklyFacts {
   metadata: { generated_at: string; period_days: number; model_version: string; start_date?: string; end_date?: string; source_run_id?: string; source_generated_at?: string; regional_generated_at?: string };
@@ -17,9 +17,10 @@ export interface WeeklyFacts {
   regional_hotspots: Array<{ region: string; province: string; status: string; active_partners: number; weekly_units: number; stockout_probability: number; urgency: string; recommended_action: string }>;
 }
 
-export async function loadWeeklyFacts(): Promise<WeeklyFacts | null> {
+export async function loadWeeklyFacts(runId?: string): Promise<WeeklyFacts | null> {
   try {
-    const value: unknown = JSON.parse(await readActiveArtifact("facts"));
+    const raw = runId ? await readArtifactForRun(runId, "facts") : await readActiveArtifact("facts");
+    const value: unknown = JSON.parse(raw);
     if (!value || typeof value !== "object") throw new Error("Snapshot fakta bukan objek");
     const facts = value as WeeklyFacts;
     if (!facts.metadata?.generated_at || !Number.isFinite(Date.parse(facts.metadata.generated_at)) ||

@@ -1,4 +1,4 @@
-import { readActiveArtifact } from "./analysis-storage";
+import { readActiveArtifact, readArtifactForRun } from "./analysis-storage";
 
 
 export interface WeeklyAnalyticsReport {
@@ -13,9 +13,10 @@ export interface WeeklyAnalyticsReport {
   partner_daily_log_breakdown: Array<{ day: string; partner_id: string; partner_name: string; log_count: number }>;
 }
 
-export async function loadWeeklyAnalyticsReport(): Promise<WeeklyAnalyticsReport | null> {
+export async function loadWeeklyAnalyticsReport(runId?: string): Promise<WeeklyAnalyticsReport | null> {
   try {
-    const value: unknown = JSON.parse(await readActiveArtifact("report"));
+    const raw = runId ? await readArtifactForRun(runId, "report") : await readActiveArtifact("report");
+    const value: unknown = JSON.parse(raw);
     if (!value || typeof value !== "object") throw new Error("Laporan Data Science bukan objek");
     const report = value as WeeklyAnalyticsReport;
     if (!report.metadata?.generated_at || !Number.isFinite(Date.parse(report.metadata.generated_at)) ||

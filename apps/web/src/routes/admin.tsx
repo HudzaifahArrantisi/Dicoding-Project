@@ -3148,12 +3148,16 @@ function AIInsightsPanel({
   error,
   onRetry,
   requestedRunId,
+  selectedRunId,
+  onSelectRunId,
 }: {
   data?: AIInsights
   loading: boolean
   error: Error | null
   onRetry: () => void
   requestedRunId: string | null
+  selectedRunId: string | null
+  onSelectRunId: (runId: string | null) => void
 }) {
   const queryClient = useQueryClient()
   const [startingAi, setStartingAi] = useState(false)
@@ -3176,6 +3180,23 @@ function AIInsightsPanel({
   const visibleAnalysisRuns = (analysisRuns.data?.runs ?? []).filter(
     (run) => !(run.status === 'failed' && !run.manifest),
   )
+  const publishedAnalysisRuns = useMemo(
+    () =>
+      visibleAnalysisRuns
+        .filter((run) => run.status === 'published')
+        .sort((a, b) => {
+          const aTime = Date.parse(a.published_at ?? a.created_at) || 0
+          const bTime = Date.parse(b.published_at ?? b.created_at) || 0
+          return bTime - aTime
+        }),
+    [visibleAnalysisRuns],
+  )
+  const activeRunIdFromList = analysisRuns.data?.active_run_id ?? null
+  const viewedRunId = selectedRunId ?? activeRunIdFromList ?? publishedAnalysisRuns[0]?.id ?? null
+  const viewedRun = publishedAnalysisRuns.find((run) => run.id === viewedRunId) ?? null
+  const isViewingHistoricalRun = Boolean(
+    selectedRunId && activeRunIdFromList && selectedRunId !== activeRunIdFromList,
+  )
   const selectedAnalysisRun = requestedRunId
     ? visibleAnalysisRuns.find((run) => run.id === requestedRunId) ?? null
     : visibleAnalysisRuns[0] ?? null
@@ -3190,6 +3211,7 @@ function AIInsightsPanel({
     if (!runId || !completedRun || !['published', 'failed'].includes(completedRun.status)) return
     processingRunId.current = null
     if (completedRun.status === 'published') {
+      onSelectRunId(null)
       void queryClient.invalidateQueries({ queryKey: ['admin-ai-insights'] })
       void queryClient.invalidateQueries({ queryKey: ['admin-weekly-summary'] })
       void queryClient.invalidateQueries({ queryKey: ['admin-stock-log-partners'] })
@@ -3199,7 +3221,7 @@ function AIInsightsPanel({
     } else {
       toast.error(completedRun.error ?? 'Training gagal. Hasil aktif sebelumnya tetap digunakan.')
     }
-  }, [analysisRuns.data, onRetry, queryClient])
+  }, [analysisRuns.data, onRetry, onSelectRunId, queryClient])
   const runStatus = useQuery<AiRunStatus>({
     queryKey: ['admin-ai-run'],
     queryFn: getAiRunStatus,
@@ -3207,8 +3229,8 @@ function AIInsightsPanel({
   })
 
   const weeklySummaryQuery = useQuery<WeeklySummary>({
-    queryKey: ['admin-weekly-summary'],
-    queryFn: () => getWeeklySummary(),
+    queryKey: ['admin-weekly-summary', selectedRunId ?? 'active'],
+    queryFn: () => getWeeklySummary(selectedRunId ?? undefined),
   })
 
   const rawReferencesQuery = useQuery<{ files: RawReference[] }>({
@@ -3269,7 +3291,8 @@ function AIInsightsPanel({
 
   const topProduct = productSalesList[0]
   const totalSoldUnits = productSalesList.reduce((sum, p) => sum + p.weekly_units, 0)
-  const analyzedDays = data?.weekly_facts?.metadata.period_days ?? 7
+  const analyzedDays = data?.weekly_facts?.metadata.period_days ?? data?.partner_analysis?.metadata.period_days ?? 7
+  const periodLabel = analyzedDays === 1 ? '1 hari' : `${analyzedDays} hari`
 
   // 2. Data Mitra Paling Laku
   const partnerFastMovingGroups = useMemo<PartnerFastMovingGroup[]>(() => {
@@ -3316,32 +3339,36 @@ function AIInsightsPanel({
   const topPartnersList = useMemo<TopPartnerItem[]>(() => {
     const weeklyPerformers = data?.weekly_facts?.top_performers_partners ?? []
     if (weeklyPerformers.length > 0) {
-      return weeklyPerformers.map((p) => {
-        const groupMatch = partnerFastMovingGroups.find((g) => g.partner_name === p.partner_name)
-        return {
-          partner_id: groupMatch?.partner_id ?? p.partner_name,
-          partner_name: p.partner_name,
-          region: p.region,
-          partner_type: groupMatch?.partner_type,
-          weekly_consumption: p.weekly_units,
-          daily_velocity: groupMatch?.total_daily_velocity ?? Math.round(p.weekly_units / analyzedDays),
-          turnover_rate: groupMatch?.avg_turnover_rate,
-          top_product: groupMatch?.top_product.product_name,
-          percentage: p.percentage,
-        }
-      })
+      return weeklyPerformers
+        .filter((p) => p.weekly_units > 0)
+        .map((p) => {
+          const groupMatch = partnerFastMovingGroups.find((g) => g.partner_name === p.partner_name)
+          return {
+            partner_id: groupMatch?.partner_id ?? p.partner_name,
+            partner_name: p.partner_name,
+            region: p.region,
+            partner_type: groupMatch?.partner_type,
+            weekly_consumption: p.weekly_units,
+            daily_velocity: groupMatch?.total_daily_velocity ?? Math.round(p.weekly_units / Math.max(1, analyzedDays)),
+            turnover_rate: groupMatch?.avg_turnover_rate,
+            top_product: groupMatch?.top_product.product_name,
+            percentage: p.percentage,
+          }
+        })
     }
 
-    return partnerFastMovingGroups.map((group) => ({
-      partner_id: group.partner_id,
-      partner_name: group.partner_name,
-      partner_type: group.partner_type,
-      weekly_consumption: group.total_weekly_units,
-      daily_velocity: group.total_daily_velocity,
-      turnover_rate: group.avg_turnover_rate,
-      top_product: group.top_product.product_name,
-    }))
-  }, [data?.weekly_facts?.top_performers_partners, partnerFastMovingGroups])
+    return partnerFastMovingGroups
+      .filter((group) => group.total_weekly_units > 0)
+      .map((group) => ({
+        partner_id: group.partner_id,
+        partner_name: group.partner_name,
+        partner_type: group.partner_type,
+        weekly_consumption: group.total_weekly_units,
+        daily_velocity: group.total_daily_velocity,
+        turnover_rate: group.avg_turnover_rate,
+        top_product: group.top_product.product_name,
+      }))
+  }, [data?.weekly_facts?.top_performers_partners, partnerFastMovingGroups, analyzedDays])
 
   const topPartner = topPartnersList.length > 0 ? topPartnersList[0] : undefined
 
@@ -3355,27 +3382,35 @@ function AIInsightsPanel({
     if (locatedRegions.length > 0) {
       const totalUnits = locatedRegions.reduce((sum, region) =>
         sum + region.partners.reduce((partnerSum, partner) => partnerSum + partner.weekly_units, 0), 0)
-      return locatedRegions.map((region) => ({
-        region: [region.regency_name, region.province_name].filter(hasLocation).join(', '),
-        province: region.province_name,
-        restock_units: region.partners.reduce((sum, partner) => sum + partner.weekly_units, 0),
-        partner_count: region.partners.length,
-        percentage: totalUnits > 0 ? Math.round(region.partners.reduce((sum, partner) => sum + partner.weekly_units, 0) / totalUnits * 100) : undefined,
-        metric_label: 'Konsumsi produk',
-        unit_label: 'pcs',
-      })).sort((a, b) => b.restock_units - a.restock_units)
+      if (totalUnits <= 0) return []
+      return locatedRegions.map((region) => {
+        const regionUnits = region.partners.reduce((sum, partner) => sum + partner.weekly_units, 0)
+        return {
+          region: [region.regency_name, region.province_name].filter(hasLocation).join(', '),
+          province: region.province_name,
+          restock_units: regionUnits,
+          partner_count: region.partners.length,
+          percentage: Math.round(regionUnits / totalUnits * 100),
+          metric_label: 'Konsumsi produk',
+          unit_label: 'pcs',
+        }
+      }).filter((item) => item.restock_units > 0)
+        .sort((a, b) => b.restock_units - a.restock_units)
     }
 
     const locatedWeeklyHotspots = weeklyHotspots.filter((hotspot) => hasLocation(hotspot.region) || hasLocation(hotspot.province))
     if (locatedWeeklyHotspots.some((hotspot) => hotspot.weekly_units > 0)) {
-      return locatedWeeklyHotspots.map((wh) => ({
-        region: [wh.region, wh.province].filter(hasLocation).join(', '),
-        province: wh.province,
-        restock_units: wh.weekly_units,
-        partner_count: wh.active_partners,
-        metric_label: 'Konsumsi mingguan',
-        unit_label: 'pcs',
-      })).sort((a, b) => b.restock_units - a.restock_units)
+      return locatedWeeklyHotspots
+        .filter((wh) => wh.weekly_units > 0)
+        .map((wh) => ({
+          region: [wh.region, wh.province].filter(hasLocation).join(', '),
+          province: wh.province,
+          restock_units: wh.weekly_units,
+          partner_count: wh.active_partners,
+          metric_label: 'Konsumsi periode',
+          unit_label: 'pcs',
+        }))
+        .sort((a, b) => b.restock_units - a.restock_units)
     }
 
     return []
@@ -3389,6 +3424,7 @@ function AIInsightsPanel({
     const map = new Map<string, { partner_id: string; partner_name: string; total_logs: number; days: Set<string>; last_day?: string }>()
 
     for (const item of breakdown) {
+      if (item.log_count <= 0) continue
       const existing = map.get(item.partner_id)
       if (!existing) {
         map.set(item.partner_id, {
@@ -3405,23 +3441,31 @@ function AIInsightsPanel({
       }
     }
 
-    const items: PartnerActivityItem[] = Array.from(map.values()).map((p) => {
-      const active_days = p.days.size
-      const compliance_status: PartnerActivityItem['compliance_status'] =
-        active_days >= 5 ? 'Sangat Disiplin' : active_days >= 3 ? 'Cukup Aktif' : 'Perlu Perhatian'
-      return {
-        partner_id: p.partner_id,
-        partner_name: p.partner_name,
-        total_logs: p.total_logs,
-        active_days,
-        last_report_day: p.last_day,
-        compliance_status,
-      }
-    })
+    const disciplinedThreshold = Math.min(5, Math.max(1, analyzedDays))
+    const activeThreshold = Math.min(3, Math.max(1, analyzedDays))
+    const items: PartnerActivityItem[] = Array.from(map.values())
+      .filter((p) => p.total_logs > 0)
+      .map((p) => {
+        const active_days = p.days.size
+        const compliance_status: PartnerActivityItem['compliance_status'] =
+          active_days >= disciplinedThreshold
+            ? 'Sangat Disiplin'
+            : active_days >= activeThreshold
+              ? 'Cukup Aktif'
+              : 'Perlu Perhatian'
+        return {
+          partner_id: p.partner_id,
+          partner_name: p.partner_name,
+          total_logs: p.total_logs,
+          active_days,
+          last_report_day: p.last_day,
+          compliance_status,
+        }
+      })
 
     items.sort((a, b) => b.total_logs - a.total_logs || b.active_days - a.active_days)
     return items
-  }, [weeklySummaryQuery.data])
+  }, [weeklySummaryQuery.data, analyzedDays])
 
   const topActivePartner = partnerActivityList.length > 0 ? partnerActivityList[0] : undefined
 
@@ -3496,11 +3540,23 @@ function AIInsightsPanel({
           data.weekly_facts.metadata.start_date,
           data.weekly_facts.metadata.end_date,
         )
-      : null
-  const updatedAtLabel = lastAnalysis ? formatCompactDateTime(lastAnalysis) : null
+      : data?.partner_analysis?.metadata.start_date && data.partner_analysis.metadata.end_date
+        ? formatCompactDateRange(
+            data.partner_analysis.metadata.start_date,
+            data.partner_analysis.metadata.end_date,
+          )
+        : viewedRun
+          ? formatCompactDateRange(viewedRun.start_date, viewedRun.end_date)
+          : null
+  const updatedAtLabel =
+    isViewingHistoricalRun && viewedRun
+      ? formatCompactDateTime(viewedRun.published_at ?? viewedRun.created_at)
+      : lastAnalysis
+        ? formatCompactDateTime(lastAnalysis)
+        : null
 
   const isPendingRun = Boolean(
-    selectedAnalysisRun && selectedAnalysisRun.id !== analysisRuns.data?.active_run_id,
+    selectedAnalysisRun && selectedAnalysisRun.id !== activeRunIdFromList,
   )
   const pendingPeriodLabel = selectedAnalysisRun
     ? formatCompactDateRange(selectedAnalysisRun.start_date, selectedAnalysisRun.end_date)
@@ -3521,17 +3577,19 @@ function AIInsightsPanel({
   const headerStatus: { tone: 'success' | 'warning' | 'danger' | 'neutral'; label: string } | null =
     loading
       ? null
-      : isTrainingBusy
-        ? { tone: 'neutral', label: 'Sedang diproses' }
-        : isTrainingFailed
-          ? { tone: 'danger', label: 'Training gagal' }
-          : isPendingTraining
-            ? { tone: 'warning', label: 'Belum di-training' }
-            : isPendingRun
-              ? { tone: 'warning', label: 'Belum diterbitkan' }
-              : activePeriodLabel
-                ? { tone: 'success', label: 'Aktif' }
-                : { tone: 'neutral', label: 'Belum ada data' }
+      : isViewingHistoricalRun
+        ? { tone: 'neutral', label: 'Arsip periode' }
+        : isTrainingBusy
+          ? { tone: 'neutral', label: 'Sedang diproses' }
+          : isTrainingFailed
+            ? { tone: 'danger', label: 'Training gagal' }
+            : isPendingTraining
+              ? { tone: 'warning', label: 'Belum di-training' }
+              : isPendingRun
+                ? { tone: 'warning', label: 'Belum diterbitkan' }
+                : activePeriodLabel
+                  ? { tone: 'success', label: 'Aktif' }
+                  : { tone: 'neutral', label: 'Belum ada data' }
 
   const pendingNotice: {
     tone: 'warning' | 'danger' | 'neutral'
@@ -3595,11 +3653,15 @@ function AIInsightsPanel({
                 <span>Memuat status analisis...</span>
               ) : activePeriodLabel ? (
                 <>
-                  <span>Periode aktif {activePeriodLabel}</span>
+                  <span>
+                    {isViewingHistoricalRun ? 'Menampilkan arsip' : 'Periode aktif'} {activePeriodLabel}
+                  </span>
                   {updatedAtLabel ? (
                     <>
                       <span aria-hidden="true">·</span>
-                      <span>Diperbarui {updatedAtLabel}</span>
+                      <span>
+                        {isViewingHistoricalRun ? 'Diterbitkan' : 'Diperbarui'} {updatedAtLabel}
+                      </span>
                     </>
                   ) : null}
                   {data?.model_evaluation?.calibrated ? (
@@ -3615,7 +3677,38 @@ function AIInsightsPanel({
             </p>
           </div>
 
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <div className="flex w-full shrink-0 flex-wrap items-center gap-2 sm:w-auto sm:justify-end">
+            {publishedAnalysisRuns.length > 0 ? (
+              <select
+                aria-label="Pilih riwayat periode analisis"
+                value={viewedRunId ?? ''}
+                onChange={(event) => {
+                  const nextId = event.target.value
+                  onSelectRunId(nextId && nextId !== activeRunIdFromList ? nextId : null)
+                }}
+                className={`${uiAdminSelectClass} min-h-11 w-full min-w-0 max-w-full text-[13px] font-medium tabular-nums sm:w-auto sm:min-w-[230px]`}
+              >
+                {publishedAnalysisRuns.map((run) => {
+                  const isActive = run.id === activeRunIdFromList
+                  const rangeLabel = formatCompactDateRange(run.start_date, run.end_date)
+                  const processedLabel = formatCompactDateTime(run.published_at ?? run.created_at)
+                  return (
+                    <option key={run.id} value={run.id}>
+                      {rangeLabel} ({processedLabel}){isActive ? ' · Aktif' : ''}
+                    </option>
+                  )
+                })}
+              </select>
+            ) : null}
+            {isViewingHistoricalRun ? (
+              <AdminButton
+                variant="outline"
+                size="md"
+                onClick={() => onSelectRunId(null)}
+              >
+                <span>Kembali ke aktif</span>
+              </AdminButton>
+            ) : null}
             <AdminButton
               variant="primary"
               size="md"
@@ -3682,9 +3775,9 @@ function AIInsightsPanel({
             <AiOverviewCard
               eyebrow="Konsumsi produk"
               title="Konsumsi produk tertinggi"
-              value={totalSoldUnits > 0 ? topProduct.product_name : 'Belum ada data konsumsi'}
-              metric={totalSoldUnits > 0 ? topProduct.weekly_units.toLocaleString('id-ID') + ' pcs berkurang · ' + topProduct.share_pct + '% pangsa' : 'Buat laporan untuk melihat hasil'}
-              detail={'4 produk resmi · ' + totalSoldUnits.toLocaleString('id-ID') + ' pcs dalam ' + analyzedDays + ' hari'}
+              value={totalSoldUnits > 0 ? topProduct.product_name : 'Belum ada konsumsi produk'}
+              metric={totalSoldUnits > 0 ? topProduct.weekly_units.toLocaleString('id-ID') + ' pcs berkurang · ' + topProduct.share_pct + '% pangsa' : 'Tidak ada stok berkurang pada periode ini'}
+              detail={'4 produk resmi · ' + totalSoldUnits.toLocaleString('id-ID') + ' pcs dalam ' + periodLabel}
               Icon={Package}
               onClick={() => setActiveModal('products')}
               visual={totalSoldUnits > 0 ? (
@@ -3715,18 +3808,18 @@ function AIInsightsPanel({
             <AiOverviewCard
               eyebrow="Performa cabang"
               title="Mitra konsumsi tertinggi"
-              value={topPartner?.partner_name ?? 'Belum ada data mitra'}
-              metric={topPartner ? topPartner.weekly_consumption.toLocaleString('id-ID') + ' pcs dalam ' + analyzedDays + ' hari' : 'Belum ada konsumsi tercatat'}
-              detail={topPartner?.region || 'Lihat peringkat seluruh mitra'}
+              value={topPartner?.partner_name ?? 'Belum ada konsumsi mitra'}
+              metric={topPartner ? topPartner.weekly_consumption.toLocaleString('id-ID') + ' pcs dalam ' + periodLabel : 'Tidak ada penjualan pada periode ini'}
+              detail={topPartner ? (topPartner.region || 'Lihat peringkat seluruh mitra') : '0 mitra mencatat konsumsi'}
               Icon={Store}
               onClick={() => setActiveModal('partners')}
             />
             <AiOverviewCard
               eyebrow="Sebaran wilayah"
               title="Aktivitas wilayah"
-              value={topRegion?.region ?? 'Belum ada data wilayah'}
-          metric={topRegion ? topRegion.restock_units.toLocaleString('id-ID') + ' ' + (topRegion.unit_label ?? 'kejadian') : 'Belum ada aktivitas wilayah'}
-          detail={topRegionsList.length.toLocaleString('id-ID') + ' wilayah · ' + (topRegion?.metric_label ?? 'aktivitas')}
+              value={topRegion?.region ?? 'Belum ada aktivitas wilayah'}
+              metric={topRegion ? topRegion.restock_units.toLocaleString('id-ID') + ' ' + (topRegion.unit_label ?? 'pcs') : 'Tidak ada konsumsi pada periode ini'}
+              detail={topRegionsList.length > 0 ? topRegionsList.length.toLocaleString('id-ID') + ' wilayah · ' + (topRegion?.metric_label ?? 'Konsumsi produk') : '0 wilayah mencatat konsumsi'}
               Icon={MapPin}
               onClick={() => setActiveModal('regions')}
             />
@@ -3734,8 +3827,12 @@ function AIInsightsPanel({
               eyebrow="Laporan stok"
               title="Mitra paling aktif melapor"
               value={topActivePartner?.partner_name ?? 'Belum ada laporan stok'}
-              metric={topActivePartner ? topActivePartner.total_logs.toLocaleString('id-ID') + ' laporan · ' + topActivePartner.active_days + ' dari ' + analyzedDays + ' hari' : 'Belum ada laporan minggu ini'}
-              detail={partnerActivityList.filter((partner) => partner.active_days >= Math.min(5, analyzedDays)).length.toLocaleString('id-ID') + ' mitra aktif minimal ' + Math.min(5, analyzedDays) + ' hari'}
+              metric={topActivePartner ? topActivePartner.total_logs.toLocaleString('id-ID') + ' laporan · ' + topActivePartner.active_days + ' dari ' + periodLabel : 'Tidak ada laporan pada periode ini'}
+              detail={
+                partnerActivityList.length > 0
+                  ? partnerActivityList.filter((partner) => partner.active_days >= Math.min(5, Math.max(1, analyzedDays))).length.toLocaleString('id-ID') + ' mitra aktif minimal ' + Math.min(5, Math.max(1, analyzedDays)) + ' hari'
+                  : '0 mitra aktif melapor'
+              }
               Icon={History}
               onClick={() => setActiveModal('reporting')}
             />
@@ -3749,6 +3846,7 @@ function AIInsightsPanel({
             }}
             products={productSalesList}
             totalUnits={totalSoldUnits}
+            periodDays={analyzedDays}
           />
 
           <TopPartnersDetailModal
@@ -3757,6 +3855,7 @@ function AIInsightsPanel({
               if (!open) setActiveModal(null)
             }}
             partners={topPartnersList}
+            periodDays={analyzedDays}
           />
 
           <TopRegionsDetailModal
@@ -3773,6 +3872,7 @@ function AIInsightsPanel({
               if (!open) setActiveModal(null)
             }}
             partners={partnerActivityList}
+            periodDays={analyzedDays}
           />
           <AnalysisRunPreviewModal
             open={previewOpen}
@@ -4036,6 +4136,7 @@ function AdminDashboard() {
   const queryClient = useQueryClient()
   const [tab, setTabState] = useState<AdminTab>(chat ? 'chat' : 'stocks')
   const [requestedAnalysisRunId, setRequestedAnalysisRunId] = useState<string | null>(null)
+  const [selectedInsightsRunId, setSelectedInsightsRunId] = useState<string | null>(null)
   const [lastChatId, setLastChatId] = useState<string | null>(chat ?? null)
   const [dailyHistoryOpen, setDailyHistoryOpen] = useState(false)
   const [weeklyHistoryOpen, setWeeklyHistoryOpen] = useState(false)
@@ -4357,8 +4458,8 @@ function AdminDashboard() {
     placeholderData: keepPreviousData,
   })
   const aiInsights = useQuery<AIInsights>({
-    queryKey: ['admin-ai-insights'],
-    queryFn: () => getAiInsights(),
+    queryKey: ['admin-ai-insights', selectedInsightsRunId ?? 'active'],
+    queryFn: () => getAiInsights(selectedInsightsRunId ?? undefined),
     enabled: user?.role === 'admin' && tab === 'ai-insights',
     staleTime: Infinity,
   })
@@ -4989,9 +5090,11 @@ function AdminDashboard() {
               loading={aiInsights.isLoading}
               error={aiInsights.error}
               requestedRunId={requestedAnalysisRunId}
+              selectedRunId={selectedInsightsRunId}
+              onSelectRunId={setSelectedInsightsRunId}
               onRetry={() => {
                 void aiInsights.refetch()
-                void weeklySummary.refetch()
+                void queryClient.invalidateQueries({ queryKey: ['admin-weekly-summary', selectedInsightsRunId ?? 'active'] })
               }}
             />
           ) : null}

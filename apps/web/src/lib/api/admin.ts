@@ -10,6 +10,7 @@ export interface AdminMetrics {
 }
 
 export interface WeeklySummary {
+  run_id?: string | null
   start_date?: string
   end_date?: string
   total_logs_this_week: number
@@ -25,6 +26,8 @@ export interface WeeklySummary {
 }
 
 export interface AIInsights {
+  selected_run_id?: string | null
+  is_active_run?: boolean
   partner_analysis?: {
     metadata: { generated_at: string; period_days: number; start_date: string; end_date: string }
     rows: Array<{
@@ -202,8 +205,9 @@ export async function getAdminMetrics(): Promise<AdminMetrics> {
 /**
  * Mengambil rekap konsumsi mingguan jaringan cabang Daisuki.
  */
-export async function getWeeklySummary(): Promise<WeeklySummary> {
-  const response = await apiClient.get<{ data: WeeklySummary }>('/admin/weekly-summary')
+export async function getWeeklySummary(runId?: string): Promise<WeeklySummary> {
+  const qs = runId ? `?run_id=${encodeURIComponent(runId)}` : ''
+  const response = await apiClient.get<{ data: WeeklySummary }>(`/admin/weekly-summary${qs}`)
   return response.data
 }
 
@@ -245,8 +249,9 @@ export async function getLiveWeeklyDetails(range?: AdminDateRangeQuery): Promise
 /**
  * Mengambil hasil analisis cerdas & rekomendasi rantai pasok dari model AI/Data Science.
  */
-export async function getAiInsights(): Promise<AIInsights> {
-  const response = await apiClient.get<{ data: AIInsights }>('/admin/ai-insights')
+export async function getAiInsights(runId?: string): Promise<AIInsights> {
+  const qs = runId ? `?run_id=${encodeURIComponent(runId)}` : ''
+  const response = await apiClient.get<{ data: AIInsights }>(`/admin/ai-insights${qs}`)
   return response.data
 }
 
